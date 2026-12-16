@@ -2,7 +2,6 @@ import { isCitationAttachment, serializeCitation, type CitationAttachment } from
 import { randomUuid } from "./random-uuid.ts";
 import { FILE_MAX_BYTES } from "../../shared/upload-limits.ts";
 import { serverFetch } from "./relay-server.ts";
-export { dataContextFor, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
 
 export type PasteAttachment = {
   kind: "paste";

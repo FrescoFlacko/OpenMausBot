@@ -30,7 +30,7 @@ export const STORAGE_CATEGORIES = {
   packages: "rebuildable",
   // History people may still read (service logs, the timings, what each run started): nothing makes it again.
   logs: "work",
-  // Node's compile cache (cloud-home-start.ts NODE_COMPILE_CACHE), DuckDB's extensions (data/engine.ts) and tools' caches.
+  // Node's compile cache (cloud-home-start.ts NODE_COMPILE_CACHE) and tools' caches.
   caches: "rebuildable",
   // Scratch space a running step made for itself and removes when it ends.
   temp: "rebuildable",
@@ -93,7 +93,7 @@ const DATA_FOLDERS: Readonly<Record<string, StorageCategory>> = {
   scrcpy: "engine_clis", app: "engine_clis", "dist-native": "engine_clis",
   // excludedWorkspaceAuthPath (workspace-backup-policy.ts): login profiles of older browser engines.
   "chrome-profile": "browser_profiles", ".agent-browser": "browser_profiles",
-  "duckdb-extensions": "caches", cache: "caches",
+  cache: "caches",
   // cloud-send-files.ts and the MCP configs; tunnel.ts TUNNEL_RUNTIME_DIR.
   tmp: "temp", ".tmp": "temp", "tunnel-runtime": "temp",
 };
@@ -166,8 +166,6 @@ function dataPlacement(segments: readonly string[], directory: boolean): Placeme
   if (BOT_FOLDERS.has(first)) {
     if (second === undefined) return at("bot_files", false);
     const botId = BOT_ID.test(second) ? second : undefined;
-    // dataEngineSpillPath (workspace-backup-policy.ts): DuckDB's spill folder, emptied when the database closes.
-    if (first === "bots" && third === "data-tmp") return { category: "temp", final: true, ...(botId ? { botId } : {}) };
     return { category: "bot_files", final: first !== "bots" || segments.length >= 3, ...(botId ? { botId } : {}) };
   }
   if (first === "browser") return browserPlacement(segments.slice(1));

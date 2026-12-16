@@ -80,13 +80,8 @@ describe("container images", () => {
       // (and the Cloud home's Caddyfile)
       expect(heavy, target).toHaveLength(target === "cloud-home" ? 3 : 2);
       const fromBuild = steps.flatMap((step, i) => (step.op === "COPY" && step.args.includes("--from=build") ? [i] : []));
-      expect(fromBuild, target).toHaveLength(4);
+      expect(fromBuild, target).toHaveLength(3);
       expect(Math.max(...heavy), target).toBeLessThan(Math.min(...app));
-      // The Data engine's native tree (DuckDB, resvg) changes on a version bump,
-      // not per commit, so it is copied before the per-commit app files.
-      const native = steps.findIndex(step => step.op === "COPY" && step.args.includes("/dist-native/duckdb/"));
-      expect(native, target).toBeGreaterThan(-1);
-      expect(native, target).toBeLessThan(Math.min(...fromBuild.filter(i => i !== native)));
     }
   });
 
@@ -123,7 +118,7 @@ describe("container images", () => {
     ]);
     expect(home.findIndex(step => step.args.startsWith("--from=tunnel "))).toBeLessThan(home.findLastIndex(npmInstall));
     expect(home.filter(step => step.args.includes("--from=build")).map(step => step.args)).toEqual([
-      "/src/dist-native/duckdb/target ./duckdb", "/src/dist-server ./dist-server", "/src/dist ./dist", "/src/skills ./skills",
+      "/src/dist-server ./dist-server", "/src/dist ./dist", "/src/skills ./skills",
     ].map(path => `--from=build ${path}`));
     expect(chain("server").filter(step => step.args.includes("--from=build")).every(step => step.args.startsWith("--from=build --chown=maus:maus "))).toBe(true);
   });
@@ -161,18 +156,18 @@ describe("container images", () => {
 
   it("hands the Cloud home's server every setting the image's ENV gives it", () => {
     // The root supervisor passes the server an allow-listed environment; a setting the image sets but the list drops is
-    // lost silently (OMB_DUCKDB_DIR was: the server then found neither the 1Password SDK nor DuckDB in /app/duckdb).
+    // lost silently.
     const image: Record<string, string> = {};
     for (const step of chain("cloud-home").filter(step => step.op === "ENV")) {
       for (const [, name, value] of step.args.matchAll(/(?:^|\s)([A-Z][A-Z0-9_]*)=(\S*)/g)) image[name] = value;
     }
-    expect(image.OMB_DUCKDB_DIR).toBe("/app/duckdb");
+    expect(image.OMB_STATIC_DIR).toBe("/app/dist");
     const contract = { OMB_CLOUD_ROLE: "home", OMB_CLOUD_MACHINE_ID: "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93", OMB_CLOUD_ADMIN_URL: "https://cloud.example.test",
       OMB_PUBLIC_URL: "https://omb-u-1a2b3c4d5e6f.fly.dev", OMB_CLOUD_BOOTSTRAP_SECRET: "S".repeat(43) };
     const { server } = cloudHomeChildEnvironments(cloudHomeConfiguration(contract)!, { ...image, ...contract }, "/data");
     // The launcher sets HOME, the ports and the data folder itself; everything else must come through unchanged.
     for (const name of Object.keys(image)) expect(server, name).toHaveProperty(name);
-    expect(server.OMB_DUCKDB_DIR).toBe("/app/duckdb");
+    expect(server.OMB_STATIC_DIR).toBe("/app/dist");
   });
 
   it("never runs a build step with HOME on the volume, so nothing lands in what a fresh volume starts with", () => {
@@ -213,27 +208,11 @@ describe("container images", () => {
     expect(script.left).toEqual(script.names);
   });
 
-  it("builds the server image for linux/arm64 too: the DuckDB tree and the browser follow the image's CPU", () => {
-    // The JavaScript build runs once on the build host; only the native tree is per CPU, staged after it.
+  it("builds the server image for linux/arm64 too: the browser follows the image's CPU", () => {
+    // The JavaScript build runs once on the build host; nothing in it is per CPU.
     const build = all.find(s => s.name === "build")!;
     expect(build.platform).toBe("$BUILDPLATFORM");
-    const declared = build.steps.findIndex(step => step.op === "ARG" && step.args === "TARGETARCH");
-    expect(declared).toBeGreaterThan(build.steps.findIndex(step => step.op === "RUN" && step.args.startsWith("pnpm build:server")));
-    const stage = build.steps.find(step => step.op === "RUN" && step.args.includes("prepare-duckdb.mjs"))!;
-    expect(build.steps.indexOf(stage)).toBeGreaterThan(declared);
-    if (process.platform !== "win32") {
-      for (const [targetArch, arch] of [["amd64", "x64"], ["arm64", "arm64"], ["", "x64"]]) {
-        const root = mkdtempSync(join(tmpdir(), "omb-duckdb-arch-"));
-        temporaryDirectories.push(root);
-        mkdirSync(join(root, "scripts"));
-        // A stand-in for the staging script: it stages the CPU it is told to, and records which.
-        writeFileSync(join(root, "scripts/prepare-duckdb.mjs"), 'import { mkdirSync, writeFileSync } from "node:fs"; const d = `dist-native/duckdb/linux-${process.env.OMB_DUCKDB_ARCH}`; mkdirSync(d, { recursive: true }); writeFileSync(`${d}/arch`, process.env.OMB_DUCKDB_ARCH);');
-        const result = spawnSync("sh", ["-c", stage.args], { cwd: root, env: { PATH: process.env.PATH, TARGETARCH: targetArch }, encoding: "utf8" });
-        expect(result.status, `${targetArch}: ${result.stderr}`).toBe(0);
-        expect(readdirSync(join(root, "dist-native/duckdb")), targetArch).toEqual(["target"]);
-        expect(readFileSync(join(root, "dist-native/duckdb/target/arch"), "utf8"), targetArch).toBe(arch);
-      }
-    }
+    expect(build.steps.some(step => step.op === "ARG" && step.args === "TARGETARCH")).toBe(false);
     // Chrome for Testing has no Linux ARM64 build: an arm64 image takes Debian's Chromium at the same path.
     const runtime = chain("runtime");
     expect(runtime.slice(0, runtime.indexOf(browserRun()))).toContainEqual({ op: "ARG", args: "TARGETARCH" });

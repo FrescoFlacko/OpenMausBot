@@ -41,7 +41,6 @@ import {
 } from "./system-prompt.ts";
 import { loginPlace } from "../shared/logins.ts";
 import { PUBLISH_HABIT, REPLY_HABITS_PROMPT, replyHabitsPrompt } from "./reply-habits.ts";
-import { readFileSync } from "node:fs";
 import { PAGE_TOOL_DEFINITIONS } from "./drivers/agents-pages-tools.ts";
 import { HOSTING_TOOL_DEFINITIONS } from "./drivers/agents-hosting-tools.ts";
 
@@ -675,10 +674,6 @@ describe("how every bot replies", () => {
     expect(publishPage).toContain("Never publish secrets, or money, health, ID or customer details the person didn't ask to make public; give the file instead.");
     expect(publishPage).not.toMatch(/\bkeep\b/);
     expect(HOSTING_TOOL_DEFINITIONS.find((tool) => tool.name === "publish_app")!.description).toContain("a page or report to share goes through publish_page instead");
-    const dashboards = readFileSync(new URL("../skills/data-dashboards/SKILL.md", import.meta.url), "utf8");
-    expect(dashboards).toContain("Publish only when the person wants others to open it (share, send to someone, post) or asks to publish; a page just for them stays in the chat.");
-    expect(dashboards).toContain("A published page is public to anyone with its link, so say so");
-    expect(dashboards).not.toContain("Publish only when the person asks to share.");
   });
 
   it("asks one thing with tap-to-answer choices, keeps forms for real edits, and confirms a routine in plain words", () => {

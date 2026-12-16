@@ -61,8 +61,8 @@ export function teamPrivateThreads(files: { starters: string; registry: Registry
 const memberLayer = (id: string): boolean => isLayerId(id) && layerAudience(id).startsWith("member:");
 
 /** A path in the data folder that is one member's: their folder under people/, their inbox, a file only their chats use,
- * or anything named for one of their conversations, their layers or their own bot, wherever it is kept. Every bot's Data
- * tables too: a bot has one database whatever chat a table was loaded in, and it does not record which. */
+ * or anything named for one of their conversations, their layers or their own bot, wherever it is kept. A bot's Data
+ * tables an older version left (bots/<id>/data.duckdb) too: they recorded no chat, so any member's rows could be in them. */
 export function omittedAsTeamPrivate(path: string, privacy: TeamPrivacy): boolean {
   if (/^(?:people(?:\/|$)|person-inbox\.json)/.test(path)) return true;
   if (/^bots\/[^/]+\/data\.duckdb(?:\.wal)?$/.test(path)) return true;

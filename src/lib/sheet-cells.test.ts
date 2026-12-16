@@ -1,8 +1,6 @@
-import { utils } from "xlsx";
 import { describe, expect, it } from "vitest";
 
 import { cellBlock, cellName, columnName, inCellBlock } from "./sheet-cells";
-import { readSheets } from "./xlsx-sheets";
 
 describe("a spreadsheet cell's name", () => {
   it("counts columns as a spreadsheet does, past Z and past ZZ", () => {
@@ -10,15 +8,11 @@ describe("a spreadsheet cell's name", () => {
   });
 
   it("is the cell's own, for a table that starts below and right of A1 and has a blank row in it", () => {
-    const sheet = utils.sheet_add_aoa(utils.aoa_to_sheet([]), [["Month", "Visitors"], ["May", 1204], [], ["June", 1380]], { origin: "B3" });
-    sheet["!ref"] = "B3:C6";
-    const book = utils.book_new();
-    utils.book_append_sheet(book, sheet, "Visits");
-    const [read] = readSheets(book, 100);
-    expect(read!.rows).toEqual([["Month", "Visitors"], ["May", "1204"], ["June", "1380"]]);
-    expect(cellName(read!, 0, 0)).toBe("B3");
-    expect(cellName(read!, 1, 1)).toBe("C4");
-    expect(cellName(read!, 2, 1)).toBe("C6");
+    // Rows read from B3:C6, its blank fifth row left out.
+    const read = { rowNumbers: [3, 4, 6], firstColumn: 1 };
+    expect(cellName(read, 0, 0)).toBe("B3");
+    expect(cellName(read, 1, 1)).toBe("C4");
+    expect(cellName(read, 2, 1)).toBe("C6");
   });
 
   it("names a block of cells top left to bottom right, whichever way the selection ran", () => {

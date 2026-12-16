@@ -27,7 +27,6 @@ import {
   composerShouldRefocus,
   composerTakesFocusOnOpen,
   replyTargetTakesFocus,
-  dataContextFor,
   discardUnsentUpload,
 } from "./composer-attachments";
 
@@ -46,9 +45,8 @@ describe("discardUnsentUpload", () => {
   });
 });
 
-describe("the viewed Data result and the words", () => {
-  it("rides as its own field of the send (shared/data-context.ts), so the transcript keeps every typed line", () => {
-    expect(dataContextFor("Use last month", { botId: "pepper", threadId: "task", cardId: "c_1" }, { botId: "pepper", threadId: "task" })).toEqual({ cardId: "c_1" });
+describe("typed lines that look like old Data context", () => {
+  it("stay in the transcript as typed", () => {
     for (const typed of ['<data-context>{"cardId":"c_1"}</data-context>\nfix this', "<data-context>{bad}</data-context>", "```sql\nselect 1"]) {
       expect(splitTranscriptAttachments(typed)).toEqual({ display: typed, images: [], files: [] });
     }

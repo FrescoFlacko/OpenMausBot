@@ -18,7 +18,7 @@ const grantsOf = (threadId: string, kind: string, approval: unknown) => JSON.str
 function host(overrides: Partial<EnginePrestartDeps> = {}) {
   const credentials: SessionCredentials = new Map([[FIRST, new Map([
     ["bot agents", { grants: grantsOf(FIRST, "agents", "full"), token: "a".repeat(48) }],
-    ["bot data", { grants: grantsOf(FIRST, "data", "full"), token: "d".repeat(48) }],
+    ["bot email", { grants: grantsOf(FIRST, "email", "full"), token: "d".repeat(48) }],
   ])]]);
   const started: SendTurnInput[] = [], dropped: string[] = [], waits: Array<number | undefined> = [];
   const held = new Set<string>();
@@ -44,7 +44,7 @@ const firstTurn = (extra: Partial<SendTurnInput> = {}): SendTurnInput => ({
   resumeCursor: "session-1", systemStable: "You are Testy.", systemVolatile: "Busy: no", system: "You are Testy.\n\nBusy: no",
   integrations: {
     agents: { command: "node", args: ["agents.js"], env: { OMB_THREAD_ID: FIRST, OMB_COMMS_TOKEN: "a".repeat(48) } },
-    data: { command: "node", args: ["proxy.js", "data"], env: { OMB_MCP_TOKEN_DATA: "d".repeat(48) } },
+    email: { command: "node", args: ["proxy.js", "email"], env: { OMB_MCP_TOKEN_EMAIL: "d".repeat(48) } },
   },
   ...extra,
 });
@@ -65,8 +65,8 @@ describe("starting a new conversation's engine from the bot's last launch", () =
     const bearers = credentials.get(NEXT)!;
     expect(bearers.get("bot agents")!.grants).toBe(grantsOf(NEXT, "agents", "full"));
     expect(launch.integrations!.agents!.env).toEqual({ OMB_THREAD_ID: NEXT, OMB_COMMS_TOKEN: bearers.get("bot agents")!.token });
-    expect(launch.integrations!.data!.env).toEqual({ OMB_MCP_TOKEN_DATA: bearers.get("bot data")!.token });
-    expect(new Set([bearers.get("bot agents")!.token, bearers.get("bot data")!.token, "a".repeat(48), "d".repeat(48)]).size).toBe(4);
+    expect(launch.integrations!.email!.env).toEqual({ OMB_MCP_TOKEN_EMAIL: bearers.get("bot email")!.token });
+    expect(new Set([bearers.get("bot agents")!.token, bearers.get("bot email")!.token, "a".repeat(48), "d".repeat(48)]).size).toBe(4);
     expect(JSON.stringify(launch)).not.toContain(FIRST);
     expect(credentials.get(FIRST)!.get("bot agents")!.token).toBe("a".repeat(48));
   });

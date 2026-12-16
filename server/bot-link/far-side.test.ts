@@ -131,7 +131,7 @@ describe("what a limited turn's engine is given", () => {
     preloadBrowserTools: true, recoveryText: "earlier\n\ndo the work",
     integrations: {
       localComputer: { command: "cua", args: [], env: {}, scope: "local-computer" }, browser: { command: "browser", args: [], env: {} },
-      phone: { command: "phone", args: [], env: {} }, device: { command: "device", args: [], env: {} }, data: { command: "data", args: [], env: {} },
+      phone: { command: "phone", args: [], env: {} }, device: { command: "device", args: [], env: {} },
       custom: { shell: { command: "sh", args: [], env: {} } }, mcpApps: { shell: { extension: true } }, customResultBudgets: { shell: 0 },
       agents: { command: "agents", args: [], env: {} }, composio: { command: "composio", args: [], env: {} }, email: { command: "email", args: [], env: {} },
       hooks: { url: "http://127.0.0.1:1", token: "t" }, dweb: { url: "http://127.0.0.1:2" },
@@ -148,7 +148,7 @@ describe("what a limited turn's engine is given", () => {
     ["claudeAgent", "edits"],
     ["codex", "ask"],
     ["openai-compat", "full"],
-  ] as const)("on %s: no computer, browser, phones, own MCP servers or data tools, at %s, told why", (driverKind, level) => {
+  ] as const)("on %s: no computer, browser, phones or own MCP servers, at %s, told why", (driverKind, level) => {
     const limited = limits.input(true, { driverKind }, turn());
     expect(limited.linkLimited).toBe(true);
     expect(limited.approvalMode).toBe(level);

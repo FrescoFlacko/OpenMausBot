@@ -65,9 +65,8 @@ export function linkLines(self: PlaceKind, source: PlaceKind | undefined, place?
 }
 
 /** The integrations such a turn never gets: this computer's screen and apps, the browser (it opens file: and the person's
- * own Chrome), the paired phones, the person's own MCP servers (commands run here), and the Data tools (their SQL reads
- * and writes files). The harness's own team tools, connected apps, email and hooks stay. */
-const NOT_LENT = ["localComputer", "browser", "phone", "device", "custom", "mcpApps", "customResultBudgets", "data", "dweb"] as const;
+ * own Chrome), the paired phones and the person's own MCP servers (commands run here). The harness's own team tools, connected apps, email and hooks stay. */
+const NOT_LENT = ["localComputer", "browser", "phone", "device", "custom", "mcpApps", "customResultBudgets", "dweb"] as const;
 
 /** Of the routes a confined turn may reach (host/outside-fence.ts), the ones that would change this computer's setup or
  * start work later outside this conversation's lineage, where it would run at a bot's own level; memory writes, which later

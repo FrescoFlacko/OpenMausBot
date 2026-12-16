@@ -9,9 +9,10 @@ import { RESEARCH_TOOL_NAMES } from "./agents-research-tools.ts";
 import { SHARE_TOOL_NAMES } from "./agents-share-tool.ts";
 
 /** Each group's tools on the agents server, and the whole MCP servers (turn integrations) it stands for. */
-export const TOOL_GROUP_MEMBERS: Readonly<Record<ToolGroup, { tools: ReadonlySet<string>; servers: readonly ("data" | "email")[] }>> = {
+export const TOOL_GROUP_MEMBERS: Readonly<Record<ToolGroup, { tools: ReadonlySet<string>; servers: readonly "email"[] }>> = {
   meetings: { tools: MEETING_TOOL_NAMES, servers: [] },
-  data: { tools: new Set(), servers: ["data"] },
+  // The Data tools are not in this build: the group stays in the protocol but is never offered (server/tool-groups.ts).
+  data: { tools: new Set(), servers: [] },
   pages: { tools: new Set(["show_html", ...PAGE_TOOL_NAMES, ...HOSTING_TOOL_NAMES, ...SHARE_TOOL_NAMES]), servers: [] },
   images: { tools: IMAGE_TOOL_NAMES, servers: [] },
   email: { tools: new Set(), servers: ["email"] },
@@ -48,6 +49,6 @@ export function withoutToolsOff<T extends { name: string }>(tools: T[], off: rea
 }
 
 /** Whether the groups in `off` leave out the whole MCP server `server`. */
-export function serverTurnedOff(off: readonly string[] | undefined, server: "data" | "email"): boolean {
+export function serverTurnedOff(off: readonly string[] | undefined, server: "email"): boolean {
   return (off ?? []).filter(isToolGroup).some((group) => TOOL_GROUP_MEMBERS[group].servers.includes(server));
 }

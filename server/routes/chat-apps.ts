@@ -3,7 +3,6 @@ import { APP_RPC_METHODS, PAGE_RPC_METHODS, pageMethodUse, pageUseRefusal, RPC_H
 import { webOrigin } from "../../shared/app-frame/csp.ts";
 import { appRow, createChatApps, rowRate, type ChatApps } from "../chat-apps.ts";
 import type { ConnectorGate } from "../connector-gate.ts";
-import type { DataEngine } from "../data/types.ts";
 import { messageFileDisposition } from "../message-file.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
@@ -40,10 +39,6 @@ export interface ChatAppRouteDeps {
    * page they load, so leaving a room, or losing sight of its bot, closes its pages to them. */
   threadVisible?(auth: RequestAuth, threadId: string): boolean;
   mcpRpc?(request: McpRpcRequest): Promise<McpRpcAnswer>;
-  /** The bots' databases, which a bot's page that declared `data` reads. */
-  data?: Pick<DataEngine, "unavailable" | "forBot">;
-  /** True when the person switched this bot's Data tools off. */
-  dataOff?(botId: string): boolean;
   /** The connector tools a bot's page declared, called with the viewer's own connections. */
   connectors?: {
     gate: ConnectorGate;
@@ -152,7 +147,7 @@ export function createChatAppRoutes(deps: ChatAppRouteDeps): RouteHandler {
       }
       if (!pageRate.take(`${threadId}:${row.id}`)) return json(res, 429, { error: { code: -32000, message: "Too many calls from this page. Wait a moment." } });
       const answer = await pageRpc({
-        apps, ...(deps.data ? { data: deps.data } : {}), ...(deps.dataOff ? { dataOff: deps.dataOff } : {}), ...(linked ? { connectors: linked.gate } : {}),
+        apps, ...(linked ? { connectors: linked.gate } : {}),
       }, {
         botId: bot.id, threadId, messageId: row.id, method: body.method as PageRpcMethod, params: isRecord(body.params) ? body.params : {},
         ...(connectorCall && linked ? { viewer: { person: linked.person(auth), fullAccess: () => linked.fullAccess(bot.id, threadId) } } : {}),

@@ -15,7 +15,6 @@ import type { BotMovedTo, BotVisibility, CardAnswerer, CloudBackend, ConnectorTo
 import { movesThreadToTop } from "../../shared/wire"; import type { DefaultBotFields } from "../../shared/default-bot";
 import { reorderIfMoved, reorderNamesIfMoved } from "../../shared/bot-order";
 import { withOneChief } from "../../shared/bot-owner";
-import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
 import type { NotificationLogEntry } from "../../shared/notification";
 import { isNotificationFeedAction, reduceNotificationFeed, type NotificationFeedAction } from "./notification-feed";
 import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./thread-stamps";
@@ -447,7 +446,7 @@ export interface InstanceInfo {
     agentsMcp?: boolean;
     composioMcp?: boolean;
     /** the engine can mount the native Email tools (a connected app without Composio), the paired phone's app tools and the Data tools */
-    emailMcp?: boolean; deviceMcp?: boolean; dataMcp?: boolean;
+    emailMcp?: boolean; deviceMcp?: boolean;
     browserMcp?: boolean;
     images?: boolean; nativeImageInput?: boolean;
     effortLevels?: readonly EffortLevel[];
@@ -551,11 +550,7 @@ export interface AppState {
   computerStarts: Record<string, ComputerStart>;
   deletingBots: Record<string, true>;
   computerControl: Record<string, ComputerControlState>;
-  dataSheets: Record<string, DataSheet>;
-  dataTables: Record<string, DataTable[]>;
-  dataResultFocus: { botId: string; id: string; requestId: number; consumed: boolean } | null;
   signInFocus: { botId: string; messageId: string; url: string; site: string; place: import("../../shared/wire").Surface; expand?: boolean; threadId?: string; requestId: number; consumed: boolean } | null;
-  dataView: import("@/lib/composer-attachments").DataViewContext | null;
   focusMessage: { threadId: string; messageId: string; matchText?: string; nonce: number; consumed: boolean } | null;
   unreadDivider: UnreadDivider | null;
   connected: boolean;
@@ -670,7 +665,7 @@ export type Action =
       sendId?: string;
       replyToId?: string;
       threadId?: string;
-      dataContext?: import("../../shared/data-context").DataContext; pointed?: Array<import("../../shared/file-comment").PointedItem | import("../../shared/browser-pick").BrowserPick | import("../../shared/screen-pick").ScreenPick | import("../../shared/demonstration").DemonstrationPick>; openPage?: import("../lib/open-page").OpenPage; mode?: "chat" | "goal";
+      pointed?: Array<import("../../shared/file-comment").PointedItem | import("../../shared/browser-pick").BrowserPick | import("../../shared/screen-pick").ScreenPick | import("../../shared/demonstration").DemonstrationPick>; openPage?: import("../lib/open-page").OpenPage; mode?: "chat" | "goal";
       followUp?: import("../../shared/follow-up").FollowUp; mentions?: string[]; apps?: string[]; onError?: () => void;
     }
   | { type: "pendingQueued"; threadId: string; queueId: string; text: string; reason?: SteerQueueReason }
@@ -726,9 +721,6 @@ export type Action =
   | { type: "optimisticMessageRemoved"; threadId: string; sendId: string; restoreLeafId?: string | null }
   | { type: "computerStart"; botId: string; start: ComputerStart | null }
   | ({ type: "computerControl"; botId: string } & ComputerControlState)
-  | { type: "dataSheet"; sheet: DataSheet; tables?: DataTable[] }
-  | { type: "dataView"; view: AppState["dataView"] }
-  | { type: "loadDataSheet"; botId: string; onError?: (message: string) => void }
   | { type: "modelVariantRuntime"; event: RuntimeEvent }
   | { type: "setModel"; botId: string; selection: ModelSelection; threadId?: string; updateBotDefault?: boolean; resetApprovalToAsk?: boolean; orChatAlone?: ChatAlone }
   | { type: "interrupt"; botId: string; threadId?: string; onError?: () => void }
@@ -739,8 +731,6 @@ export type Action =
   | { type: "toggleSettings"; open?: boolean; section?: BotSettingsSection; botId?: string }
   | { type: "togglePlugins"; open?: boolean; surface?: "apps" | "mcp" }
   | { type: "toggleComputer"; open?: boolean; botId?: string }
-  | { type: "openDataResult"; botId: string; cardId: string }
-  | { type: "dataResultFocusConsumed"; requestId: number }
   | { type: "openSignIn"; botId: string; messageId: string; url: string; site: string; place: import("../../shared/wire").Surface; expand?: boolean; threadId?: string }
   | { type: "signInFocusConsumed"; requestId: number }
   | { type: "toggleInspector"; open?: boolean }
@@ -1425,14 +1415,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       return { ...state, focusMessage: { ...state.focusMessage, consumed: true } };
     case "unreadDividerDone":
       return state.unreadDivider?.threadId === action.threadId ? { ...state, unreadDivider: null } : state;
-    case "openDataResult": {
-      if (!state.bots.some((bot) => bot.id === action.botId)) return state;
-      const selected = reducer(reducer(state, { type: "select", id: action.botId }), { type: "toggleComputer", open: true });
-      return { ...selected, dataResultFocus: { botId: action.botId, id: action.cardId, requestId: (state.dataResultFocus?.requestId ?? 0) + 1, consumed: false } };
-    }
-    case "dataResultFocusConsumed":
-      return state.dataResultFocus?.requestId === action.requestId
-        ? { ...state, dataResultFocus: { ...state.dataResultFocus, consumed: true } } : state;
     case "openSignIn": {
       if (!state.bots.some((bot) => bot.id === action.botId)) return state;
       const selected = reducer(reducer(state, { type: "select", id: action.botId }), { type: "toggleComputer", open: true });
@@ -1755,16 +1737,8 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "markAllRoutineRunsSeen":
     case "refreshTaskPermissions":
     case "followBotModel":
-    case "loadDataSheet": case "makeNewChat": case "prepareNewChat": case "retryNewChat": case "newChatPending":
+    case "makeNewChat": case "prepareNewChat": case "retryNewChat": case "newChatPending":
       return state;
-    case "dataSheet":
-      return {
-        ...state,
-        dataSheets: { ...state.dataSheets, [action.sheet.botId]: action.sheet },
-        ...(action.tables ? { dataTables: { ...state.dataTables, [action.sheet.botId]: action.tables } } : {}),
-      };
-    case "dataView":
-      return { ...state, dataView: action.view };
     case "sendGroup": {
       if (!action.sendId) return state;
       const withPanel = addForkOptimistic(state, action);
@@ -1790,20 +1764,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       };
     }
   }
-}
-
-export function dataTablesFromResponse(body: unknown): DataTable[] {
-  const tables = body && typeof body === "object" && "tables" in body ? (body as { tables: unknown }).tables : undefined;
-  return Array.isArray(tables) ? (tables as DataTable[]).filter((table) => table && typeof table.name === "string") : [];
-}
-
-export function dataSheetFromResponse(body: unknown, botId: string): DataSheet {
-  const candidate = body && typeof body === "object" && "sheet" in body ? (body as { sheet: unknown }).sheet : body;
-  if (candidate && typeof candidate === "object" && Array.isArray((candidate as DataSheet).cards)) {
-    const sheet = candidate as DataSheet;
-    return { ...sheet, botId: sheet.botId || botId, sources: Array.isArray(sheet.sources) ? sheet.sources : [] };
-  }
-  return { version: 1, botId, cards: [], sources: [], updatedAt: new Date(0).toISOString() };
 }
 
 export const initialState: AppState = {
@@ -1857,11 +1817,7 @@ export const initialState: AppState = {
   computerStarts: {},
   deletingBots: {},
   computerControl: {},
-  dataSheets: {},
-  dataTables: {},
-  dataResultFocus: null,
   signInFocus: null,
-  dataView: null,
   focusMessage: null,
   unreadDivider: null,
   connected: false,
@@ -2266,11 +2222,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case "cancelRoutineRun":
           api(`/api/routine-runs/${action.runId}/cancel`, { method: "POST" }).catch(showError);
           break;
-        case "loadDataSheet":
-          api(DATA_ROUTES.sheet(action.botId))
-            .then((body) => rawDispatch({ type: "dataSheet", sheet: dataSheetFromResponse(body, action.botId), tables: dataTablesFromResponse(body) }))
-            .catch((error) => (action.onError ?? showError)(error instanceof Error ? error.message : String(error)));
-          break;
         case "markRoutineRunSeen":
           api(`/api/routine-runs/${action.runId}/seen`, { method: "POST" }).catch(showError);
           break;
@@ -2324,7 +2275,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           void waitForExecutionSettings(botBeforeSend ? [botBeforeSend] : [], threadId)
             .then(() => sendReconciled(() => api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
-                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(action.pointed?.length ? { pointed: action.pointed } : {}), ...(action.openPage ? { openPage: action.openPage } : {}), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(action.followUp ? { followUp: action.followUp } : {}), ...(action.mentions?.length ? { mentions: action.mentions } : {}), ...(action.apps?.length ? { apps: action.apps } : {}) }),
+                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, ...(action.pointed?.length ? { pointed: action.pointed } : {}), ...(action.openPage ? { openPage: action.openPage } : {}), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(action.followUp ? { followUp: action.followUp } : {}), ...(action.mentions?.length ? { mentions: action.mentions } : {}), ...(action.apps?.length ? { apps: action.apps } : {}) }),
               }), arrived))
             .then((sent) => {
               if (!("body" in sent)) return;
@@ -2523,9 +2474,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case "markUnread":
           api(`/api/bots/${action.botId}`, { method: "PATCH", body: JSON.stringify({ unread: true }) }).catch(() => {});
           break;
-        case "openDataResult":
         case "select": {
-          const id = action.type === "select" ? action.id : action.botId;
+          const id = action.id;
           const bot = stateRef.current.bots.find((b) => b.id === id);
           const group = stateRef.current.groups.find((g) => g.id === id);
           if (bot?.unread) {
@@ -3108,9 +3058,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             helpReason: typeof frame.helpReason === "string" ? frame.helpReason : null,
             help: parseComputerHelp(frame.help),
           });
-          break;
-        case "data":
-          rawDispatch({ type: "dataSheet", sheet: frame.sheet });
           break;
         case "bot.deleted":
           botPatchQueue.cancel(frame.botId);

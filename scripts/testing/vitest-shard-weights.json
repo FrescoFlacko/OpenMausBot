@@ -292,8 +292,6 @@
     "server/copilot-engine.e2e.test.ts": 5,
     "server/create-bot-model.e2e.test.ts": 5,
     "server/custom-acp-models.e2e.test.ts": 7,
-    "server/data/charts.e2e.test.ts": 1,
-    "server/data/data.e2e.test.ts": 6,
     "server/decider-included.e2e.test.ts": 3,
     "server/decider-rooms.e2e.test.ts": 4,
     "server/decision-log-wiring.test.ts": 5,
@@ -628,8 +626,6 @@
     "server/context-compaction.e2e.test.ts": 55,
     "server/control-omb.test.ts": 14,
     "server/create-bot-model.e2e.test.ts": 6,
-    "server/data/charts.e2e.test.ts": 1,
-    "server/data/data.e2e.test.ts": 7,
     "server/decider-included.e2e.test.ts": 5,
     "server/decider-rooms.e2e.test.ts": 7,
     "server/delete-bot-memory.e2e.test.ts": 4,
@@ -810,7 +806,6 @@
     "src/components/ChatMarkdown.test.ts": 6,
     "src/components/ComputerPanel.tabs.test.ts": 6,
     "src/components/ComputerPanel.takeover.test.ts": 11,
-    "src/components/data/DataPanel.test.ts": 8,
     "src/locales/vocabulary.test.ts": 5
   }
 }

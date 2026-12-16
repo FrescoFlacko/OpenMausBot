@@ -9,7 +9,7 @@ import { SIDEBAR_AND_PANEL_FIT, useMediaQuery } from "./use-media-query";
 
 /** A file from a message, shown beside the chat. Renderer-only: nothing about it is stored or sent anywhere. */
 export interface FilePreview {
-  kind: "html" | "markdown" | "text" | "code" | "word" | "sheet" | "pdf" | "table" | "changes" | "image" | "video";
+  kind: "html" | "markdown" | "text" | "code" | "word" | "pdf" | "table" | "changes" | "image" | "video";
   path: string;
   shownPath?: string;
   name: string;

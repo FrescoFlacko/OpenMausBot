@@ -111,12 +111,6 @@ export function ephemeralWorkspaceTokenPath(path: string): boolean {
   return /^(?:hook-tokens(?:\/|$)|sessions\.json\.open$)/.test(path);
 }
 
-/** DuckDB's spill folder for a bot's Data tables: scratch space for one query, emptied when the database closes. The
- * database itself (data.duckdb) goes, taken at rest (workspace-backup-databases.ts). */
-export function dataEngineSpillPath(path: string): boolean {
-  return /^bots\/[^/]+\/data-tmp(?:\/|$)/.test(path);
-}
-
 /** Read the link text, never follow it. A link points at the bot's own skill, or at the same-named skill brought in
  * from this computer (imported-skills.ts), which the backup carries. */
 export function managedTaskSkillLink(source: string, path: string, roots: string[]): boolean {

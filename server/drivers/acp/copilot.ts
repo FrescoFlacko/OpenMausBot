@@ -285,7 +285,7 @@ function copilotSupport({ botKey, mcpDirectory, sharedModels }: CopilotSupportOp
 /** Without the opt-in no MCP server of OpenMausBot's own is mounted, so no bot is told about its tools. */
 const WITHOUT_OWN_MCP: Partial<ProviderAdapter["capabilities"]> = {
   agentsMcp: false, customMcp: false, computerMcp: false, composioMcp: false, browserMcp: false,
-  dataMcp: false, emailMcp: false, deviceMcp: false, phoneMcp: false, localComputerMcp: false,
+  emailMcp: false, deviceMcp: false, phoneMcp: false, localComputerMcp: false,
 };
 
 const SHUTTING_DOWN = "GitHub Copilot is shutting down";

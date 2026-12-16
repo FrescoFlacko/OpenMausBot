@@ -49,13 +49,6 @@ writeFileSync(
       license: "Apache-2.0",
       type: "module",
       bin: { openmausbot: "cli.js" },
-      // Never bundled, so npm installs them beside the server: DuckDB and
-      // resvg are native addons that npm picks per platform from their
-      // optional packages, so they must ship in dependencies.
-      dependencies: {
-        "@duckdb/node-api": app.dependencies["@duckdb/node-api"],
-        "@resvg/resvg-js": app.dependencies["@resvg/resvg-js"],
-      },
       files: ["cli.js", "dist-server", "dist", "skills", "enterprise", "LICENSE", "README.md"],
       engines: { node: ">=24" },
       repository: { type: "git", url: "https://github.com/milind-soni/OpenMausBot.git" },

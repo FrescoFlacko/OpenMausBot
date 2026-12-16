@@ -10,9 +10,9 @@ describe("computer panel view persistence", () => {
       setItem: (key: string, value: string) => values.set(key, value),
     };
 
-    writeComputerPanelView("sprout", "data", storage);
+    writeComputerPanelView("sprout", "files", storage);
 
-    expect(readComputerPanelView("sprout", storage)).toBe("data");
+    expect(readComputerPanelView("sprout", storage)).toBe("files");
     expect(readComputerPanelView("another-bot", storage)).toBe("computer");
   });
 
@@ -21,7 +21,7 @@ describe("computer panel view persistence", () => {
     expect(readComputerPanelView("sprout", { getItem: () => { throw new Error("blocked"); } })).toBe("computer");
 
     const setItem = vi.fn(() => { throw new Error("blocked"); });
-    expect(() => writeComputerPanelView("sprout", "data", { setItem })).not.toThrow();
+    expect(() => writeComputerPanelView("sprout", "files", { setItem })).not.toThrow();
   });
 
   it("remembers a bot's routines tab without changing another bot's view", () => {
@@ -32,11 +32,8 @@ describe("computer panel view persistence", () => {
     expect(readComputerPanelView("other", storage)).toBe("computer");
   });
 
-  it("round-trips the Data tab", () => {
-    const values = new Map<string, string>();
-    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
-    writeComputerPanelView("scout", "data", storage);
-    expect(readComputerPanelView("scout", storage)).toBe("data");
+  it("reads a remembered Data tab, which is gone, as the computer", () => {
+    expect(readComputerPanelView("scout", { getItem: () => "data" })).toBe("computer");
   });
 });
 
@@ -52,17 +49,15 @@ describe("computer panel view availability", () => {
   });
 
   it("shows Simple the Android tab, after Computer, only while a device is connected", () => {
-    expect(computerPanelTabs({ advanced: false, androidConnected: true })).toEqual(["computer", "android", "data", "files"]);
-    expect(computerPanelTabs({ advanced: false, androidConnected: false })).toEqual(["computer", "data", "files"]);
+    expect(computerPanelTabs({ advanced: false, androidConnected: true })).toEqual(["computer", "android", "files"]);
+    expect(computerPanelTabs({ advanced: false, androidConnected: false })).toEqual(["computer", "files"]);
     expect(resolveComputerPanelView("android", { advanced: false, androidConnected: true })).toBe("android");
     expect(resolveComputerPanelView("android", { advanced: false, androidConnected: false })).toBe("computer");
   });
 
   it("keeps a view whose trigger is on the row", () => {
-    for (const view of ["computer", "data"] as const) {
-      expect(resolveComputerPanelView(view, { advanced: true, androidConnected: true })).toBe(view);
-      expect(resolveComputerPanelView(view, { advanced: false, androidConnected: false })).toBe(view);
-    }
+    expect(resolveComputerPanelView("computer", { advanced: true, androidConnected: true })).toBe("computer");
+    expect(resolveComputerPanelView("computer", { advanced: false, androidConnected: false })).toBe("computer");
     expect(resolveComputerPanelView("files", { advanced: false, androidConnected: false })).toBe("files");
   });
 });

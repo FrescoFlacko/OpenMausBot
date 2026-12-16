@@ -25,7 +25,7 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 afterAll(async () => { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); });
-const connection = (kind: "browser" | "computer" | "data" | "email" | "device" = "browser") => ({ url, token: "scoped-capability", kind });
+const connection = (kind: "browser" | "computer" | "email" | "device" = "browser") => ({ url, token: "scoped-capability", kind });
 const frame = (method: string, params: unknown = {}) => ({ jsonrpc: "2.0", id: 1, method, params });
 
 describe("harness MCP capability proxy", () => {
@@ -48,15 +48,15 @@ describe("harness MCP capability proxy", () => {
 
   it("fits the listed tools into the session's share it was given, and only then; calls are relayed as they are", async () => {
     status = 200;
-    const tool = { name: "data_sql", description: "Run SQL. It reads the bot's tables.", inputSchema: { type: "object", additionalProperties: true, properties: { sql: { type: "string", description: "One statement." } } } };
-    payload = { result: { tools: [tool], instructions: "DuckDB" } };
-    await expect(harnessMcpRequest(frame("tools/list"), { ...connection("data"), schemaProfile: "moonshot" })).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { tools: [tool], instructions: "DuckDB" } });
-    const shortest = { name: "data_sql", description: tool.description, inputSchema: { type: "object", properties: { sql: { type: "string" } } } };
+    const tool = { name: "email_search", description: "Search mail. It reads the bot's mailbox.", inputSchema: { type: "object", additionalProperties: true, properties: { query: { type: "string", description: "One query." } } } };
+    payload = { result: { tools: [tool], instructions: "Mail" } };
+    await expect(harnessMcpRequest(frame("tools/list"), { ...connection("email"), schemaProfile: "moonshot" })).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { tools: [tool], instructions: "Mail" } });
+    const shortest = { name: "email_search", description: tool.description, inputSchema: { type: "object", properties: { query: { type: "string" } } } };
     const share = `listShare:${definitionBytes(shortest)}`;
-    await expect(harnessMcpRequest(frame("tools/list"), { ...connection("data"), schemaProfile: share })).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: {
-      instructions: "DuckDB", tools: [shortest] } });
+    await expect(harnessMcpRequest(frame("tools/list"), { ...connection("email"), schemaProfile: share })).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: {
+      instructions: "Mail", tools: [shortest] } });
     payload = { result: { content: [{ type: "text", text: "1 row" }] } };
-    await expect(harnessMcpRequest(frame("tools/call", { name: "data_sql", arguments: { sql: "select 1" } }), { ...connection("data"), schemaProfile: share }))
+    await expect(harnessMcpRequest(frame("tools/call", { name: "email_search", arguments: { query: "invoice" } }), { ...connection("email"), schemaProfile: share }))
       .resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "1 row" }] } });
   });
 
@@ -83,23 +83,6 @@ describe("harness MCP capability proxy", () => {
     expect(refused.result.content[0].text).toContain("expired");
     expect(refused.result.content[0].text).toContain("cloud computer");
     expect(refused.result.content[0].text).not.toContain("select_computer");
-  });
-
-  it("sends the Data tools' calls to their own harness route, with the dialect instructions at initialize", async () => {
-    status = 200;
-    payload = { result: { tools: [{ name: "data_sql" }], instructions: "DuckDB" } };
-    const initialized = await harnessMcpRequest(frame("initialize"), connection("data")) as { result: { serverInfo: { name: string }; instructions?: string } };
-    expect(initialized.result.serverInfo.name).toBe("openmausbot-data");
-    expect(initialized.result.instructions).toContain("GROUP BY ALL");
-    expect(((await harnessMcpRequest(frame("initialize"), connection("browser"))) as { result: Record<string, unknown> }).result.instructions).toBeUndefined();
-    await expect(harnessMcpRequest(frame("tools/list"), connection("data"))).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { tools: [{ name: "data_sql" }], instructions: "DuckDB" } });
-    expect(requests.at(-1)).toEqual({ path: "/api/internal/data/mcp", auth: "Bearer scoped-capability", body: { method: "tools/list", params: {} } });
-    status = 503;
-    payload = { error: "Data tools are unavailable: the DuckDB binding did not load" };
-    const refused = await harnessMcpRequest(frame("tools/call", { name: "data_sql", arguments: { sql: "SELECT 1" } }), connection("data")) as any;
-    expect(refused.result.isError).toBe(true);
-    expect(refused.result.content[0].text).toContain("DuckDB binding");
-    expect(refused.result.content[0].text).toContain("data_describe");
   });
 
   it("tells a restarting server, a restart during the call and a timeout apart", async () => {
@@ -154,7 +137,7 @@ describe("harness MCP capability proxy", () => {
     payload = { result: { tools: [{ name: "agent_browser_snapshot" }] } };
     const child: ChildProcessWithoutNullStreams = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./harness-mcp-proxy.ts", import.meta.url)), "computer"], {
       // Codex hands every server the same environment: each reads only its own family's token.
-      env: { OMB_HARNESS_URL: url, OMB_MCP_TOKEN_COMPUTER: "entrypoint-capability", OMB_MCP_TOKEN_DATA: "data-capability" }, stdio: ["pipe", "pipe", "pipe"],
+      env: { OMB_HARNESS_URL: url, OMB_MCP_TOKEN_COMPUTER: "entrypoint-capability", OMB_MCP_TOKEN_EMAIL: "email-capability" }, stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
     const result = new Promise<unknown>((resolve, reject) => {

@@ -42,7 +42,7 @@ const MINIFY_OPTIONS = {
 };
 
 // Co-located entry points under dist-server that share ESM chunks and defer
-// dynamic imports (vega/vega-lite, imapflow/nodemailer, undici) until needed.
+// dynamic imports (imapflow/nodemailer, undici) until needed.
 const ENTRY_POINTS = [
   "index.ts",
   "message-search.worker.ts",

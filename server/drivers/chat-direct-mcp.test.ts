@@ -20,14 +20,14 @@ async function startStubHarness() {
     const body = raw ? JSON.parse(raw) : undefined;
     seen.push({ url: req.url ?? "", auth: req.headers.authorization, body });
     res.writeHead(200, { "content-type": "application/json" });
-    if (req.url === "/api/internal/data/mcp") {
+    if (req.url === "/api/internal/email/mcp") {
       const method = (body as { method?: string })?.method;
       if (method === "tools/list") {
         res.end(JSON.stringify({
           result: {
             tools: [{
-              name: "data_sql",
-              description: "Run SQL",
+              name: "search",
+              description: "Search mail",
               inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
             }],
           },
@@ -79,7 +79,7 @@ async function startHangingBrowser() {
 describe("in-process direct MCP transport for built-in proxies", () => {
   it("matches only OpenMausBot's own agents and harnessMcp proxies", () => {
     expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.agents], env: {} }, {})).toBeInstanceOf(InProcessMcpClient);
-    for (const kind of ["browser", "computer", "data", "email", "device"]) {
+    for (const kind of ["browser", "computer", "email", "device"]) {
       expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, kind], env: {} }, {})).toBeInstanceOf(InProcessMcpClient);
     }
     expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "unknown"], env: {} }, {})).toBeNull();
@@ -88,7 +88,7 @@ describe("in-process direct MCP transport for built-in proxies", () => {
     expect(tryCreateDirectMcpClient({ command: process.execPath, args: ["custom-server.mjs"], env: {} }, {})).toBeNull();
   });
 
-  it("mounts agents and data built-ins with zero child process spawns and executes tools with capability auth", async () => {
+  it("mounts agents and email built-ins with zero child process spawns and executes tools with capability auth", async () => {
     const harness = await startStubHarness();
     const spawnSpy = vi.spyOn(procs, "spawnCli");
     const session = await mountChatTools(
@@ -103,12 +103,12 @@ describe("in-process direct MCP transport for built-in proxies", () => {
             OMB_AGENTS_TOOL_BRIDGE: "1",
           },
         },
-        data: {
+        email: {
           command: process.execPath,
-          args: [SPAWNED_PROXIES.harnessMcp, "data"],
+          args: [SPAWNED_PROXIES.harnessMcp, "email"],
           env: {
             OMB_HARNESS_URL: harness.url,
-            OMB_MCP_TOKEN_DATA: "data-capability-token",
+            OMB_MCP_TOKEN_EMAIL: "email-capability-token",
           },
         },
       },
@@ -117,17 +117,17 @@ describe("in-process direct MCP transport for built-in proxies", () => {
     );
     cleanups.push(() => session.close());
 
-    // Zero child processes spawned for built-in agents + data!
+    // Zero child processes spawned for built-in agents + email!
     expect(spawnSpy).not.toHaveBeenCalled();
 
     const names = session.definitions.map((d) => d.function.name);
     expect(names).toContain("agents_find_tool");
     expect(names).toContain("agents_use_tool");
-    expect(names).toContain("data_data_sql");
+    expect(names).toContain("email_search");
 
-    const result = await session.execute("data_data_sql", { query: "SELECT 42" }, new AbortController().signal);
+    const result = await session.execute("email_search", { query: "invoice" }, new AbortController().signal);
     expect(result).toMatchObject({ ok: true, text: "rows: 42" });
-    expect(harness.seen.some((req) => req.url === "/api/internal/data/mcp" && req.auth === "Bearer data-capability-token")).toBe(true);
+    expect(harness.seen.some((req) => req.url === "/api/internal/email/mcp" && req.auth === "Bearer email-capability-token")).toBe(true);
   });
 
   it("handles JSON-RPC refusals (keepOnRefusal), pagination, aborts, and timeouts cleanly", async () => {

@@ -17,7 +17,7 @@ const sendRead: SendRead = (path, threadId, _updatedAt, reason) => {
 const markedUnread = new Map<string, number | undefined>();
 /** Conversations the server holds unread that the person opened again here, read once their mark is next announced. */
 const reopened = new Set<string>();
-const OPENS_A_CONVERSATION: ReadonlySet<Action["type"]> = new Set(["select", "openDataResult", "switchTask", "newTask", "send"]);
+const OPENS_A_CONVERSATION: ReadonlySet<Action["type"]> = new Set(["select", "switchTask", "newTask", "send"]);
 const OPENS_A_ROOM_THREAD: ReadonlySet<Action["type"]> = new Set(["switchGroupTask", "newGroupTask", "sendGroup"]);
 /** Whether the page's first snapshot came in, or the person opened or wrote in a conversation here before it did. */
 let restoreSettled = false;
@@ -55,7 +55,7 @@ function shownBotThread(state: AppState): string | undefined {
 /** The conversation an action puts on screen or writes in, which the person chose; never one merely shown beside it. */
 function openedBotThread(action: Action, state: AppState): string | undefined {
   if ((action.type === "switchTask" || action.type === "send") && action.threadId) return action.threadId;
-  const botId = action.type === "select" ? action.id : action.type === "openDataResult" || action.type === "send" ? action.botId : undefined;
+  const botId = action.type === "select" ? action.id : action.type === "send" ? action.botId : undefined;
   const bot = botId === undefined ? undefined : state.bots.find((candidate) => candidate.id === botId);
   return bot?.switchingTo ?? bot?.threadId;
 }

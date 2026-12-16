@@ -208,8 +208,6 @@ export interface SendTurnInput {
     phone?: { command: string; args: string[]; env: Record<string, string> };
     /** The built-in browser's MCP proxy: one tab per bot, in its own persistent partition. */
     browser?: { command: string; args: string[]; env: Record<string, string> };
-    /** The Data tools' MCP proxy: DuckDB on this bot's own database. */
-    data?: { command: string; args: string[]; env: Record<string, string> };
     /** The Email tools' MCP proxy: the harness holds the passwords and the per-bot verdict. */
     email?: { command: string; args: string[]; env: Record<string, string> };
     /** The iCloud Calendar tools' MCP proxy: the harness holds the app-specific password and the per-bot verdict. */
@@ -281,8 +279,6 @@ export interface ProviderAdapter {
     phoneMcp?: boolean;
     /** The driver can mount the built-in browser MCP. */
     browserMcp?: boolean;
-    /** The driver can mount the Data tools MCP. */
-    dataMcp?: boolean;
     /** The driver can mount the Email tools MCP. */
     emailMcp?: boolean;
     /** The driver can mount the phone apps MCP. */

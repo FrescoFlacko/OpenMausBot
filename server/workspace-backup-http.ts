@@ -19,7 +19,6 @@ import { userErrorFields } from "./user-errors.ts";
 import { busyReasonsSeenBy } from "./workspace-busy.ts";
 
 /** For the gate's flush (server/index.ts): each bot's Data tables written into their files and let go. */
-export { releaseDataForBackup } from "./workspace-backup-databases.ts";
 /** For the gate's quiet check (server/index.ts): what keeps the workspace from being quiet. */
 export { workspaceBusyReasons } from "./workspace-busy.ts";
 

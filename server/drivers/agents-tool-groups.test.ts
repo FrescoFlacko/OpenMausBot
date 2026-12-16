@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import { TOOL_GROUP_TOKENS, TOOL_GROUPS, type ToolGroup } from "../../shared/tool-groups.ts";
 import { WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
-import { DATA_TOOLS } from "../data/tools.ts";
 import { EMAIL_TOOLS } from "../email/tools.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import { CORE_TOOLS, OWN_SWITCH_TOOLS, serverTurnedOff, TOOL_GROUP_MEMBERS, toolsOffNames } from "./agents-tool-groups.ts";
@@ -69,25 +68,24 @@ describe("tool groups on the agents server", () => {
     for (const value of ["", "browser", ",,"]) expect(JSON.stringify(listed({ ...FULLEST, OMB_TOOLS_OFF: value })), value).toBe(full);
   });
 
-  it("stands Data and Email for their own servers", () => {
-    expect(serverTurnedOff(["data"], "data")).toBe(true);
+  it("stands Email for its own server", () => {
     expect(serverTurnedOff(["data"], "email")).toBe(false);
     expect(serverTurnedOff(["email", "pages"], "email")).toBe(true);
-    expect(serverTurnedOff(["browser"], "data")).toBe(false);
-    expect(serverTurnedOff(undefined, "data")).toBe(false);
+    expect(serverTurnedOff(["browser"], "email")).toBe(false);
+    expect(serverTurnedOff(undefined, "email")).toBe(false);
   });
 
   it("says roughly what each group costs a request, a token being about four bytes of definitions", () => {
     const full = listed(FULLEST);
-    const bytes: Record<ToolGroup, number> = {
+    const bytes: Record<Exclude<ToolGroup, "data">, number> = {
       meetings: 0, pages: 0, images: 0,
-      data: JSON.stringify(DATA_TOOLS).length,
       email: JSON.stringify(EMAIL_TOOLS).length,
     };
     for (const group of ["meetings", "pages", "images"] as const) {
       bytes[group] = full.filter((tool) => TOOL_GROUP_MEMBERS[group].tools.has(tool.name)).reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
     }
-    for (const group of TOOL_GROUPS) {
+    // The Data group is never offered in this build (no Data tools to measure).
+    for (const group of TOOL_GROUPS.filter((group) => group !== "data")) {
       const tokens = bytes[group] / 4;
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeGreaterThan(tokens * 0.8);
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeLessThan(tokens * 1.25);

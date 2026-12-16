@@ -70,7 +70,7 @@ async function main() {
   const pnpm = await checkBinary("pnpm", ["--version"]);
   add("pnpm", pnpm.ok ? "ok" : "error", pnpm.ok ? pnpm.version : String(pnpm.error), pnpm.ok ? null : "Install pnpm@10 (corepack enable).");
 
-  for (const pkg of ["electron", "@duckdb/node-api", "@resvg/resvg-js", "esbuild"]) {
+  for (const pkg of ["electron", "esbuild"]) {
     const mod = checkModule(pkg);
     add(pkg, mod.ok ? "ok" : "warn", mod.ok ? "installed" : "missing", mod.ok ? null : "Run `pnpm install` to restore dependencies.");
   }

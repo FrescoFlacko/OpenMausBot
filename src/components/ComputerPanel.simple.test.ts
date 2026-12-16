@@ -242,10 +242,10 @@ describe("Computer panel tabs", () => {
   it("keeps the Advanced tabs unchanged", () => {
     fixture.advanced = true;
     fixture.android = true;
-    expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines", "Phone", "Data"]);
+    expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines", "Phone"]);
     fixture.config = {};
     fixture.android = false;
-    expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines", "Data"]);
+    expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines"]);
   });
 
   it("reads a Routines view stored by Advanced as the Computer tab in Simple", () => {

@@ -67,16 +67,6 @@ describe("api refusals", () => {
   });
 });
 
-describe("mounted Data view context", () => {
-  it("stores and clears the active view independently from one-shot result navigation", () => {
-    const view = { botId: "pepper", threadId: "task", cardId: "c_1", draftSql: "select incomplete" };
-    const opened = reducer(initialState, { type: "dataView", view });
-    expect(opened.dataView).toEqual(view);
-    expect(opened.dataResultFocus).toBeNull();
-    expect(reducer(opened, { type: "dataView", view: null }).dataView).toBeNull();
-  });
-});
-
 describe("partial profile save responses", () => {
   it.each([true, false])("preserves independently saved fields with about-me response first: %s", aboutFirst => {
     const config = { ...initialState.config, profile: { name: "Old", email: "old@example.invalid", aboutMe: "Old biography" } } as NonNullable<AppState["config"]>;

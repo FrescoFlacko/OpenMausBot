@@ -17,8 +17,7 @@
 // registry.db, copying the JSON + generation files, and checking stamps & DB generation after), retrying up to 5 times,
 // 1 second apart. On a flipped folder, failing to stage a matched set throws loudly so the backup never silently packs
 // mismatched live files.
-// Not covered: each bot's Data tables (DuckDB, bots/<id>/data.duckdb), which the server closes after 10 idle minutes and only
-// it can let go of (releaseDataForBackup); sync/index.db (a rebuildable cache); the engines' and browsers' own databases.
+// Not covered: sync/index.db (a rebuildable cache); the engines' and browsers' own databases.
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";

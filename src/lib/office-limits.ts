@@ -1,16 +1,10 @@
 /** Security: an Office file is a zip whose parts can expand far past the download limit; a preview refuses one whose
  * parts unpack to more than this. */
 export const OFFICE_EXPANDED_MAX_BYTES = 200 * 1024 * 1024;
-/** Security: SheetJS keeps every cell of the rows it reads before a preview's cell cap applies, and a cell takes at
- * least about 20 bytes of sheet XML, so a workbook unpacking to more than this is refused rather than parsed into
- * millions of cells. */
-export const WORKBOOK_EXPANDED_MAX_BYTES = 48 * 1024 * 1024;
 /** Security: a zip listing more parts than this is refused before any part is read. */
 export const OFFICE_MAX_ENTRIES = 20_000;
 /** A viewer gives up on a worker that is still reading after this long. */
 export const OFFICE_WORKER_BUDGET_MS = 30_000;
-export const SHEET_MAX_COLUMNS = 200;
-export const SHEET_MAX_CELLS = 2_000_000;
 
 const END_RECORD = 0x06054b50;
 const CENTRAL_ENTRY = 0x02014b50;
@@ -91,7 +85,7 @@ async function inflatedLength(data: Uint8Array, room: number): Promise<number> {
   }
 }
 
-/** Security: a part can declare a small size and still inflate far past it, and Mammoth and SheetJS hold a part's
+/** Security: a part can declare a small size and still inflate far past it, and Mammoth holds a part's
  * whole output before they compare sizes. This inflates each part once, keeping only a running count, and throws
  * "size" as soon as the real unpacked total passes `limit`, or "format" for a zip that cannot be read. */
 export async function assertOfficeZipInflates(bytes: Uint8Array, limit = OFFICE_EXPANDED_MAX_BYTES): Promise<void> {
@@ -101,7 +95,7 @@ export async function assertOfficeZipInflates(bytes: Uint8Array, limit = OFFICE_
   for (const entry of zipEntries(bytes) ?? []) {
     const local = entry.localOffset;
     if (local + 30 > bytes.length || view.getUint32(local, true) !== LOCAL_ENTRY) throw new Error("format");
-    // SheetJS takes the method and sizes from the local header, so both headers must agree on what is counted here.
+    // A reader may take the method and sizes from the local header, so both headers must agree on what is counted here.
     const localSize = view.getUint32(local + 18, true);
     if (view.getUint16(local + 8, true) !== entry.method || (localSize !== 0 && localSize !== entry.compressedSize)) throw new Error("format");
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
@@ -112,18 +106,4 @@ export async function assertOfficeZipInflates(bytes: Uint8Array, limit = OFFICE_
     else throw new Error("format");
     if (total > limit) throw new Error("size");
   }
-}
-
-export interface CellRange { s: { r: number; c: number }; e: { r: number; c: number } }
-
-/** The part of a sheet's declared range a preview reads: at most `maxRows` rows past the first, SHEET_MAX_COLUMNS
- * columns, and SHEET_MAX_CELLS cells, and whether it had to cut columns or rows. */
-export function clampSheetRange(range: CellRange, maxRows: number): { range: CellRange; columnsCut: boolean; rowsCut: boolean } {
-  const columns = Math.min(range.e.c - range.s.c + 1, SHEET_MAX_COLUMNS);
-  const rows = Math.min(range.e.r - range.s.r + 1, maxRows, Math.max(1, Math.floor(SHEET_MAX_CELLS / columns)));
-  return {
-    range: { s: range.s, e: { r: range.s.r + rows - 1, c: range.s.c + columns - 1 } },
-    columnsCut: columns < range.e.c - range.s.c + 1,
-    rowsCut: rows < range.e.r - range.s.r + 1,
-  };
 }

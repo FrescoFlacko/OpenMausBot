@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -36,7 +36,6 @@ vi.mock("./AndroidDevicePanel", async (importOriginal) => ({
 vi.mock("./BrowserPanel", () => ({ BrowserPanel: () => null }));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
 vi.mock("./bot-settings/RoutinesSection", () => ({ RoutinesSection: () => null }));
-vi.mock("./data/DataPanel", () => ({ DataPanel: () => createElement("div", { "data-testid": "data-panel" }) }));
 const panelViewStore = vi.hoisted(() => ({ current: "computer" }));
 vi.mock("@/lib/computer-panel-view", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/computer-panel-view")>(),
@@ -179,33 +178,6 @@ describe("Computer panel Android tab", () => {
     // The unplug is confirmed once a check succeeds with an empty list.
     await check(makeBot(), async () => ({ available: true, devices: [] }));
     expect(panelViewStore.current).toBe("computer");
-  });
-
-  it("keeps the view a focus effect persisted when the check finishes in the same commit", async () => {
-    panelViewStore.current = "android";
-    let resolveScan: (status: AndroidDeviceStatus) => void = () => {};
-    vi.stubGlobal("ogb", {
-      androidDevice: {
-        status: () => new Promise<AndroidDeviceStatus>((resolve) => { resolveScan = resolve; }),
-        frame: async () => ({ serial: "", dataUrl: "" }),
-        input: async () => {},
-      },
-    });
-    const bot = makeBot();
-    await open(bot);
-    // The check is still unanswered, so nothing may persist yet.
-    expect(panelViewStore.current).toBe("android");
-
-    // The focus and the finished check land in one commit: the fallback must
-    // read the newer persisted view, not the one this render was built with.
-    await act(async () => {
-      const focused = value();
-      focused.state = { ...focused.state, dataResultFocus: { botId: bot.id, id: "card", requestId: 1, consumed: false } };
-      root!.render(createElement(BotEditorStore, { value: focused, children: createElement(ComputerPanel, { bot }) }));
-      resolveScan({ available: true, devices: [] });
-    });
-    expect(panelViewStore.current).toBe("data");
-    expect(selectedTab()).toBe("Data");
   });
 
   it("shows the server's phones while features.usbPhoneTakeover is on", async () => {

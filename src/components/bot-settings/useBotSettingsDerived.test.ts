@@ -38,7 +38,7 @@ describe("connected apps in bot settings", () => {
     expect(derive().canUseConnectedApps).toBe(true);
     fixture.instances = engine({ emailMcp: true });
     expect(derive().canUseConnectedApps).toBe(true);
-    fixture.instances = engine({ dataMcp: true });
+    fixture.instances = engine({ deviceMcp: true });
     expect(derive().canUseConnectedApps).toBe(false);
     fixture.instances = [];
     expect(derive().canUseConnectedApps).toBe(false);

@@ -18,8 +18,8 @@ const turn = (extra: Partial<SendTurnInput> = {}): SendTurnInput => ({
       env: { OMB_HARNESS_URL: HARNESS, OMB_COMMS_TOKEN: "agents-capability", OMB_BOT_ID: "chief", OMB_THREAD_ID: "t1", OMB_CHIEF_OF_STAFF: "1", NODE_OPTIONS: "--x" } },
     browser: { command: "/usr/local/bin/node", args: ["/app/dist-server/harness-mcp-proxy.js", "browser"],
       env: { OMB_HARNESS_URL: HARNESS, OMB_MCP_TOKEN_BROWSER: "browser-capability" } },
-    data: { command: "node", args: ["--experimental-strip-types", "/src/server/harness-mcp-proxy.ts", "data"],
-      env: { OMB_HARNESS_URL: HARNESS, OMB_MCP_TOKEN_DATA: "data-capability" } },
+    email: { command: "node", args: ["--experimental-strip-types", "/src/server/harness-mcp-proxy.ts", "email"],
+      env: { OMB_HARNESS_URL: HARNESS, OMB_MCP_TOKEN_EMAIL: "email-capability" } },
     custom: { notes: { command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_KEY: "k" } } },
   },
   ...extra,
@@ -37,7 +37,7 @@ describe("OpenMausBot's own MCP servers for an engine that reaches servers by UR
     expect(servers.map((server) => [server.name, "url" in server ? server.url : server.command])).toEqual([
       ["agents", `${HARNESS}/api/internal/mcp-http/agents`],
       ["browser", `${HARNESS}/api/internal/mcp-http/browser`],
-      ["data", `${HARNESS}/api/internal/mcp-http/data`],
+      ["email", `${HARNESS}/api/internal/mcp-http/email`],
       ["notes", "npx"],
     ]);
     const agents = servers[0] as { type: string; headers: Array<{ name: string; value: string }> };
@@ -74,7 +74,7 @@ describe("the MCP servers a Kimi Code turn gets", () => {
 
   it("carry Moonshot's schema profile on every server, with the person's stdio server behind the gate that fits it", () => {
     const servers = acpMcpServers(withRemote(), { engine: "kimiAgent" });
-    expect(servers.map((server) => server.name)).toEqual(["agents", "browser", "data", "notes", "docs"]);
+    expect(servers.map((server) => server.name)).toEqual(["agents", "browser", "email", "notes", "docs"]);
     for (const server of servers) expect([server.name, env(server)[TOOL_SCHEMA_PROFILE_ENV]]).toEqual([server.name, "moonshot"]);
     const notes = servers.find((server) => server.name === "notes") as { command: string; args: string[] };
     expect(notes.args).toEqual([SPAWNED_PROXIES.mcpGate]);
@@ -108,7 +108,7 @@ describe("the MCP servers of a turn whose model takes a limited number of tools"
 
   it("keeps the agents server's whole list and shares the rest evenly, each over the way that server reads it", () => {
     const servers = acpMcpServers(turn(), { http: true, toolBudget: agentsTools + 10 });
-    expect(servers.map((server) => server.name)).toEqual(["agents", "browser", "data", "notes"]);
+    expect(servers.map((server) => server.name)).toEqual(["agents", "browser", "email", "notes"]);
     const agents = JSON.parse(Buffer.from(header(servers[0]!, AGENTS_ENV_HEADER)!, "base64url").toString("utf8"));
     expect(agents[TOOL_LIMIT_ENV]).toBe(String(agentsTools));
     expect([header(servers[1]!, TOOL_LIMIT_HEADER), header(servers[2]!, TOOL_LIMIT_HEADER)]).toEqual(["4", "3"]);
@@ -141,12 +141,12 @@ describe("where the connected-apps bridges mount", () => {
   it("mounts the person's own servers ahead of composio and own apps, which come last as the fallback", () => {
     const base = withApps();
     const servers = acpMcpServers({ ...base, integrations: { ...base.integrations!, composioOwn: composio } } as SendTurnInput);
-    expect(servers.map((server) => server.name)).toEqual(["agents", "browser", "data", "notes", "composio", "own_apps"]);
+    expect(servers.map((server) => server.name)).toEqual(["agents", "browser", "email", "notes", "composio", "own_apps"]);
   });
 
   it("a tool budget keeps the person's own server over the composio pack", () => {
     const servers = acpMcpServers(withApps(), { http: true, toolBudget: agentsTools + 3 });
-    expect(servers.map((server) => server.name)).toEqual(["agents", "browser", "data", "notes", "composio"]);
+    expect(servers.map((server) => server.name)).toEqual(["agents", "browser", "email", "notes", "composio"]);
     expect([header(servers[1]!, TOOL_LIMIT_HEADER), header(servers[2]!, TOOL_LIMIT_HEADER)]).toEqual(["1", "1"]);
     expect(env(servers[3]!)[TOOL_LIMIT_ENV]).toBe("1");
     expect(env(servers[4]!)[TOOL_LIMIT_ENV]).toBe("0");

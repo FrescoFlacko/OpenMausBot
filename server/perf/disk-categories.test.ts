@@ -42,9 +42,9 @@ describe("storage categories", () => {
       ["scrcpy/scrcpy-server-v3", "engine_clis"], ["tools/npm-home/cache/_cacache/x", "packages"],
       ["logs/service.log", "logs"], ["evidence/thread/1.png", "attachments"], ["decisions.ndjson", "settings"], ["decisions.ndjson.1", "settings"], ["decisions/2026-11.ndjson", "settings"], ["decider-log/x", "logs"], ["engine-runs/tag/pid", "logs"], ["perf-timings.json", "logs"],
       ["perf-stalls.json", "logs"], ["launch-timings.json", "logs"], ["server.log", "logs"],
-      ["cache/node-compile/x", "caches"], ["duckdb-extensions/v1/x", "caches"], ["org-library/blobs/abc", "caches"], ["org-library/catalog.json", "settings"],
+      ["cache/node-compile/x", "caches"], ["org-library/blobs/abc", "caches"], ["org-library/catalog.json", "settings"],
       ["tmp/omb-cline-mcp-1/x", "temp"], ["tunnel-runtime/x", "temp"], ["tools/.npm-staging-1/x", "temp"], ["tools/.npm-aside-1/x", "temp"],
-      ["bots/bot1/data-tmp/spill", "temp"], ["config.json.123.0f8fad5b-d9cb-469f-a165-70867728950e.tmp", "temp"], ["notes.tmp", "settings"],
+      ["config.json.123.0f8fad5b-d9cb-469f-a165-70867728950e.tmp", "temp"], ["notes.tmp", "settings"],
       ["browser/audiences.json", "browser_profiles"], ["browser/panes/abc", "browser_profiles"], ["browser/identity/x.json", "browser_cache"], ["browser/displays/1/x", "browser_cache"],
       ["browser/something-new", "other"], [".cache/x", "other"],
       ["something-new/x", "other"],
@@ -84,7 +84,7 @@ describe("storage categories", () => {
 
   it("names a bot folder's id only when it looks like an id, and names nothing else from the disk but OTHER_NAMES", () => {
     expect(place("data", "workspaces/bot_1-a/f").botId).toBe("bot_1-a");
-    expect(place("data", "bots/bot1/data-tmp/x")).toMatchObject({ category: "temp", botId: "bot1" });
+    expect(place("data", "bots/bot1/x")).toMatchObject({ category: "bot_files", botId: "bot1" });
     expect(place("data", "workspaces/Ada's plans/f").botId).toBeUndefined();
     expect(place("data", "something-new/x").otherName).toBeUndefined();
     expect(place("home", "lost+found/x")).toMatchObject({ category: "other", otherName: "lost+found" });

@@ -18,7 +18,7 @@ function panel(html: string): HTMLElement {
 }
 
 const tabRow = (selected: string) =>
-  `<div role="tablist">${["computer", "data"].map((view) => `<button role="tab" aria-selected="${String(view === selected)}" id="tab-${view}">${view}</button>`).join("")}</div>`;
+  `<div role="tablist">${["computer", "routines"].map((view) => `<button role="tab" aria-selected="${String(view === selected)}" id="tab-${view}">${view}</button>`).join("")}</div>`;
 
 const close = () => '<button data-computer-panel-close id="close">Close</button>';
 
@@ -48,9 +48,9 @@ describe("computer panel entry focus", () => {
   });
 
   it("focuses the panel's own active tab", () => {
-    const root = panel(tabRow("data") + close());
+    const root = panel(tabRow("routines") + close());
     focusComputerPanelEntry(root);
-    expect(focusedId()).toBe("tab-data");
+    expect(focusedId()).toBe("tab-routines");
   });
 
   it("ignores a nested tab row, such as the browser's tab strip", () => {

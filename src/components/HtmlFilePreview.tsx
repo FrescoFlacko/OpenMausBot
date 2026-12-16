@@ -37,11 +37,6 @@ export function isWordFile(name: string): boolean {
   return /\.docx$/i.test(name);
 }
 
-export function isSheetFile(name: string): boolean {
-  return /\.(xlsx|xlsm|xls|ods)$/i.test(name);
-}
-
-
 /** False where the browser downloads PDFs instead of showing them (Android, or the viewer turned off): there a PDF's
  * name keeps saving it. */
 const showsPdf = () => typeof navigator === "undefined" || navigator.pdfViewerEnabled !== false;
@@ -51,7 +46,6 @@ const MarkdownFileContent = lazy(() => import("./MarkdownFilePreview"));
 const WhatChangedContent = lazy(() => import("./WhatChangedView"));
 const PdfViewer = lazy(() => import("./file-viewers/PdfViewer"));
 const WordViewer = lazy(() => import("./file-viewers/WordViewer"));
-const SpreadsheetViewer = lazy(() => import("./file-viewers/SpreadsheetViewer"));
 
 // React 19 caches a rejected lazy import until the page reloads; without a boundary it would replace the whole message.
 class MarkdownPreviewBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -93,8 +87,7 @@ export function useHtmlPreview(path: string, name: string, message?: MessageAtta
         : code && isCodeFile(name) ? "code"
           : plainText && (isPlainTextFile(name) || isPlainTextFile(path)) ? "text"
           : code && isCodeFile(path) ? "code"
-            : isWordFile(name) || isWordFile(path) ? "word"
-              : isSheetFile(name) || isSheetFile(path) ? "sheet" : null;
+            : isWordFile(name) || isWordFile(path) ? "word" : null;
   return {
     opens: kind !== null,
     label: t(kind === "html" ? "html.preview" : "markdown.preview", { name }),
@@ -117,7 +110,7 @@ export function FilePreviewContent({ kind, path, shownPath = path, name, message
   if (kind === "changes") return original ? <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("changes.loading")}</div>}><WhatChangedContent key={`${key}:${original.path}`} edited={{ path, name, message }} original={{ path: original.path, name: original.name, message: { threadId: message.threadId, messageId: original.messageId } }} fill={fill} /></Suspense></MarkdownPreviewBoundary> : null;
   if (kind === "html") return <HtmlFileContent key={key} path={path} shownPath={shownPath} name={name} message={message} fill={fill} />;
   if (kind === "pdf") return <PdfFileContent key={key} path={path} shownPath={shownPath} name={name} message={message} fill={fill} />;
-  if (kind === "word" || kind === "sheet") return <OfficeFileContent key={key} kind={kind} path={path} shownPath={shownPath} name={name} message={message} fill={fill} />;
+  if (kind === "word") return <OfficeFileContent key={key} path={path} shownPath={shownPath} name={name} message={message} fill={fill} />;
   if (kind === "table") {
     const delimiter = tableDelimiter(name) ?? tableDelimiter(path);
     return delimiter && <TableFileContent key={key} path={path} shownPath={shownPath} name={name} message={message} delimiter={delimiter} />;
@@ -287,7 +280,7 @@ function PdfFileContent({ path, shownPath, name, message, fill }: { path: string
 
 const readBytes = (response: Response, signal: AbortSignal) => readResponseBytes(response, signal, PREVIEW_MAX_BYTES);
 
-function OfficeFileContent({ kind, path, shownPath, name, message, fill }: { kind: "word" | "sheet"; path: string; shownPath: string; name: string; message: MessageAttachmentContext; fill: boolean }) {
+function OfficeFileContent({ path, shownPath, name, message, fill }: { path: string; shownPath: string; name: string; message: MessageAttachmentContext; fill: boolean }) {
   const file = usePreviewFile(path, message, readBytes);
   const save = useLocalFileSave(path, name, message);
   const status = previewStatus(file, shownPath, { refused: "markdown.refused", failed: "word.loadFailed", loading: "markdown.loading" });
@@ -301,7 +294,7 @@ function OfficeFileContent({ kind, path, shownPath, name, message, fill }: { kin
     <MarkdownPreviewBoundary>
       <Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}>
         <CommentableFile enabled={fill} message={message} copy={path} shownPath={shownPath}>
-          {kind === "word" ? <WordViewer data={file.value} name={name} fill={fill} /> : <SpreadsheetViewer data={file.value} name={name} />}
+          <WordViewer data={file.value} name={name} fill={fill} />
         </CommentableFile>
       </Suspense>
     </MarkdownPreviewBoundary>

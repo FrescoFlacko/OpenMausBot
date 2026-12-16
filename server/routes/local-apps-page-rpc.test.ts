@@ -1,16 +1,14 @@
 // A saved app whose page declared data and state, opened from its own document route and calling the page rpc route
-// exactly as the app view does (its bot, the source conversation and the page's message), against a real DuckDB database.
-import { mkdtempSync, rmSync } from "node:fs";
+// exactly as the app view does (its bot, the source conversation and the page's message). This build has no Data engine,
+// so its data queries are refused; its state works.
+import { rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createChatApps, type ChatApps } from "../chat-apps.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
-import { createDataEngine } from "../data/engine.ts";
 import { json, readBody } from "../harness/http.ts";
 import { createLocalApps, type LocalApps } from "../local-apps/service.ts";
 import type { StarterSource } from "../local-apps/starters.ts";
@@ -24,15 +22,12 @@ import { dispatchRoutes } from "./table.ts";
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const servers: Server[] = [];
 const closers: Array<{ close(): void }> = [];
-const root = mkdtempSync(join(tmpdir(), "omb-local-app-rpc-"));
-const engine = createDataEngine({ botFolder: (botId) => join(root, "bots", botId), dataDir: join(root, "data") });
 
 beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
 afterEach(async () => {
   for (const one of closers.splice(0)) one.close();
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
-afterAll(async () => { await engine.closeAll(); });
 
 async function fixture(starters?: StarterSource) {
   const store = new Store(() => sonnet);
@@ -43,7 +38,7 @@ async function fixture(starters?: StarterSource) {
   const everything = { everything: true, thread: () => true };
   const routes = [
     createLocalAppsRoutes({ apps: localApps, store, visibleFor: () => everything }),
-    createChatAppRoutes({ store, apps: chatApps, data: engine, dataOff: () => false, threadVisible: () => true }),
+    createChatAppRoutes({ store, apps: chatApps, threadVisible: () => true }),
   ];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -61,8 +56,6 @@ async function fixture(starters?: StarterSource) {
     const response = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: await response.json() as Record<string, any> };
   };
-  const db = await engine.forBot(bot.id);
-  await db.run("CREATE OR REPLACE TABLE sales AS SELECT i AS id, ['north', 'south'][1 + i % 2] AS region, (i * 10)::BIGINT AS amount FROM range(1, 11) t(i)", { connection: "bot" });
   const thread = store.createTask(bot.id, "Dashboards")!.threadId!;
   const show = (input: Record<string, unknown>) => {
     const result = chatApps.createAppCard({ bot, threadId: thread, input: { tool: "show_html", html: "<p>Dash</p>", title: "Sales board", ...input } });
@@ -81,15 +74,15 @@ async function fixture(starters?: StarterSource) {
 }
 
 describe("a saved app that reads its bot's data and keeps state", () => {
-  it("gets data and state in its own document, and its queries and state reach the page rpc route", async () => {
+  it("gets data and state in its own document; its queries are refused here and its state reaches the page rpc route", async () => {
     const { call, show, rpc, save } = await fixture();
     const messageId = show({ uses: ["data", "state"] });
     const app = await save(messageId);
     expect(app.manifest).toEqual({ name: "Sales board", uses: ["data", "state"] });
     const doc = (await call("GET", `/api/local-apps/${app.id}/app`)).body;
     expect(doc).toMatchObject({ messageId, can: { data: true, state: true, message: true } });
-    const rows = await rpc(app, doc.messageId, "mausbot/data/query", { sql: "SELECT region, sum(amount) AS total FROM sales GROUP BY 1 ORDER BY 1" });
-    expect(rows).toMatchObject({ status: 200, body: { rows: [{ region: "north", total: 300 }, { region: "south", total: 250 }], truncated: false } });
+    const rows = await rpc(app, doc.messageId, "mausbot/data/query", { sql: "SELECT 1" });
+    expect(rows).toMatchObject({ status: 503, body: { error: { message: "This page cannot read data on this computer." } } });
     expect(await rpc(app, doc.messageId, "mausbot/state/set", { key: "filter", value: { region: "north" } })).toEqual({ status: 200, body: {} });
     expect(await rpc(app, doc.messageId, "mausbot/state/get", { key: "filter" })).toEqual({ status: 200, body: { value: { region: "north" } } });
   });

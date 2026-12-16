@@ -1,19 +1,16 @@
 // The databases a full backup carries are taken whole, as the server would read them: every SQLite database by the
-// snapshot SQLite makes while a writer goes on, and each bot's Data tables once the engine has let go of them.
+// snapshot SQLite makes while a writer goes on.
 import { createCipheriv, createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type * as DuckDB from "@duckdb/node-api";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { DATA_RESULTS_SCHEMA } from "../shared/data-surface.ts";
-import { createDataEngine } from "./data/engine.ts";
 import { openRuntimeStore } from "./runtime/store.ts";
 import { applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup, MAX_WORKSPACE_BACKUP_BYTES, MAX_WORKSPACE_BACKUP_UPLOAD_BYTES, stageWorkspaceBackup } from "./workspace-backup.ts";
-import { ONE_STEP, releaseDataForBackup, snapshotDatabases, tooLargeError } from "./workspace-backup-databases.ts";
+import { ONE_STEP, snapshotDatabases, tooLargeError } from "./workspace-backup-databases.ts";
 
 const PASSWORD = "correct horse battery staple";
 // Real encrypted backups: a few seconds here, much longer on the Windows runners.
@@ -102,141 +99,6 @@ describe("SQLite databases in a full backup", () => {
   }, TIMEOUT_MS);
 });
 
-const duck = createRequire(import.meta.url)("@duckdb/node-api") as typeof DuckDB;
-
-/** Everything a bot's Data tables hold, read straight from the file: columns and their types, views, and every row. */
-async function dataTables(file: string) {
-  const instance = await duck.DuckDBInstance.create(file, { access_mode: "READ_ONLY" });
-  const connection = await instance.connect();
-  const read = async (sql: string) => (await connection.runAndReadAll(sql)).getRowsJson();
-  try {
-    return {
-      columns: await read("SELECT table_schema, table_name, column_name, data_type FROM information_schema.columns ORDER BY ALL"),
-      views: await read("SELECT schema_name, view_name, sql FROM duckdb_views() WHERE NOT internal ORDER BY ALL"),
-      rows: await read("SELECT * FROM main.measures ORDER BY id"),
-      bytes: await read("SELECT id, hex(raw) FROM main.measures ORDER BY id"),
-      view: await read("SELECT * FROM main.large ORDER BY id"),
-      result: await read(`SELECT * FROM ${DATA_RESULTS_SCHEMA}.top ORDER BY id`),
-    };
-  } finally { connection.closeSync(); instance.closeSync(); }
-}
-
-const MEASURES = `CREATE TABLE measures(id INTEGER, amount DECIMAL(18,3), seen TIMESTAMPTZ, big HUGEINT, tags VARCHAR[], point STRUCT(x DOUBLE, y DOUBLE), raw BLOB, note VARCHAR);
-INSERT INTO measures VALUES
-  (1, 12.345, TIMESTAMPTZ '2026-11-20 09:30:00+05:30', 170141183460469231731687303715884105727, ['a', 'b'], {'x': 1.5, 'y': -2.25}, '\\x00\\xFF\\x10'::BLOB, 'first'),
-  (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
-  (3, -0.001, TIMESTAMPTZ '1999-12-31 23:59:59.999999+00', -170141183460469231731687303715884105728, [], {'x': NULL, 'y': 0}, ''::BLOB, 'naïve ☃');
-CREATE VIEW large AS SELECT id, big FROM measures WHERE big > 0;`;
-
-describe("a bot's Data tables in a full backup", () => {
-  it("round-trips them exactly: columns, types, views, rows, and what the engine had not yet written into the file", async () => {
-    const source = directory();
-    const env = { ...process.env, OMB_DUCKDB_DIR: undefined, OMB_RESOURCES_PATH: undefined };
-    const engine = createDataEngine({ botFolder: (id) => join(source, "bots", id), dataDir: source, env });
-    try {
-      const database = await engine.forBot("b1");
-      for (const statement of MEASURES.split(";").map((sql) => sql.trim()).filter(Boolean)) await database.run(statement, { connection: "bot" });
-      await database.materialise("SELECT id, amount FROM measures WHERE amount IS NOT NULL", "top", { connection: "bot" });
-      writeFileSync(join(source, "bots", "b1", "SOUL.md"), "Keeps the numbers.");
-      // The engine holds its newest work in the WAL beside the file: a copy of the file alone would lose it.
-      expect(existsSync(join(source, "bots", "b1", "data.duckdb.wal"))).toBe(true);
-      // What the maintenance gate does before the backup starts.
-      await releaseDataForBackup(engine);
-      expect(existsSync(join(source, "bots", "b1", "data.duckdb.wal"))).toBe(false);
-      const exported = await createWorkspaceBackup(source, { password: PASSWORD });
-      const target = await restored(exported.path);
-      const want = await dataTables(join(source, "bots", "b1", "data.duckdb"));
-      expect(want.rows).toHaveLength(3);
-      expect(want.rows[0]).toContain("170141183460469231731687303715884105727");
-      expect(want.bytes).toEqual([[1, "00FF10"], [2, null], [3, ""]]);
-      expect(want.views).toHaveLength(1);
-      expect(want.result).toHaveLength(2);
-      expect(await dataTables(join(target, "bots", "b1", "data.duckdb"))).toEqual(want);
-      expect(readFileSync(join(target, "bots", "b1", "SOUL.md"), "utf8")).toBe("Keeps the numbers.");
-      // The bot's database opens again on its next statement, here as before.
-      expect((await database.run("SELECT count(*) AS n FROM measures", { connection: "panel" })).rows).toEqual([["3"]]);
-    } finally { await engine.closeAll(); }
-  }, TIMEOUT_MS);
-
-  // Copies the files from under an open instance, which Windows' file sharing may refuse.
-  it.skipIf(process.platform === "win32")("carries a database and its WAL as they lie when no engine holds them, as after a crash, and DuckDB applies the WAL", async () => {
-    const source = directory();
-    const folder = join(source, "bots", "b2");
-    mkdirSync(folder, { recursive: true });
-    const instance = await duck.DuckDBInstance.create(join(folder, "data.duckdb"));
-    const connection = await instance.connect();
-    try {
-      for (const statement of MEASURES.split(";").map((sql) => sql.trim()).filter(Boolean)) await connection.run(statement);
-      await connection.run(`CREATE SCHEMA ${DATA_RESULTS_SCHEMA}; CREATE TABLE ${DATA_RESULTS_SCHEMA}.top AS SELECT id, amount FROM measures WHERE amount IS NOT NULL`);
-      // A process that stopped here leaves both files: the pair is the database.
-      const crashed = join(source, "bots", "b3");
-      mkdirSync(crashed);
-      for (const name of ["data.duckdb", "data.duckdb.wal"]) copyFileSync(join(folder, name), join(crashed, name));
-    } finally { connection.closeSync(); instance.closeSync(); }
-    rmSync(folder, { recursive: true, maxRetries: 20, retryDelay: 100 });
-    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
-    const target = await restored(exported.path);
-    expect(readdirSync(join(target, "bots", "b3")).sort()).toEqual(["data.duckdb", "data.duckdb.wal"]);
-    const tables = await dataTables(join(target, "bots", "b3", "data.duckdb"));
-    expect(tables.rows).toHaveLength(3);
-    expect(tables.result).toHaveLength(2);
-  }, TIMEOUT_MS);
-
-  it("says which bot's Data query holds its database, and that a restart ends it", async () => {
-    const running = await releaseDataForBackup({ release: async () => [{ botId: "b1", why: "running" }] }, () => "Ledger").catch((error: unknown) => error);
-    expect(running).toMatchObject({ status: 409, errorKey: "serverError.backup.dataQueryRunning", errorParams: { bot: "Ledger" } });
-    expect((running as Error).message).toBe("Ledger's Data query is still running and did not stop when asked. Fully quit and reopen OpenMausBot (or restart the hosted server) to stop it, then try again.");
-    const failed = await releaseDataForBackup({ release: async () => [{ botId: "b1", why: "failed", detail: "IO Error: disk full" }] }).catch((error: unknown) => error);
-    expect(failed).toMatchObject({ status: 409, errorKey: "serverError.backup.dataCloseFailed" });
-    expect((failed as Error).message).toContain("b1's Data tables could not be closed for the backup (IO Error: disk full).");
-    await expect(releaseDataForBackup({ release: async () => [] })).resolves.toBeUndefined();
-  });
-
-  it("never opens a second instance on a file a statement that did not stop still holds, and reports it until it closes", async () => {
-    // A statement DuckDB does not stop (seen on Windows): the engine keeps its instance, and every statement meanwhile,
-    // even one that asked while the release was draining, goes to that same instance.
-    let finish = () => {};
-    let created = 0, closed = 0, closeFails = 0;
-    const result = { statementType: 1, chunkCount: 0, columnCount: 0, rowCount: 0 };
-    const connection = () => ({
-      run: async (sql: string) => sql === "SELECT stuck" ? new Promise((resolve) => { finish = () => resolve(result); }) : result,
-      runAndReadAll: async () => ({ getRowsJson: () => [] }),
-      interrupt() {},
-      closeSync() { if (closeFails > 0) { closeFails--; throw new Error("IO Error: could not write the checkpoint"); } },
-    });
-    const binding = {
-      version: () => "fake",
-      DuckDBInstance: { create: async () => { created++; return { connect: async () => connection(), closeSync() { closed++; } }; } },
-      StatementType: { SELECT: 1, EXPLAIN: 2 },
-    } as unknown as NonNullable<Parameters<typeof createDataEngine>[0]>["binding"];
-    const engine = createDataEngine({ botFolder: (id) => join(directory(), id), dataDir: directory(), binding });
-    const database = await engine.forBot("b1");
-    const running = database.run("SELECT stuck", { connection: "bot", timeoutMs: 120_000 });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const releasing = engine.release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const during = database.run("SELECT 1", { connection: "panel" });
-    expect(await releasing).toEqual([{ botId: "b1", why: "running" }]);
-    await during;
-    await database.run("SELECT 2", { connection: "panel" });
-    expect(created).toBe(1);
-    expect(await engine.release()).toEqual([{ botId: "b1", why: "running" }]);
-    expect(closed).toBe(0);
-    finish();
-    await running;
-    // A close that throws leaves the instance tracked, said with DuckDB's words, and tried again next time.
-    closeFails = 1;
-    expect(await engine.release()).toEqual([{ botId: "b1", why: "failed", detail: "IO Error: could not write the checkpoint" }]);
-    await database.run("SELECT 3", { connection: "panel" });
-    expect(created).toBe(1);
-    expect(await engine.release()).toEqual([]);
-    expect(closed).toBe(1);
-    await database.run("SELECT 4", { connection: "panel" });
-    expect(created).toBe(2);
-    await engine.closeAll();
-  }, TIMEOUT_MS);
-});
-
 /** A backup as releases before this one made it (the same format): its SQLite databases copied raw, a WAL beside its
  * bursts database, and no Data tables. */
 function legacyBackup(source: string, out: string): string {
@@ -285,11 +147,8 @@ describe("the 50 GB limit", () => {
     expect(MAX_WORKSPACE_BACKUP_UPLOAD_BYTES).toBeLessThan((2 ** 32 - 2) * 16);
   });
 
-  it("says how much of it is Data tables when they are most of it", () => {
-    expect(tooLargeError(51 * 1024 ** 3, 3 * 1024 ** 3).message).toBe("The workspace exceeds the 50 GB backup limit.");
-    const data = tooLargeError(51 * 1024 ** 3, 37.4 * 1024 ** 3);
-    expect(data).toMatchObject({ errorKey: "serverError.backup.tooLargeData", errorParams: { size: "37.4 GB" } });
-    expect(data.message).toBe("This installation exceeds the 50 GB backup limit; 37.4 GB of it is bots' Data tables.");
+  it("says the workspace is over it", () => {
+    expect(tooLargeError().message).toBe("The workspace exceeds the 50 GB backup limit.");
   });
 });
 

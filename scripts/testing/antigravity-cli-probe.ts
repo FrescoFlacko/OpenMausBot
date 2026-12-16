@@ -126,24 +126,23 @@ await attempt("bot + connected apps", async () => {
   const { toolSchemaProfile } = await import("../../server/tool-schema-profile.ts");
   const { agentsToolList } = await import("../../server/drivers/agents-mcp.ts");
   const { TOOL_LIST: BROWSER } = await import("../../server/browser/tools.ts");
-  const { DATA_TOOLS } = await import("../../server/data/tools.ts");
   const { sessionToolShares } = await import("../../server/drivers/own-mcp-session-budget.ts");
   const { ANTIGRAVITY_CLI_TOOL_BUDGET, fitToolListToShare } = await import("../../server/tool-list-budget.ts");
   const gemini = toolSchemaProfile("gemini")!;
-  const own = [agentsToolList({ OMB_CHIEF_OF_STAFF: "1", OMB_COMPUTER_SELECTION: "1" }).listed, BROWSER, DATA_TOOLS] as ProbeTool[][];
+  const own = [agentsToolList({ OMB_CHIEF_OF_STAFF: "1", OMB_COMPUTER_SELECTION: "1" }).listed, BROWSER] as ProbeTool[][];
   const apps = fitToolList(workspaceAppsLikeCatalog(), gemini) as ProbeTool[];
   const plain = (tools: readonly ProbeTool[]) => tools.map(({ name, description, inputSchema }) => ({ name, description: description ?? "", inputSchema: inputSchema ?? { type: "object" } }));
   const ownShares = sessionToolShares(own, ANTIGRAVITY_CLI_TOOL_BUDGET).shares;
   const before = await shown({
     agents: plain(fitToolListToShare(own[0]!, ownShares[0]!).tools), browser: plain(fitToolListToShare(own[1]!, ownShares[1]!).tools),
-    data: plain(fitToolListToShare(own[2]!, ownShares[2]!).tools), composio: plain(apps),
+    composio: plain(apps),
   });
   row("bot + 74 connected-app tools, own servers budgeted only", before);
   say(`| (dropped there) | | | | ${before.dropped.map((tool) => tool.name).slice(0, 12).join(", ")}${before.dropped.length > 12 ? ", ..." : ""} | | |`);
   const everyShare = sessionToolShares([...own, apps], ANTIGRAVITY_CLI_TOOL_BUDGET).shares;
   row("same, every server budgeted", await shown({
     agents: plain(fitToolListToShare(own[0]!, everyShare[0]!).tools), browser: plain(fitToolListToShare(own[1]!, everyShare[1]!).tools),
-    data: plain(fitToolListToShare(own[2]!, everyShare[2]!).tools), composio: plain(fitToolListToShare(apps, everyShare[3]!).tools),
+    composio: plain(fitToolListToShare(apps, everyShare[2]!).tools),
   }));
 });
 writeFileSync(join(scratch, "summary.md"), `${lines.join("\n")}\n`);

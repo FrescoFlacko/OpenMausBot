@@ -162,18 +162,18 @@ describe("Chat MCP session", () => {
     expect(existsSync(f.receipt)).toBe(false);
   });
 
-  it.each([undefined, { allow: ["mcp:data:write"] }])("mounts Data without computer access and preserves selected tool arguments (%j)", async (scope) => {
+  it.each([undefined, { allow: ["mcp:email:write"] }])("mounts Email without computer access and preserves selected tool arguments (%j)", async (scope) => {
     const f = fixture();
-    const session = await mountChatTools({ data: f.server }, f.controller.signal, false, scope);
+    const session = await mountChatTools({ email: f.server }, f.controller.signal, false, scope);
     sessions.push(session);
-    expect(session.definitions).toEqual([{ type: "function", function: { name: "data_write", description: "Fixture write", parameters: schema } }]);
-    await expect(session.execute("data_write", { value: "query receipt" }, f.controller.signal)).resolves.toEqual({ text: "recorded:query receipt", ok: true });
+    expect(session.definitions).toEqual([{ type: "function", function: { name: "email_write", description: "Fixture write", parameters: schema } }]);
+    await expect(session.execute("email_write", { value: "query receipt" }, f.controller.signal)).resolves.toEqual({ text: "recorded:query receipt", ok: true });
     expect(f.read().calls.at(-1)).toMatchObject({ method: "tools/call", params: { name: "write", arguments: { value: "query receipt" } } });
   });
 
-  it("does not start Data when the owner's tool selection excludes it", async () => {
+  it("does not start Email when the owner's tool selection excludes it", async () => {
     const f = fixture();
-    const session = await mountChatTools({ data: f.server }, f.controller.signal, false, { allow: ["native:ask_user"] });
+    const session = await mountChatTools({ email: f.server }, f.controller.signal, false, { allow: ["native:ask_user"] });
     sessions.push(session);
     expect(session.definitions).toEqual([]);
     expect(existsSync(f.receipt)).toBe(false);
@@ -388,7 +388,7 @@ describe("Chat MCP session", () => {
       ["browser", "browser"],
       ["email", "email"],
       ["device", "device"],
-      ["data", "data"],
+      ["icloudcalendar", "icloudcalendar"],
     ] as const)("%s is left out and the turn says so, while the others still mount", async (server, key) => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       try {
@@ -407,7 +407,7 @@ describe("Chat MCP session", () => {
     const broken = `if (message.method === "tools/list") { process.stdout.write('{"result":1}\\n'); continue; }`;
     it("fails setup, naming it, when a Local VM can't start, and leaves no server running", async () => {
       const vm = fixture(broken), other = fixture();
-      await expect(mountChatTools({ localComputer: vm.server, data: other.server } as SendTurnInput["integrations"], vm.controller.signal, true))
+      await expect(mountChatTools({ localComputer: vm.server, email: other.server } as SendTurnInput["integrations"], vm.controller.signal, true))
         .rejects.toThrow(/^MCP server "computer" didn't start: MCP/);
       expect(alive(vm.read().pid)).toBe(false);
       await vi.waitFor(() => expect(alive(other.read().pid)).toBe(false));
@@ -418,10 +418,10 @@ describe("Chat MCP session", () => {
       ["the agents server", "agents", (server: Record<string, unknown>) => ({ agents: server })],
     ] as const)("ends the turn's session when %s fails during a call, instead of going on without it", async (_label, name, integrationsOf) => {
       const failing = fixture(`if (message.method === "tools/call") { process.exit(3); }`), other = fixture();
-      const session = await mountChatTools({ ...integrationsOf(failing.server), data: other.server } as SendTurnInput["integrations"], failing.controller.signal, true);
+      const session = await mountChatTools({ ...integrationsOf(failing.server), email: other.server } as SendTurnInput["integrations"], failing.controller.signal, true);
       sessions.push(session);
       await expect(session.execute(`${name}_write`, { value: "x" }, failing.controller.signal)).rejects.toBeInstanceOf(ChatToolSessionError);
-      expect(() => session.validate("data_write", { value: "y" })).toThrow(ChatToolSessionError);
+      expect(() => session.validate("email_write", { value: "y" })).toThrow(ChatToolSessionError);
       await vi.waitFor(() => expect(alive(other.read().pid)).toBe(false));
     });
 
@@ -429,10 +429,10 @@ describe("Chat MCP session", () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       try {
         const failing = fixture(`if (message.method === "tools/call") { process.exit(3); }`), other = fixture();
-        const session = await mountChatTools({ localComputer: { ...failing.server, scope: "local-computer" }, data: other.server } as SendTurnInput["integrations"], failing.controller.signal, true);
+        const session = await mountChatTools({ localComputer: { ...failing.server, scope: "local-computer" }, email: other.server } as SendTurnInput["integrations"], failing.controller.signal, true);
         sessions.push(session);
         await expect(session.execute("computer_write", { value: "x" }, failing.controller.signal)).resolves.toMatchObject({ ok: false });
-        await expect(session.execute("data_write", { value: "y" }, failing.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
+        await expect(session.execute("email_write", { value: "y" }, failing.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
       } finally { warn.mockRestore(); }
     });
   });
@@ -1106,7 +1106,7 @@ describe("Chat MCP tool limit", () => {
     browser: catalog(syntheticToolNames("agent_browser", 32)),
     agents: catalog(syntheticToolNames("agent", agents)),
     composio: catalog(syntheticToolNames("router", 7)),
-    data: catalog(syntheticToolNames("table", 5)),
+    icloudcalendar: catalog(syntheticToolNames("event", 5)),
     ...more,
   });
 
@@ -1139,10 +1139,10 @@ describe("Chat MCP tool limit", () => {
     expect(names).toEqual(expect.arrayContaining(syntheticToolNames("agents_agent", 51)));
     expect(names).toEqual(expect.arrayContaining(CORE_COMPUTER.map((tool) => `computer_${tool}`)));
     expect(names.slice(-3)).toEqual(["mcp_search_tools", "mcp_describe_tool", "mcp_call_tool"]);
-    expect(names.filter((name) => /^(?:data|email|device)_/.test(name))).toEqual([]);
+    expect(names.filter((name) => /^(?:icloudcalendar|email|device)_/.test(name))).toEqual([]);
     expect(session.skipped).toEqual([]);
-    expect(session.trimmed).toEqual([{ server: "composio", listed: 13, of: 14 }, { server: "data", listed: 0, of: 5 }, { server: "email", listed: 0, of: 20 }, { server: "device", listed: 0, of: 23 }]);
-    expect(trimmedToolsNotice(session.trimmed)).toBe(`"composio" listed 13 of 14 tools, "data" listed 0 of 5 tools, "email" listed 0 of 20 tools, "device" listed 0 of 23 tools up front this turn; the rest are reached through the tool search.`);
+    expect(session.trimmed).toEqual([{ server: "composio", listed: 13, of: 14 }, { server: "email", listed: 0, of: 20 }, { server: "icloudcalendar", listed: 0, of: 5 }, { server: "device", listed: 0, of: 23 }]);
+    expect(trimmedToolsNotice(session.trimmed)).toBe(`"composio" listed 13 of 14 tools, "email" listed 0 of 20 tools, "icloudcalendar" listed 0 of 5 tools, "device" listed 0 of 23 tools up front this turn; the rest are reached through the tool search.`);
     expect(trimmedToolsNotice([])).toBeUndefined();
     const found = JSON.parse((await session.execute("mcp_search_tools", { query: "phone 23" }, signal)).text);
     expect(found.matches.map((match: { name: string }) => match.name)).toContain("device_phone_23");
@@ -1835,16 +1835,16 @@ describe("Chat MCP servers starting in the background", () => {
   it("keeps a listed tool's name when a server joining later would have taken it", async () => {
     const configured = fixture();
     // Up once the session has the configured server's tools, so those are listed from the start; the built-in starts after.
-    const gates = settledGates("Data");
+    const gates = settledGates("Email");
     const agents = fixture(startsAfter(gates.files[0]!));
     const go = gate();
     const builtIn = fixture(startsAfter(go));
-    const session = await background({ agents: agents.server, data: builtIn.server, custom: { Data: configured.server } }, agents.controller.signal, undefined, gates.onSettled);
-    expect(names(session)).toEqual(["agents_write", "data_write"]);
+    const session = await background({ agents: agents.server, email: builtIn.server, custom: { Email: configured.server } }, agents.controller.signal, undefined, gates.onSettled);
+    expect(names(session)).toEqual(["agents_write", "email_write"]);
     writeFileSync(go, "");
     await joined(session);
-    expect(names(session)).toEqual(["agents_write", "data_write_2", "data_write"]);
-    await session.execute("data_write", { value: "same tool" }, agents.controller.signal);
+    expect(names(session)).toEqual(["agents_write", "email_write_2", "email_write"]);
+    await session.execute("email_write", { value: "same tool" }, agents.controller.signal);
     expect(configured.read().calls.some((call) => call.method === "tools/call")).toBe(true);
     expect(builtIn.read().calls.some((call) => call.method === "tools/call")).toBe(false);
   });
