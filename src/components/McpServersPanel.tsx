@@ -35,7 +35,7 @@ import type { McpMessage } from "./McpResultBudgetField";
 import { McpServerEditor, type McpServerSubmission } from "./McpServerEditor";
 import { SavedKeysReset } from "./SavedKeysReset";
 import { isRemoteMcpListing, type McpServerListing } from "./mcp-draft";
-import { HOSTED_KEY_HEADER, HOSTED_MCP_APPS, hostedConnections, hostedMcpApp, hostedServerName, mcpServerConnected, ownMcpServer, PARTNER_APP, type HostedApp, type HostedConnections, type HostedMcpAppId } from "@/lib/hosted-mcp-apps";
+import { HOSTED_KEY_HEADER, HOSTED_MCP_APPS, hostedConnections, hostedMcpApp, hostedServerName, mcpServerConnected, ownMcpServer, PARTNER_APP, type HostedApp, type HostedConnections, type HostedMcpApp, type HostedMcpAppId } from "@/lib/hosted-mcp-apps";
 import { CHAT_TOOL_LIMIT, chatToolBudgetFit } from "../../shared/tool-budget";
 import { openBotSettings } from "./bot-panel/panel-link";
 
@@ -597,7 +597,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
           <ExternalLink size={11} aria-hidden="true" />
         </button>
       </div>}
-      {"signUp" in app && !connected && <button type="button" onClick={() => void openExternalLink(app.signUp)} className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-accent-text hover:underline">
+      {(app as HostedMcpApp).signUp && !connected && <button type="button" onClick={() => void openExternalLink((app as HostedMcpApp).signUp!)} className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-accent-text hover:underline">
         {t("hostedMcp.signUp")}
         <ExternalLink size={11} aria-hidden="true" />
       </button>}

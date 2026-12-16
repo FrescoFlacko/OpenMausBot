@@ -4,7 +4,6 @@ import { engineReady } from "@/components/EngineLibrary";
 import { brand, productName } from "@/lib/brand";
 import { ConnectAiPlaceContext, useConnectAiSteps } from "@/lib/connect-ai-events";
 import { DEFAULT_BOT_NAME, myDefaultBot, useViewerEmail } from "@/lib/default-bot";
-import { PRIVACY_DOCS_URL } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
 import { aiChoices, aiWorks, firstAis, type FirstAiKind } from "@/lib/onboarding";
 import type { InstanceInfo } from "@/state/store";
@@ -21,10 +20,10 @@ const MASCOT_SIZE = 72;
 export const aiReadyForChat = (instance: InstanceInfo): boolean => aiRuns(instance) && !freeFallback(instance) && instance.aiTest !== "failed";
 
 /** The first run's one screen, for a computer with no AI working yet: the sign-ins (Claude, ChatGPT and OpenCode), other
- * ways to connect, Set up later, and the usage-data box (none while the server's environment holds usage data off).
+ * ways to connect, and Set up later. There is no usage-data box: this build sends no usage data.
  * `onConnected` once an AI has answered its test message. */
-export function FirstAiScreen({ onConnected, onLater, usageData, onUsageData }: {
-  onConnected: () => void; onLater: () => void; usageData: boolean | null; onUsageData: (on: boolean) => void;
+export function FirstAiScreen({ onConnected, onLater }: {
+  onConnected: () => void; onLater: () => void;
 }) {
   const state = useStoreSelector((s) => ({ bots: s.bots, instances: s.instances }), sameFields);
   const maus = myDefaultBot(state.bots, useViewerEmail());
@@ -91,13 +90,6 @@ export function FirstAiScreen({ onConnected, onLater, usageData, onUsageData }: 
           <button type="button" data-welcome-later="" onClick={() => { step("later"); onLater(); }} className="rounded transition-colors hover:text-ink">{t("onboarding.meet.setupLater")}</button>
         </p>
         {failure && <p role="alert" className="mt-2 max-w-[420px] text-[13px] leading-[18px] text-danger">{failure}</p>}
-        {usageData !== null && <label className="mt-8 flex max-w-[420px] cursor-pointer items-start gap-2 text-left text-[12px] leading-[18px] text-ink-secondary">
-          <input type="checkbox" data-welcome-usage-data="" checked={usageData} onChange={(event) => onUsageData(event.target.checked)} className="mt-0.5 size-3.5 shrink-0 accent-accent" />
-          <span>
-            {t("onboarding.welcome.usageData")}{" · "}
-            <a href={PRIVACY_DOCS_URL} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">{t("onboarding.welcome.usageDataLink")}</a>
-          </span>
-        </label>}
         {dialog && <ConnectAiDialog tested={tested} onChoose={setChosen} onClose={() => setDialog(false)} />}
       </div>
     </ConnectAiPlaceContext.Provider>

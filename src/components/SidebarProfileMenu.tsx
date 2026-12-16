@@ -38,9 +38,9 @@ import { useSettingsPlace } from "./settings/settings-place";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
 import { AboutDialog, SignOutConfirm } from "./lazy-views";
-import { CloudTile } from "./cloud-buy/parts";
+import { CloudTile } from "./sheet/parts";
 import { usageBridge } from "./CloudUsageMeter";
-import { useCloudPlanSnapshot } from "./CloudTrialNotice";
+import { useCloudPlanSnapshot } from "@/lib/cloud-plan-snapshot";
 import type { WorkspacePlace } from "./DesktopWorkspaceSwitcher";
 import { railShown, usePlaces, type RailState } from "@/lib/places";
 import { railTabsSupported } from "@/lib/chrome-rail";
@@ -62,7 +62,6 @@ import type { CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials, profileLabel } from "@/lib/profile-name";
 import { useCloudPhoneDestination } from "./devices/cloud-phone-destination";
-import { createTeamAction } from "@/lib/teams-whats-new";
 import type { LocaleKey } from "@/locales";
 import { useTeamPeople } from "@/state/team-people";
 import { useTeamInviteLink } from "./InvitePeople";
@@ -70,7 +69,6 @@ import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLi
 import { pageIsThisComputer } from "@/lib/companion-bridge";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { shortcutLabel } from "./ShortcutHint";
-import { useAnnouncements } from "./announcements/use-announcements";
 import { useOtherServerName } from "@/lib/other-server"; import { useFeature } from "@/lib/use-feature";
 import { isOwnerOrAdmin, profileForSession, readSessionState, type SessionState } from "@/lib/session";
 import {
@@ -650,7 +648,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const dispatch = useStoreDispatch();
   const simple = account !== undefined;
   const [menuOpen, setMenuOpen] = useState(false);
-  const advancedMode = useAdvancedMode(), skillBurger = useFeature("skillBurger"), promotions = useFeature("promotions");
+  const advancedMode = useAdvancedMode(), skillBurger = useFeature("skillBurger");
   const teamRole = useTeamPeople()?.me?.role, invite = useTeamInviteLink();
   const automationsNeedYou = useAutomationsNeedYou();
   const phoneState = usePhonePlaceState(menuOpen);
@@ -675,9 +673,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
   const move = useAccountMove(cloudHome, { onOpen: () => openSettings("plan"), onPairPhone: () => dispatch(phonePairingSettingsAction()) });
   const accounts = useAccounts();
-  const news = useAnnouncements();
   const openSource = desktop && !window.ogb?.cloudAccount && !window.ogb?.cloudPlan;
-  const createTeam = createTeamAction({ team: hasTeam, account: news.account, canAddCloud: news.cloudBridge, branded: news.branded, organization: news.organization, promotions, remote });
 
   const items = profileMenuItems({
     phone: remote ? null : phoneDevicesItem(phoneState, place.name, () => openSettings("phone")),
@@ -711,7 +707,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
         // Every place has its bots and departments to see on the map, with or without a team.
         onTeamMap: () => dispatch({ type: "showTeamMap" }),
-        onCreateTeam: createTeam ? () => createTeam.inApp ? dispatch({ type: "openCloudAdd", source: createTeam.source }) : void openExternalLink(createTeam.url) : undefined,
         onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
         onPublishedApps: () => dispatch({ type: "showPublishedApps" }),
         onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,
@@ -721,7 +716,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     } } : {}),
     onSettings: () => openSettings("overview"),
     ...help.actions,
-    announcements: { unread: news.unread, active: activeView === "announcements", onSelect: () => dispatch({ type: "showAnnouncements" }) },
+    announcements: null,
     // Every Sign out asks first: "Sign out of MausBot?" and what keeps running.
     signOut: accounts.view?.active ? null
       : !desktop && session?.kind === "session" ? () => setSigningOut("browser")
@@ -732,7 +727,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     sidebarShortcuts,
   });
   // The rail's Announcements button wears its own dot.
-  const newsDot = news.unread && !sidebarShortcuts;
+  const newsDot = false;
   const noteworthy = update && updateNoteworthy(update.phase, update.pending) && !updateHasButton(update.phase);
   const needsYou = account?.automationsNeedYou === true;
   const initials = profileInitials(profile);

@@ -17,7 +17,7 @@ import { SignOutConfirm } from "./settings/SignOutConfirm";
 import { CancelPlanRow, KeepPlanButton, endedLine, planLayout, planTitle, renewalLine } from "./settings/plan-parts";
 import type { UpgradeUi } from "./CloudUsageMeter";
 import type { CloudUsage } from "../../electron/cloud-home.mjs";
-import { StagingMark } from "./cloud-buy/parts";
+import { StagingMark } from "./sheet/parts";
 import { CloudSetupSteps } from "./CloudSetupSteps";
 import { useCloudSendNotice } from "./CloudSendStrip";
 import { OpenFilesButton } from "./OpenFilesButton";

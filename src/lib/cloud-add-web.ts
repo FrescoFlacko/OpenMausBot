@@ -1,8 +1,6 @@
 import { track } from "@/lib/analytics";
 import { CLOUD_PLAN_URL, openExternalLink, withSource } from "@/lib/app-links";
 import type { CloudSource } from "@/lib/cloud-plan";
-import { TEAM_MENU_SOURCE } from "@/lib/teams-whats-new";
-import { WHATS_NEW_SOURCES } from "@/lib/whats-new";
 
 export type CloudAddRequest = { source: CloudSource; signIn?: true };
 
@@ -13,7 +11,7 @@ export function cloudAccountBridge() {
 
 /** Opened to start a team (What's new's Team slide, the account menu's Create a team): the Team plan is what was asked for. */
 export function teamSource(source: CloudSource | undefined): boolean {
-  return source === WHATS_NEW_SOURCES.team || source === TEAM_MENU_SOURCE;
+  return source === "app_whats_new_team" || source === "app_team_menu";
 }
 
 export interface CloudWebHop { url: string; via: "web" | "cloud_page"; plan?: "pro" | "team" }

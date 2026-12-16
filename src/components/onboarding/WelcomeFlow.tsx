@@ -61,7 +61,7 @@ export function WelcomeFlow({ onDone, embedded = false, hosted = false }: {
   const finishing = useRef(false);
   const [screen, setScreen] = useState<"chat" | "connect" | null>(null);
   // Ticked, unless this page or the server already turned it off: showing the welcome again never undoes an opt-out.
-  const [usageData, setUsageData] = useState(() => usageDataOn());
+  const [usageData] = useState(() => usageDataOn());
   const settled = state.hydrated && viewer !== undefined && (hosted || state.instances.length > 0);
   if (settled && screen === null) setScreen(hosted || state.instances.some(aiReadyForChat) ? "chat" : "connect");
 
@@ -134,7 +134,7 @@ export function WelcomeFlow({ onDone, embedded = false, hosted = false }: {
       data-welcome={screen ?? "waiting"}
       className={embedded ? "relative h-full w-full overflow-y-auto bg-app outline-none" : "welcome-screen fixed inset-0 z-50 overflow-y-auto bg-app outline-none"}
     >
-      {screen === "connect" && <FirstAiScreen onConnected={connected} onLater={later} usageData={usageDataForcedBy() || offTheGrid() ? null : usageData} onUsageData={setUsageData} />}
+      {screen === "connect" && <FirstAiScreen onConnected={connected} onLater={later} />}
     </div>
   );
 }

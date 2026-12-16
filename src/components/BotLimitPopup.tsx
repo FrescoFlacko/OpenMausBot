@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { MausAvatar } from "./Avatar";
 import { AwakeBotsPicker } from "./AwakeBotsPicker";
-import { useCloudPlanSnapshot } from "./CloudTrialNotice";
+import { useCloudPlanSnapshot } from "@/lib/cloud-plan-snapshot";
 import { NoteLine, UpgradeButton, usageBridge, useUpgrade } from "./CloudUsageMeter";
 import { LinkButton, NotNowButton, PRIMARY_BUTTON } from "./NoticeCard";
 

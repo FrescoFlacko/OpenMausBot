@@ -3,7 +3,7 @@ import { ArrowUpRight, Gauge, Loader2, X } from "lucide-react";
 
 import type { CloudPlanBridge, CloudPlanSnapshot, CloudUpgradePreview, CloudUpgradeRefusal } from "../../electron/cloud-account.mjs";
 import type { CloudUsage, CloudUsageMeter } from "../../electron/cloud-home.mjs";
-import { cloudPlanChanged, useCloudPlanSnapshot } from "./CloudTrialNotice";
+import { cloudPlanChanged, useCloudPlanSnapshot } from "@/lib/cloud-plan-snapshot";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Card, SettingsLook, SIMPLE_CARD } from "./SettingsPrimitives";
 import { localDesktopPage } from "./onboarding/welcome-viewer";
@@ -20,7 +20,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 
 export type { CloudPlanBridge };
 const TEAM_TIERS: readonly string[] = ["team", "business"];
-export type UpgradeSource = "app_usage" | "app_settings" | "app_room" | import("@/lib/upgrade-card").UpgradeCardSource | "upgrade_popup";
+export type UpgradeSource = "app_usage" | "app_settings" | "app_room";
 
 export function usageBridge(cloudHome: boolean): CloudPlanBridge | undefined {
   if (window.ogb?.remoteClient?.active === true) return undefined;

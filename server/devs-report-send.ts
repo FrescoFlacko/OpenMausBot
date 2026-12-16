@@ -73,9 +73,13 @@ async function post(endpoint: string, payload: DevsReportPayload, fetcher: typeo
   }
 }
 
-export const devsReportSender = (endpoint: string, fetcher: typeof fetch = fetch) => (payload: DevsReportPayload) => sendDevsReport(endpoint, payload, fetcher);
+/** Uploads are off in this build: with no fetcher injected (tests inject one), a report never leaves this machine. */
+export const UPLOADS_DISABLED = "Sending reports to the developers is turned off in this build.";
 
-export async function sendDevsReport(endpoint: string, payload: DevsReportPayload, fetcher: typeof fetch = fetch): Promise<SendOutcome> {
+export const devsReportSender = (endpoint: string, fetcher?: typeof fetch) => (payload: DevsReportPayload) => sendDevsReport(endpoint, payload, fetcher);
+
+export async function sendDevsReport(endpoint: string, payload: DevsReportPayload, fetcher?: typeof fetch): Promise<SendOutcome> {
+  if (!fetcher) return { ok: false, retry: false, why: "refused", detail: UPLOADS_DISABLED };
   let answer = await post(endpoint, payload, fetcher);
   // An address the endpoint will not take must not cost the person their report.
   if (answer?.status === 400 && /contact/i.test(sentence(answer.body.error)) && (payload.contactEmail || payload.contact)) {
@@ -128,8 +132,9 @@ export function bugReportsHomeSignature(secret: string, machineId: string, times
 export const bugReportStatusEndpoint = (reportEndpoint: string): string => new URL(BUG_REPORT_STATUS_PATH, reportEndpoint).href;
 
 /** One question; null when there is no usable answer (offline, an Admin from before this route, a refusal): asked again later. */
-export async function askReportStatus(endpoint: string, question: ReportStatusQuestion, home: ReportStatusHome | null, fetcher: typeof fetch = fetch,
+export async function askReportStatus(endpoint: string, question: ReportStatusQuestion, home: ReportStatusHome | null, fetcher?: typeof fetch,
   now = Date.now): Promise<ReportStatusAnswer | null> {
+  if (!fetcher) return null;
   const body = JSON.stringify({ installId: question.installId, ids: question.ids.slice(0, BUG_REPORT_STATUS_MAX_IDS) });
   const timestamp = cloudSignedTimestamp(now()), nonce = randomBytes(18).toString("base64url");
   const signed: Record<string, string> = home ? { "x-omb-cloud-machine": home.machineId, "x-omb-cloud-timestamp": timestamp, "x-omb-cloud-nonce": nonce,
@@ -145,5 +150,5 @@ export async function askReportStatus(endpoint: string, question: ReportStatusQu
   }
 }
 
-export const devsStatusAsker = (reportEndpoint: string, home: ReportStatusHome | null, fetcher: typeof fetch = fetch) =>
+export const devsStatusAsker = (reportEndpoint: string, home: ReportStatusHome | null, fetcher?: typeof fetch) =>
   (question: ReportStatusQuestion) => askReportStatus(bugReportStatusEndpoint(reportEndpoint), question, home, fetcher);

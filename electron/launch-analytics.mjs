@@ -6,10 +6,6 @@ import { randomUUID } from "node:crypto";
 import { desktopPrivacy, usageDataForced } from "./desktop-privacy.mjs";
 import { readLastRunVersion } from "./startup-cache-eviction.mjs";
 
-// The app's own PostHog project; the phc_ token is a write-only public key, the same one the app's pages send with.
-const TOKEN = "phc_m2hP39w8y2gLPvHgDvSXAu6xcZ3agjf4ruL56rGcMZEe";
-const ENDPOINT = "https://us.i.posthog.com/i/v0/e/";
-const SEND_TIMEOUT_MS = 10_000;
 
 export const LAUNCH_STAGES = Object.freeze([
   "started", "server_spawned", "server_ready", "server_failed", "window_shown", "page_load_failed", "page_crashed",
@@ -59,15 +55,9 @@ export function launchAnalyticsVerdict({ choice, onboarded, usageData = true, fi
 
 const allowed = (value, list) => (typeof value === "string" && list.includes(value) ? value : "other");
 
-/** One event to the app's analytics; resolves true once it was taken. Security: no address, no URL, no person. */
-export function sendDesktopEvent(fetch, { event, id, at, properties }) {
-  try {
-    return Promise.resolve(fetch(ENDPOINT, {
-      method: "POST", headers: { "content-type": "application/json" }, credentials: "omit", cache: "no-store",
-      body: JSON.stringify({ api_key: TOKEN, event, distinct_id: id, timestamp: new Date(at).toISOString(), properties: { ...properties, $process_person_profile: false } }),
-      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    })).then(response => response?.ok === true, () => false);
-  } catch { return Promise.resolve(false); }
+/** Analytics are removed: nothing is ever sent. Resolves false, as an event nobody took. */
+export function sendDesktopEvent(_fetch, _event) {
+  return Promise.resolve(false);
 }
 export const desktopOs = platform => OS[platform] ?? "other";
 

@@ -14,9 +14,9 @@ export function sameManagedComposioBroker(issuedBy, current) {
   return service(issued) === service(now);
 }
 
-/** OMB_COMPOSIO_BROKER=off: nothing reaches the managed service, whatever else is set. */
+/** OMB_COMPOSIO_BROKER defaults to "off": nothing reaches the managed service unless it is set to something else. */
 export function managedComposioBrokerOff(environment = process.env) {
-  return /^(off|0|false|no)$/i.test(environment.OMB_COMPOSIO_BROKER?.trim() ?? "");
+  return /^(off|0|false|no)$/i.test(environment.OMB_COMPOSIO_BROKER?.trim() || "off");
 }
 
 export function ownComposioKey(credentials, environment = process.env) {

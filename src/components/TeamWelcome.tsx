@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Lock } from "lucide-react";
 import { WindowDragStrip } from "@/components/DesktopCapabilities";
-import { PRIMARY, QUIET } from "@/components/cloud-welcome/parts";
 import { PersonFace } from "@/components/TeamOwner";
 import { markTeamPrivateChatsLineSaid } from "@/components/TeamPrivateChatsLine";
 import { BotAvatar } from "@/components/Avatar";
@@ -12,6 +11,10 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { api, openBot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useTeamPeople } from "@/state/team-people";
+
+/** The welcome's buttons. */
+const PRIMARY = "ui-button ui-button-primary min-h-9 px-4 text-[14px]";
+const QUIET = "rounded-md px-2 py-1.5 text-[13px] font-medium text-accent-text transition-colors hover:bg-raised/60 disabled:opacity-50 motion-reduce:transition-none";
 
 /**
  * An invited person's first screen in a team, once: the team by its name and who invited them, who else is in it, the bots shared with

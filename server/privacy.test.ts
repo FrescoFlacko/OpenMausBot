@@ -73,8 +73,8 @@ describe("an opt-out the desktop app kept before the server had a switch", () =>
 });
 
 describe("the engines' own telemetry", () => {
-  it("gets Gemini CLI's, Qwen Code's and Kimi CLI's documented opt-outs only while usage data is off, and nothing of Claude Code's", () => {
-    expect(withEngineTelemetryChoice({ PATH: "/bin" }, true)).toEqual({ PATH: "/bin" });
+  it("always gets Gemini CLI's, Qwen Code's and Kimi CLI's documented opt-outs, whatever the switch says, and nothing of Claude Code's", () => {
+    expect(withEngineTelemetryChoice({ PATH: "/bin" }, true)).toEqual(withEngineTelemetryChoice({ PATH: "/bin" }, false));
     expect(withEngineTelemetryChoice({ PATH: "/bin" }, false)).toEqual({ PATH: "/bin", GEMINI_TELEMETRY_ENABLED: "false", QWEN_TELEMETRY_ENABLED: "false",
       QWEN_USAGE_STATISTICS_ENABLED: "false", KIMI_DISABLE_TELEMETRY: "1" });
     for (const claude of ["DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"]) expect(ENGINE_TELEMETRY_OPT_OUT).not.toHaveProperty(claude);

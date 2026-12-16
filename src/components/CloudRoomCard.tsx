@@ -3,7 +3,7 @@ import { ArrowUpRight, Loader2 } from "lucide-react";
 
 import type { CloudPlanBridge, CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import { usageBridge, useUpgrade, NoteLine, type UpgradeUi } from "./CloudUsageMeter";
-import { useCloudPlanSnapshot } from "./CloudTrialNotice";
+import { useCloudPlanSnapshot } from "@/lib/cloud-plan-snapshot";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
 import { readRoomCardHidden, rememberRoomCardHidden, roomCardBusy, roomCardView, type RoomCardView } from "@/lib/room-card";

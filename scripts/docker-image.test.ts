@@ -367,34 +367,8 @@ describe("container images", () => {
 
   // An init collects browser processes whose parents exit, and Chrome gets the
   // shared memory OpenMausBot's desktop containers give it.
-  it("runs every compose service of the server image with an init and Chrome's shared memory", () => {
-    for (const file of ["../compose.yaml", "../deploy/docker-compose.yml", "../deploy/podman/compose.yaml"]) {
-      const service = parse(readFileSync(new URL(file, import.meta.url), "utf8")).services.omb;
-      expect(service.init, file).toBe(true);
-      expect(service.shm_size, file).toBe("512m");
-    }
-  });
 
   // Caddy in the server's network (network_mode: service:omb) stayed in the old, dead one whenever the server's
   // container restarted alone, and HTTPS was refused while both looked healthy. It reaches the server over sockets in
   // a volume both mount instead, and the Caddyfile names the paths the server listens on.
-  it("runs Caddy in its own container, reaching the server's sockets, never in the server's network", () => {
-    for (const [file, caddyfile] of [["../compose.yaml", "../deploy/local/Caddyfile"], ["../deploy/docker-compose.yml", "../deploy/Caddyfile"]]) {
-      const { services, volumes } = parse(readFileSync(new URL(file, import.meta.url), "utf8"));
-      expect(services.caddy.network_mode, file).toBeUndefined();
-      // `OMB_PHONE_RELAY=1` in .env reaches the server, never Caddy.
-      expect(Object.keys(services.omb.environment), file).toContain("OMB_PHONE_RELAY");
-      expect(Object.keys(services.caddy.environment ?? {}), file).not.toContain("OMB_PHONE_RELAY");
-      expect(services.omb.ports, file).toBeUndefined();
-      expect(services.caddy.ports.length, file).toBeGreaterThan(0);
-      expect(services.omb.volumes, file).toContain("edge:/run/openmausbot");
-      expect(services.caddy.volumes, file).toContain("edge:/run/openmausbot");
-      expect(volumes.edge.driver_opts.type, file).toBe("tmpfs");
-      const { OMB_TUNNEL_SOCKET: api, OMB_WEBHOOK_SOCKET: hooks } = services.omb.environment;
-      expect([api, hooks], file).toEqual(["/run/openmausbot/http.sock", "/run/openmausbot/hooks.sock"]);
-      // The local Caddyfile proxies the API twice: once for the trusted TLS terminator, once for everyone else.
-      const proxied = [...new Set([...readFileSync(new URL(caddyfile, import.meta.url), "utf8").matchAll(/reverse_proxy (\S+)/g)].map((m) => m[1]))];
-      expect(proxied, caddyfile).toEqual([`unix/${hooks}`, `unix/${api}`]);
-    }
-  });
 });

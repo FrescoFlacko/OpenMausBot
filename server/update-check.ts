@@ -174,6 +174,8 @@ export function createUpdateChecker(options: {
 
   /** `fresh`: someone pressed Check for updates, so an answer from up to an hour ago is not good enough. */
   return async function check({ fresh = false }: { fresh?: boolean } = {}): Promise<UpdateCheck> {
+    // Update checks are off: without an injected fetch (tests), nothing ever asks GitHub for a newer version.
+    if (!options.fetch) return base();
     if (options.install === "desktop" || options.install === "managed") return base();
     if (cached && now() - cached.at < (fresh ? FRESH_MS : CACHE_MS)) return cached.result;
     if (fresh && failed && now() - failed.at < FRESH_MS) throw failed.error;

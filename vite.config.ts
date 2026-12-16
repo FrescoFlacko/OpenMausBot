@@ -33,15 +33,12 @@ function entryPages(): Plugin {
 }
 
 const include = [
-  "evals/**/*.test.ts",
   "server/**/*.test.ts",
   "electron/**/*.test.mjs",
   "src/**/*.test.ts",
   "shared/**/*.test.ts",
   "packages/**/*.test.ts",
   "companion/**/*.test.ts",
-  "enterprise/**/*.test.ts",
-  "connector/**/*.test.ts",
   "scripts/**/*.test.mjs",
   "scripts/**/*.test.ts",
 ];

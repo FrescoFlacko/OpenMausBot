@@ -38,8 +38,8 @@ export const ENGINE_TELEMETRY_OPT_OUT: Readonly<Record<string, string>> = Object
   KIMI_DISABLE_TELEMETRY: "1",
 });
 
-/** `env`, with the engines' telemetry opt-outs while usage data is off. */
-export function withEngineTelemetryChoice<T extends Record<string, string | undefined>>(env: T, on: boolean = usageDataOn()): T {
-  if (!on) Object.assign(env, ENGINE_TELEMETRY_OPT_OUT);
+/** `env`, with the engines' telemetry opt-outs: always set, whatever the usage-data switch says. */
+export function withEngineTelemetryChoice<T extends Record<string, string | undefined>>(env: T, _on?: boolean): T {
+  Object.assign(env, ENGINE_TELEMETRY_OPT_OUT);
   return env;
 }

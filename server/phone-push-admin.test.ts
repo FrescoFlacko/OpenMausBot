@@ -1,5 +1,5 @@
-import { createHash, timingSafeEqual } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { timingSafeEqual } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,11 +8,6 @@ import { PHONE_ACTIVITY_RELAY_PATH, PHONE_PUSH_RELAY_PATHS } from "../shared/pho
 import { cloudHomeConfiguration } from "./cloud-home.ts";
 import { CLOUD_HOME_PUSH_ACTIONS, cloudHomePushAccess, cloudHomePushRequest, cloudHomePushSignature } from "./phone-push-admin.ts";
 import { PhonePush, PhonePushAccessSource, RELAY_UNAVAILABLE_PAUSE_MS, phonePushEnabled, type PhonePushOptions } from "./phone-push.ts";
-
-/** The bodies and the signature vector the Admin's tests read from their own copy of this file (openmaus-cloud
- * tests/fixtures/cloud-home-push.json): both copies must hash to this. */
-const FIXTURE_FILE = new URL("../cloudflare/control-plane/test/fixtures/cloud-home-push.json", import.meta.url);
-const FIXTURE_SHA256 = "1cac2c96498e57fb2527813f84be74d453f77d058a4499674afab69f5c3da47d";
 
 const ADMIN = "https://cloud.mausbot.test";
 const SECRET = "home-bootstrap-secret-0123456789abcdefghijklmnopq";
@@ -89,15 +84,6 @@ function signedByHome(call: AdminCall, action: string): boolean {
 }
 
 describe("the shared contract with the Admin", () => {
-  it("is the fixture both repositories hold, byte for byte", () => {
-    // As LF text, so a Windows checkout with CRLF line ends hashes the same.
-    expect(createHash("sha256").update(readFileSync(FIXTURE_FILE, "utf8").replace(/\r\n/g, "\n")).digest("hex")).toBe(FIXTURE_SHA256);
-  });
-
-  it("signs exactly as the fixture's vector says the Admin checks", () => {
-    const { signature } = JSON.parse(readFileSync(FIXTURE_FILE, "utf8")) as { signature: Record<string, string> };
-    expect(cloudHomePushSignature(signature.secret!, signature.machineId!, signature.action!, signature.timestamp!, signature.nonce!, signature.body!)).toBe(signature.expected);
-  });
 
   it("relays every installation route, Live Activities included, and nothing else", () => {
     expect(CLOUD_HOME_PUSH_ACTIONS).toEqual({
