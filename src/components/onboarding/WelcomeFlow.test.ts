@@ -25,19 +25,13 @@ vi.mock("@/lib/default-bot", async (original) => ({ ...(await original<typeof im
 const { WelcomeFlow } = await import("./WelcomeFlow");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const claude = (ready: boolean, aiTest?: InstanceInfo["aiTest"]): InstanceInfo => ({
-  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", install: { docsUrl: "https://example.test" },
+const copilot = (ready: boolean, aiTest?: InstanceInfo["aiTest"]): InstanceInfo => ({
+  instanceId: "githubCopilot", driverKind: "copilotAgent", displayName: "GitHub Copilot", install: { docsUrl: "https://example.test" },
   snapshot: { state: ready ? "available" : "unavailable", authenticated: ready }, models: { default: "m", options: [] }, ...(aiTest ? { aiTest } : {}),
 });
-const freeOpenCode: InstanceInfo = {
-  instanceId: "opencodeGo", driverKind: "opencodeGo", displayName: "OpenCode", install: { docsUrl: "https://example.test" },
-  snapshot: { state: "available", authenticated: true, freeFallback: true }, models: { default: "opencode/big-pickle", options: [] }, aiTest: "passed",
-};
-const notInstalledOpenCode = { ...freeOpenCode, snapshot: { state: "unavailable" }, aiTest: undefined,
-  install: { docsUrl: "https://example.test", server: { standalone: { version: "1", downloadBytes: 1 } } } } as InstanceInfo;
-const signIn = (): InstanceInfo => ({ ...claude(false), snapshot: { state: "available", authenticated: false }, authentication: { method: "paste-code" } } as InstanceInfo);
+const signIn = (): InstanceInfo => ({ ...copilot(false), snapshot: { state: "available", authenticated: false }, authentication: { method: "paste-code" } } as InstanceInfo);
 const maus = { id: "maus", threadId: "t", name: "MausBot", title: "", description: "", notifications: true, color: "chrome", unread: false,
-  modelSelection: { instanceId: "claude", model: "m" }, messages: [], defaultBot: {}, chiefOfStaff: true };
+  modelSelection: { instanceId: "githubCopilot", model: "m" }, messages: [], defaultBot: {}, chiefOfStaff: true };
 const whatsNew = [WHATS_NEW_NOTICE, ...WHATS_NEW_COVERS];
 
 let host: HTMLDivElement, root: Root;
@@ -68,7 +62,7 @@ beforeEach(() => {
     if (path.endsWith("/check")) { f.checks.push(path); return { ok: true }; }
     return path === "/api/instances" ? { instances: f.state.instances } : JSON.parse(init?.body ?? "{}");
   });
-  f.state = { instances: [claude(true)], config: { onboarding: EMPTY_ONBOARDING, profile: { name: "" } }, bots: [maus], groups: [], hydrated: true, cloudAdd: null };
+  f.state = { instances: [copilot(true)], config: { onboarding: EMPTY_ONBOARDING, profile: { name: "" } }, bots: [maus], groups: [], hydrated: true, cloudAdd: null };
   stageIntro(null);
   host = document.createElement("div");
   document.body.append(host);
@@ -107,7 +101,7 @@ describe("a new install with an AI working", () => {
     await show();
     expect(f.onDone).not.toHaveBeenCalled();
     expect(host.querySelector("[data-welcome]")?.getAttribute("data-welcome"), "an empty cover while it waits").toBe("waiting");
-    f.state = { ...f.state, instances: [claude(true)] };
+    f.state = { ...f.state, instances: [copilot(true)] };
     await show();
     expect(f.onDone).toHaveBeenCalledExactlyOnceWith("maus");
   });
@@ -207,7 +201,7 @@ describe("with no AI working yet", () => {
     expect(text()).toContain("Connect an AI to start.");
     expect(host.querySelector("[data-demo-composer]")).toBeNull();
     expect(button("Next")).toBeUndefined();
-    expect(button("Sign in with Claude")).toBeDefined();
+    expect(button("Connect GitHub Copilot")).toBeDefined();
     expect(button("Other ways to connect")).toBeDefined();
     expect(host.querySelector("[data-engine-setup]"), "no setup card on the screen itself").toBeNull();
     expect(f.onDone).not.toHaveBeenCalled();
@@ -224,66 +218,31 @@ describe("with no AI working yet", () => {
   });
 
   it("lands in the chat once a newly connected AI has answered its one test message", async () => {
-    f.state = { ...f.state, instances: [claude(false)] };
+    f.state = { ...f.state, instances: [copilot(false)] };
     await show();
     expect(f.checks).toEqual([]);
-    f.state = { ...f.state, instances: [claude(true)] };
+    f.state = { ...f.state, instances: [copilot(true)] };
     await show();
     await act(async () => {});
-    expect(f.checks).toEqual(["/api/instances/claude/check"]);
+    expect(f.checks).toEqual(["/api/instances/githubCopilot/check"]);
     expect(f.onDone).toHaveBeenCalledExactlyOnceWith("maus");
     expect(completed()).toEqual([{ reason: "completed", at: "meet", replay: false }]);
   });
 
   it("asks for an AI whose test message got no answer, and says why", async () => {
-    f.state = { ...f.state, instances: [freeOpenCode, claude(true, "failed")] };
+    f.state = { ...f.state, instances: [copilot(true, "failed")] };
     await show();
     expect(f.onDone).not.toHaveBeenCalled();
-    expect(host.querySelector("[role=alert]")?.textContent).toContain("Claude");
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("GitHub Copilot");
     await press("Other ways to connect");
     expect(host.querySelector("[data-connect-ai] [data-ai-silent]")).not.toBeNull();
   });
 
-  it("offers Claude, ChatGPT and OpenCode as equal pills, Claude first and the one Enter presses", async () => {
-    const plan = { instanceId: "chatgpt", driverKind: "codex", displayName: "ChatGPT plan", install: { docsUrl: "https://example.test" },
-      snapshot: { state: "available", authenticated: false }, authentication: { method: "browser-pkce" }, models: { default: "m", options: [] } } as InstanceInfo;
-    f.state = { ...f.state, instances: [signIn(), plan, notInstalledOpenCode] };
-    await show();
-    const pills = [...host.querySelectorAll("[data-first-ais] button")].map((node) => node.textContent);
-    expect(pills).toEqual(["Sign in with Claude", "Sign in with ChatGPT", "Install OpenCode"]);
-    expect([...host.querySelectorAll("[data-primary]")].map((node) => node.textContent), "one primary pill").toEqual(["Sign in with Claude"]);
-  });
-
-  it("installs OpenCode from its pill and lands once its free model answered, since the person picked it", async () => {
-    f.state = { ...f.state, instances: [signIn(), notInstalledOpenCode] };
-    await show();
-    await press("Install OpenCode");
-    expect(f.api).toHaveBeenCalledWith("/api/instances/opencodeGo/install", { method: "POST" });
-    f.state = { ...f.state, instances: [signIn(), { ...freeOpenCode, snapshot: { state: "available", authenticated: true }, models: { default: "", options: [] }, aiTest: undefined }] };
-    await show();
-    expect(button("Waiting for OpenCode…")).toBeDefined();
-    expect(f.checks).toEqual([]);
-    f.state = { ...f.state, instances: [signIn(), { ...freeOpenCode, aiTest: undefined }] };
-    await show();
-    await act(async () => {});
-    expect(f.checks).toEqual(["/api/instances/opencodeGo/check"]);
-    expect(f.onDone).toHaveBeenCalledExactlyOnceWith("maus");
-  });
-
-  it("uses an OpenCode that already works only once its pill is pressed", async () => {
-    f.state = { ...f.state, instances: [freeOpenCode, claude(false)] };
-    await show();
-    expect(f.onDone).not.toHaveBeenCalled();
-    await press("Connect OpenCode");
-    await act(async () => {});
-    expect(f.onDone).toHaveBeenCalledExactlyOnceWith("maus");
-  });
-
   it("Escape sets up later, and Enter presses the first pill, never past an AI still to connect", async () => {
-    f.state = { ...f.state, instances: [claude(false)] };
+    f.state = { ...f.state, instances: [copilot(false)] };
     await show();
     await key("Enter");
-    expect(host.querySelector("[data-connect-ai]"), "Enter pressed Connect Claude").not.toBeNull();
+    expect(host.querySelector("[data-connect-ai]"), "Enter pressed Connect GitHub Copilot").not.toBeNull();
     expect(f.onDone).not.toHaveBeenCalled();
     await act(async () => { host.querySelector("[data-connect-ai]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(f.onDone, "Escape closed the dialog only").not.toHaveBeenCalled();

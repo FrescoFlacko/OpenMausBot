@@ -15,7 +15,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 
 const CLAUDE = "@anthropic-ai/claude-code";
 const CODEX = "@openai/codex";
-const CLI: Record<string, string> = { [CLAUDE]: "claude", [CODEX]: "codex" };
+const CLI: Record<string, string> = { [CLAUDE]: "claude", [CODEX]: "codex", "@github/copilot": "copilot" };
 
 const folders: string[] = [];
 afterAll(async () => { for (const folder of folders) await removeTempDir(folder); });
@@ -141,12 +141,14 @@ describe.skipIf(process.platform === "win32")("the PATH engines run from", () =>
 describe.skipIf(process.platform === "win32")("the engine updater with image copies", () => {
   afterEach(() => { vi.unstubAllEnvs(); resetPathCacheForTests(); });
 
-  const plans = enginePlans(BUILT_IN_DRIVERS).filter((plan) => plan.npm === CLAUDE || plan.npm === CODEX);
+  const COPILOT = "@github/copilot";
+  const TARGET = ENGINE_VERSIONS.copilotAgent!.target!;
+  const plans = enginePlans(BUILT_IN_DRIVERS).filter((plan) => plan.npm === COPILOT);
 
   /** The data folder's copies on disk, as the updater and the PATH order read them. */
   function updater(m: ReturnType<typeof machine>, versions: Record<string, string>, configuredClis: string[] = []) {
     for (const [pkg, version] of Object.entries(versions)) install(m.dataPrefix, pkg, version);
-    const npmLatest = vi.fn(async () => "2.1.350");
+    const npmLatest = vi.fn(async () => TARGET);
     const updateNpm = vi.fn(async (_options: StagedNpmUpdate) => {});
     const installStandalone = vi.fn(async () => { throw new Error("no standalone download in this test"); });
     const engines = createEngineUpdater({
@@ -156,64 +158,50 @@ describe.skipIf(process.platform === "win32")("the engine updater with image cop
     return { engines, npmLatest, updateNpm, installStandalone };
   }
 
-  it("downloads nothing while the image's copies are at least as new as the data folder's", async () => {
-    expect(plans.map((plan) => plan.npm).sort()).toEqual([CLAUDE, CODEX]);
+  it("downloads nothing while the image's copy is at least as new as the data folder's", async () => {
+    expect(plans.map((plan) => plan.npm)).toEqual([COPILOT]);
     const m = machine();
-    install(m.image, CLAUDE, "2.1.330");
-    install(m.image, CODEX, "0.171.0");
+    install(m.image, COPILOT, TARGET);
     vi.stubEnv("OMB_IMAGE_ENGINES", m.image);
-    const { engines, npmLatest, updateNpm, installStandalone } = updater(m, { [CLAUDE]: "2.1.300", [CODEX]: "0.160.0" });
+    const { engines, npmLatest, updateNpm, installStandalone } = updater(m, { [COPILOT]: "1.0.104" });
     await engines.check();
     expect(npmLatest).not.toHaveBeenCalled();
     expect(updateNpm).not.toHaveBeenCalled();
     expect(installStandalone).not.toHaveBeenCalled();
   });
 
-  it("updates the data folder's copies as today with the switch off", async () => {
+  it("updates the data folder's copy as today with the switch off", async () => {
     const m = machine();
-    install(m.image, CLAUDE, "2.1.330");
-    install(m.image, CODEX, "0.171.0");
-    const { engines, npmLatest, updateNpm } = updater(m, { [CLAUDE]: "2.1.300", [CODEX]: "0.160.0" });
+    install(m.image, COPILOT, "1.0.105");
+    const { engines, updateNpm } = updater(m, { [COPILOT]: "1.0.104" });
     await engines.check();
-    expect(npmLatest).toHaveBeenCalledOnce();
-    expect(updateNpm.mock.calls.map(([options]) => [options.pkg, options.version]).sort())
-      .toEqual([[CLAUDE, "2.1.350"], [CODEX, ENGINE_VERSIONS.codex!.target]]);
+    expect(updateNpm.mock.calls.map(([options]) => [options.pkg, options.version])).toEqual([[COPILOT, TARGET]]);
   });
 
   it("keeps a newer copy in the data folder up to date, as today", async () => {
     const m = machine();
-    install(m.image, CLAUDE, "2.1.330");
+    install(m.image, COPILOT, "1.0.103");
     vi.stubEnv("OMB_IMAGE_ENGINES", m.image);
-    const { engines, updateNpm } = updater(m, { [CLAUDE]: "2.1.340" });
+    const { engines, updateNpm } = updater(m, { [COPILOT]: "1.0.104" });
     await engines.check();
     expect(updateNpm).toHaveBeenCalledOnce();
-    expect(updateNpm.mock.calls[0]![0]).toMatchObject({ pkg: CLAUDE, version: "2.1.350" });
+    expect(updateNpm.mock.calls[0]![0]).toMatchObject({ pkg: COPILOT, version: TARGET });
   });
 
   it("installs a newer copy when the image's is below what the driver needs", async () => {
     const m = machine();
-    install(m.image, CLAUDE, "2.1.200");
+    install(m.image, COPILOT, "1.0.90");
     vi.stubEnv("OMB_IMAGE_ENGINES", m.image);
-    const { engines, updateNpm } = updater(m, { [CLAUDE]: "2.1.100" });
+    const { engines, updateNpm } = updater(m, { [COPILOT]: "1.0.80" });
     await engines.check();
-    expect(updateNpm.mock.calls[0]![0]).toMatchObject({ pkg: CLAUDE, version: "2.1.350" });
-  });
-
-  it("keeps updating an older copy that still runs because another engine's newer copy keeps the data folder first", async () => {
-    const m = machine();
-    install(m.image, CLAUDE, "2.1.330");
-    install(m.image, CODEX, "0.171.0");
-    vi.stubEnv("OMB_IMAGE_ENGINES", m.image);
-    const { engines, updateNpm } = updater(m, { [CLAUDE]: "2.1.300", [CODEX]: "0.172.0" });
-    await engines.check();
-    expect(updateNpm.mock.calls.map(([options]) => options.pkg)).toEqual([CLAUDE]);
+    expect(updateNpm.mock.calls[0]![0]).toMatchObject({ pkg: COPILOT, version: TARGET });
   });
 
   it("keeps updating a data-folder copy a saved CLI path runs", async () => {
     const m = machine();
-    install(m.image, CLAUDE, "2.1.330");
+    install(m.image, COPILOT, "1.0.105");
     vi.stubEnv("OMB_IMAGE_ENGINES", m.image);
-    const { engines, updateNpm } = updater(m, { [CLAUDE]: "2.1.300" }, [join(enginesBinDir(m.data), "claude")]);
+    const { engines, updateNpm } = updater(m, { [COPILOT]: "1.0.104" }, [join(enginesBinDir(m.data), "copilot")]);
     await engines.check();
     expect(updateNpm).toHaveBeenCalledOnce();
   });

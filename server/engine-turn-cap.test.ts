@@ -53,7 +53,7 @@ function home(word: string | undefined, input: { planMost?: number; available?: 
   return { memory, cap, people, lanes, waiting, logs, said, started, state, signals, ask, spawn, advance: (ms: number) => { clock += ms; } };
 }
 
-function fakeInstance(driverKind = "customAcp") {
+function fakeInstance(driverKind = "copilotAgent") {
   const listeners = new Set<RuntimeEventListener>(), sent: string[] = [];
   const instance = {
     instanceId: "i1", driverKind, displayName: "x", enabled: true, models: { default: "m", options: [] },

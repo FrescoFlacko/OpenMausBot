@@ -6,39 +6,25 @@ type Row = { id: string; driverKind: string; snapshot?: { freeFallback?: boolean
 const row = (id: string, driverKind: string, snapshot?: Row["snapshot"]): Row => ({ id, driverKind, ...(snapshot ? { snapshot } : {}) });
 const ids = (rows: readonly Row[]) => rows.map((entry) => entry.id);
 
-// The default fleet's own order: grokBuild, kimi, droid, claude, codex, chatgpt, antigravity, opencodeGo, …
-const grok = row("grok", "grokBuild");
-const kimi = row("kimi", "kimiAgent");
-const droid = row("droid", "droidAgent");
-const claude = row("claude", "claudeAgent");
-const codex = row("codex", "codex");
-const chatgpt = row("chatgpt", "codex");
-const antigravity = row("antigravity", "antigravityAgent");
-const openCodeFree = row("opencodeGo", "opencodeGo", { freeFallback: true });
-const openCode = row("opencodeGo", "opencodeGo");
-const xai = row("xai", "grok");
-const gemini = row("gemini", "geminiAgent");
+const copilot = row("githubCopilot", "copilotAgent");
+const custom = row("myAgent", "customAgent");
+const other = row("other", "otherAgent");
+const free = row("free", "otherAgent", { freeFallback: true });
 
 describe("one ranking of the AIs a new person has", () => {
-  it("puts a Claude account first, then a ChatGPT plan, then Gemini, then Grok, then the rest in config order", () => {
-    expect(ids(rankAis([grok, kimi, droid, claude, codex, chatgpt, antigravity, openCodeFree])))
-      .toEqual(["claude", "codex", "chatgpt", "antigravity", "grok", "kimi", "droid", "opencodeGo"]);
-    expect(ids(rankAis([xai, gemini, kimi]))).toEqual(["gemini", "xai", "kimi"]);
-    expect(ids(rankAis([kimi, row("grokCli", "grokAgent"), gemini]))).toEqual(["gemini", "grokCli", "kimi"]);
-    // A saved fleet can list the Grok CLI before Grok Build: Grok Build still comes first.
-    expect(ids(rankAis([row("grokCli", "grokAgent"), kimi, grok]))).toEqual(["grok", "grokCli", "kimi"]);
+  it("puts GitHub Copilot first, then the rest in config order", () => {
+    expect(ids(rankAis([custom, other, copilot]))).toEqual(["githubCopilot", "myAgent", "other"]);
   });
 
-  it("keeps OpenCode on free models only last, and a signed-in OpenCode among the rest", () => {
-    expect(ids(rankAis([openCodeFree, kimi]))).toEqual(["kimi", "opencodeGo"]);
-    expect(ids(rankAis([openCode, kimi]))).toEqual(["opencodeGo", "kimi"]);
-    expect(ids(rankAis([openCodeFree]))).toEqual(["opencodeGo"]);
+  it("keeps an engine on free models only last", () => {
+    expect(ids(rankAis([free, other]))).toEqual(["other", "free"]);
+    expect(ids(rankAis([free]))).toEqual(["free"]);
   });
 
   it("never reorders the list it is given", () => {
-    const list = [grok, claude];
+    const list = [other, copilot];
     rankAis(list);
-    expect(ids(list)).toEqual(["grok", "claude"]);
+    expect(ids(list)).toEqual(["other", "githubCopilot"]);
     expect(rankAis([])).toEqual([]);
   });
 });

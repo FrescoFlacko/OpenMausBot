@@ -105,7 +105,7 @@ describe("a starred model", () => {
     toggleFavoriteModel("codex", "gpt-5.5");
     const built = menu([claude(), codex]);
     expect(built.favorites.map((entry) => [entry.row.label, entry.row.route])).toEqual([
-      ["GPT-5.5", "OpenAI"],
+      ["GPT-5.5", "Codex"],
       ["Haiku 5", "Claude"],
     ]);
     expect(rows(built, 1)[0]).toBe("GPT-5.5");
@@ -155,32 +155,6 @@ describe("a starred model", () => {
   });
 });
 
-describe("Ollama in the Simple model menu", () => {
-  const ollama = engine("openaiCompat", "openai-compat", "Ollama", "api", [
-    { id: "llama3.2:latest", label: "llama3.2:latest", custom: true, local: { bytes: 2_019_393_189, parameters: "3.2B", quantization: "Q4_K_M", tools: true } },
-    { id: "gemma2:2b", label: "gemma2:2b", custom: true, local: { bytes: 912_000_000, parameters: "2.6B", tools: false } },
-  ], { serverKind: "ollama" });
-
-  it("is headed Ollama, with no API key, and says what each pulled model is", () => {
-    const built = menu([ollama], { selection: { instanceId: "openaiCompat", model: "" } });
-    expect(built.groups.map((group) => group.label)).toEqual(["Ollama"]);
-    const body = built.groups[0]!.body;
-    expect(body.kind === "models" && body.rows.map((row) => [row.label, row.detail])).toEqual([
-      ["llama3.2:latest", "3.2B · Q4_K_M · 2 GB"],
-      ["gemma2:2b", "2.6B · 912 MB · No tools"],
-    ]);
-  });
-
-  it("says what the selected model is too", () => {
-    const built = menu([ollama], { selection: { instanceId: "openaiCompat", model: "gemma2:2b" } });
-    expect(built.current).toMatchObject({ label: "gemma2:2b", meta: "2.6B · 912 MB · No tools", title: "Ollama · gemma2:2b · 2.6B · 912 MB · No tools" });
-  });
-
-  it("keeps the API key heading for another OpenAI-compatible server", () => {
-    expect(menu([openaiKey]).groups.map((group) => group.label)).toEqual(["OpenAI · API key"]);
-  });
-});
-
 describe("the Simple model menu", () => {
   it("puts the current model on top, then the rest of its provider under a heading, in short names", () => {
     const built = menu([claude()]);
@@ -206,7 +180,7 @@ describe("the Simple model menu", () => {
 
   it("lists every ready provider at once: the current one first, then sign-ins, API keys and local engines", () => {
     const built = menu([codex, openaiKey, pi, claude(), claudeKey]);
-    expect(built.groups.map((group) => group.label)).toEqual(["Claude", "OpenAI", "OpenAI · API key", "Claude · API key", "pi"]);
+    expect(built.groups.map((group) => group.label)).toEqual(["Claude", "Codex", "OpenAI · API key", "Claude · API key", "pi"]);
     expect(rows(built, 1)).toEqual(["GPT-5.6", "GPT-5.6 mini", "GPT-5.5"]);
     expect(rows(built, 3)).toEqual(["Sonnet 5", "Fable 5.1"]);
   });
@@ -219,18 +193,6 @@ describe("the Simple model menu", () => {
 
   it("leaves out a provider whose only model is the current one", () => {
     expect(menu([cursor], { selection: { instanceId: "cursor", model: "auto" } }).groups).toEqual([]);
-  });
-
-  it("names each signed-in account of one family, and keeps a signed-out sibling one click from signing in", () => {
-    const work = engine("claude-work", "claudeAgent", "Work", "subscription", claudeModels.slice(0, 2));
-    const home = { ...engine("claude-home", "claudeAgent", "Home", "subscription", claudeModels.slice(0, 2)),
-      snapshot: { state: "available" as const, authenticated: false } };
-    const built = menu([claude(), work, home]);
-    expect(built.groups.map((group) => [group.label, group.body.kind])).toEqual([
-      ["Claude", "models"], ["Claude · Work", "models"], ["Claude · Home", "signIn"],
-    ]);
-    expect(built.groups[1]).toMatchObject({ provider: "Claude", account: "Work" });
-    expect(built.current!.meta).toBe("Claude");
   });
 
   it("says why a provider cannot run: set up, sign in, managed, or nothing listed yet", () => {
@@ -380,7 +342,7 @@ describe("the paged menu's AI page and Model page", () => {
     const blockedDefault = engine("router", "openai-compat", "OpenRouter", "api", [{ id: "r-1", label: "Router 1", orgBlocked: true }, { id: "r-2", label: "Router 2" }]);
     const built = menu([codex, pi, blockedDefault, claude()]);
     expect(built.ais.map((ai) => [ai.label, ai.current, ai.pick, ai.meta])).toEqual([
-      ["OpenAI", false, "gpt-5.6", undefined], ["Claude", true, "sonnet-5", undefined], ["OpenRouter · API key", false, "r-2", undefined], ["pi", false, "gemma", undefined],
+      ["Codex", false, "gpt-5.6", undefined], ["Claude", true, "sonnet-5", undefined], ["OpenRouter · API key", false, "r-2", undefined], ["pi", false, "gemma", undefined],
     ]);
   });
 

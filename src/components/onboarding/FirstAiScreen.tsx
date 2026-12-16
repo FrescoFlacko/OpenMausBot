@@ -19,8 +19,8 @@ const MASCOT_SIZE = 72;
  * its test message. */
 export const aiReadyForChat = (instance: InstanceInfo): boolean => aiRuns(instance) && !freeFallback(instance) && instance.aiTest !== "failed";
 
-/** The first run's one screen, for a computer with no AI working yet: the sign-ins (Claude, ChatGPT and OpenCode), other
- * ways to connect, and Set up later. There is no usage-data box: this build sends no usage data.
+/** The first run's one screen, for a computer with no AI working yet: GitHub Copilot CLI, other ways to connect, and Set
+ * up later. There is no usage-data box: this build sends no usage data.
  * `onConnected` once an AI has answered its test message. */
 export function FirstAiScreen({ onConnected, onLater }: {
   onConnected: () => void; onLater: () => void;
@@ -46,12 +46,8 @@ export function FirstAiScreen({ onConnected, onLater }: {
   const { recommended } = aiChoices(state.instances.filter((instance) => instance.install && !engineReady(instance)));
   const choice = (kind: FirstAiKind) => first.find((entry) => entry.kind === kind)?.instance;
   const lead = first.length ? undefined : recommended;
-  const pills = {
-    claude: useSignInPill(choice("claude") ?? lead, "meet"),
-    chatgpt: useSignInPill(choice("chatgpt"), "meet"),
-    opencode: useSignInPill(choice("opencode"), "meet"),
-  };
-  const shown = first.length ? first : [{ kind: "claude" as const, instance: lead }];
+  const pills = { copilot: useSignInPill(choice("copilot") ?? lead, "meet") };
+  const shown = first.length ? first : [{ kind: "copilot" as const, instance: lead }];
   const [dialog, setDialog] = useState(false);
 
   const logo = brand().logo;
@@ -78,8 +74,6 @@ export function FirstAiScreen({ onConnected, onLater }: {
         <div data-first-ais="" className="mt-8 flex w-[320px] max-w-full flex-col items-center gap-2">
           {shown.map(({ kind, instance }, index) => (
             <SignInPill key={kind} pill={pills[kind]} instance={instance} quiet={index > 0}
-              name={kind === "chatgpt" ? t("cloudSignIn.codex") : undefined}
-              setUp={kind === "chatgpt" && instance?.snapshot.state !== "available"}
               waiting={(testing !== null && instance?.instanceId === waitsFor) || settling(instance)}
               onDialog={() => setDialog(true)} onPick={instance && (() => setChosen(instance.instanceId))} />
           ))}

@@ -14,7 +14,7 @@ import { approvalModeFor, modelSwitchNeedsAsk } from "../../shared/approval-mode
 import { offeredEffortLevels, type EffortLevel } from "../../shared/wire";
 import { cn } from "@/lib/cn";
 import { filterCustomModels } from "@/lib/custom-models";
-import { engineDisplayName, isClaudeAccount, SIGN_IN_FAMILY_LABEL, signInFamily } from "@/lib/engine-rail";
+import { engineDisplayName } from "@/lib/engine-rail";
 import { favoritesFirst, suggestedWithFavorites, useFavoriteModels } from "@/lib/favorite-models";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -34,7 +34,7 @@ import { returnMenuFocus, useMenuPress } from "./menu-press";
 import { MENU_LABEL, MENU_ROW, MENU_TRAILING } from "./menu-recipe";
 import { modelMenuKey, modelMenuPointerMove } from "./model-menu-keys";
 import { effortLabel, SIMPLE_POPOVER_WIDTH } from "./ModelPicker";
-import { ClaudeAccountSelect, FollowBotModelRow, ModelEngineRail, ModelRow, ModelSearch } from "./ModelPickerFull";
+import { FollowBotModelRow, ModelEngineRail, ModelRow, ModelSearch } from "./ModelPickerFull";
 import { SimpleModelTrigger } from "./ModelPickerTrigger";
 import { InstanceProviderMark } from "./ProviderIcons";
 import { Select } from "./Select";
@@ -178,9 +178,6 @@ function PlacedModelPicker({ bot, where, engines, quiet }: { bot: Bot; where: Wh
 
   // Advanced mode's menu: the place's engines down the side, one engine's models beside them, as for any bot.
   const rail = engines.find((engine) => engine.instanceId === (railId ?? selection.instanceId)) ?? engines[0]!;
-  const ofFamily = (family: "claude" | "openai") => engines.filter((engine) => signInFamily(engine) === family);
-  const opensOn = (family: "claude" | "openai") => (signInFamily(rail) === family ? rail : ofFamily(family).find((engine) => engine === active) ?? ofFamily(family)[0]);
-  const accounts = signInFamily(rail) ? ofFamily(signInFamily(rail)!) : [];
   const selectRail = (engine: InstanceInfo) => { setRailId(engine.instanceId); setQuery(""); setShowAll(false); };
   const options = modelChoices(rail, rail.models.options);
   const currentId = selection.instanceId === rail.instanceId ? options.find((option) => choiceIsSelected(option, selection))?.id : undefined;
@@ -192,16 +189,15 @@ function PlacedModelPicker({ bot, where, engines, quiet }: { bot: Bot; where: Wh
       {follows !== undefined && <FollowBotModelRow name={profile.name} follows={follows} onPick={() => { if (!busy && follows === false) write(botSelection); close(true); }}
         model={`${botEngine ? `${engineDisplayName(botEngine)} · ` : ""}${modelName(botEngine, botSelection.model, botSelection.variant)}`} />}
       <div className="flex min-h-0 min-w-0 flex-1">
-        <ModelEngineRail instances={[...engines]} selectedInstance={rail} claudeInstance={opensOn("claude")} openaiInstance={opensOn("openai")} onSelect={selectRail} />
+        <ModelEngineRail instances={[...engines]} selectedInstance={rail} onSelect={selectRail} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
           <div className="shrink-0 px-3.5 pb-2 pt-3">
             <div className="flex items-center justify-between gap-3">
-              <div className="truncate text-[14px] font-semibold leading-5 text-ink">{signInFamily(rail) ? SIGN_IN_FAMILY_LABEL[signInFamily(rail)!] : engineDisplayName(rail)}</div>
+              <div className="truncate text-[14px] font-semibold leading-5 text-ink">{engineDisplayName(rail)}</div>
               <span className="flex h-5 shrink-0 items-center rounded-full bg-success/10 px-2 text-[11px] font-medium leading-4 text-success">{t("model.ready")}</span>
             </div>
-            {accounts.length > 1 && <ClaudeAccountSelect accounts={accounts} selectedId={rail.instanceId} onSelect={selectRail} />}
           </div>
-          {options.length > COMPACT_MODEL_COUNT && <ModelSearch value={query} local={isClaudeAccount(rail) ? false : rail.access === "custom"} onChange={(value) => { setQuery(value); if (value) setShowAll(true); }} />}
+          {options.length > COMPACT_MODEL_COUNT && <ModelSearch value={query} local={rail.access === "custom"} onChange={(value) => { setQuery(value); if (value) setShowAll(true); }} />}
           <div data-model-list className="flex min-h-[min(180px,30dvh)] flex-1 flex-col gap-0.5 overflow-y-auto p-1.5">
             <div className={MENU_LABEL}>{query ? t("model.results", { count: found.length }) : showAll ? t("model.allModels", { count: options.length }) : t("model.suggested")}</div>
             {listed.map((option) => <ModelRow key={option.id} option={option} current={option.id === currentId} defaultId={rail.models.default} instanceId={rail.instanceId}

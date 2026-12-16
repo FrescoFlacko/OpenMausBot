@@ -21,7 +21,7 @@ import { BotEngineMark, BotModelBadge, botModel, botTooltip } from "./BotModelBa
 import { BotListItem, botRowProps, type BotRowProps } from "./Sidebar";
 
 const claude = {
-  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", snapshot: { state: "available" },
+  instanceId: "claude", driverKind: "copilotAgent", displayName: "Claude", snapshot: { state: "available" },
   models: { default: "sonnet", options: [{ id: "sonnet", label: "Sonnet 4.5" }, { id: "opus", label: "Opus 4.1" }] },
 } as InstanceInfo;
 const bot = (instanceId: string, model: string): Bot => ({
@@ -53,7 +53,7 @@ describe("botModel", () => {
 });
 
 const gateway = {
-  instanceId: "gateway", driverKind: "codex", displayName: "Work gateway", snapshot: { state: "available" },
+  instanceId: "gateway", driverKind: "copilotAgent", displayName: "Work gateway", snapshot: { state: "available" },
   models: { default: "openai/gpt-5.6", options: [
     { id: "openai/gpt-5.6", label: "GPT-5.6", custom: true, provider: "openai" },
     { id: "google/gemini-3", label: "Gemini 3", custom: true, provider: "google" },

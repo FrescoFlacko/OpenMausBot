@@ -1,20 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
-import { CircleDashed } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { useComposerLayout } from "@/lib/composer-layout";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch } from "@/state/store-select";
 import { t } from "@/lib/i18n";
-import type { LocaleKey } from "@/locales";
 import {
   leftTone, limitLine, limitsCheckedAt, loadLimits, releaseLimit, reportsUsage, resetTime, usageBars, usageRows, usageTone, useEngineLimits, USAGE_BARS, windowLabel,
   type EngineLimit, type LeftTone, type UsageRow, type UsageTone,
 } from "@/lib/limit-resets";
 import type { Routine } from "@/lib/routines";
-import { api, type InstanceInfo, type Message } from "@/state/store";
-import { failedTurnNotice } from "@/lib/failed-turn";
-import { codexUsageLimitReached } from "../../shared/codex-usage-limit";
+import { api } from "@/state/store";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { threadUpdatedLabel } from "./SidebarThreadRow";
 
@@ -40,36 +36,6 @@ export function useLimitResetContinue(botId: string | undefined, threadId: strin
         });
     },
   };
-}
-
-/** A usage-limit refusal whose reset time has passed stays in the transcript as evidence, collapsed, not as a current
- * blocker: the reset passing does not prove today's quota is available again. Null while the refusal is still current. */
-export function usePastLimitNotice(tool: NonNullable<Message["tool"]>, messageAt: number | undefined) {
-  const at = tool.limitResetsAt;
-  const [clock, setClock] = useState(Date.now);
-  useEffect(() => {
-    if (typeof at !== "number" || !Number.isFinite(at)) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const arm = () => {
-      const remaining = at - Date.now();
-      if (remaining <= 0) {
-        setClock(Date.now());
-        return;
-      }
-      timer = setTimeout(arm, Math.min(remaining + 1_000, 2_147_483_647));
-    };
-    arm();
-    return () => { if (timer) clearTimeout(timer); };
-  }, [at]);
-  if (typeof at !== "number" || !Number.isFinite(at) || typeof messageAt !== "number" || messageAt > at || clock < at) return null;
-  const { cause, notice } = failedTurnNotice(tool);
-  if (!codexUsageLimitReached(cause)) return null;
-  return (
-    <details className="my-1 w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-lg border border-hairline/40 bg-raised px-3 py-2 text-[12px] text-ink-secondary">
-      <summary className="cursor-pointer">{t("chat.error.pastUsageLimit")}</summary>
-      <p className="mt-2 break-words">{notice ?? cause}</p>
-    </details>
-  );
 }
 
 export function useEngineUsage(engine: string | undefined): EngineLimit | undefined {
@@ -165,95 +131,54 @@ export function UsageOutline({ limit }: { limit: EngineLimit }) {
   return <span aria-hidden="true" data-usage-outline={leftTone(Math.min(...usageRows(limit).map((row) => row.left)))} className="pointer-events-none absolute inset-0 rounded-full" />;
 }
 
-/** Accounts whose provider gives this app no remaining usage: each one's own usage page shows it. ChatGPT keeps the plan's
- * usage across every app signed in with it on its Usage page; Cursor's dashboard shows a Grok Build account's. MausBot never
- * reads the Grok CLI's own sign-in, so Grok (SuperGrok) has no usage here and no page to point to. */
-const USAGE_ELSEWHERE: Record<"chatgpt" | "grokBuild" | "superGrok", { why: LocaleKey; url?: string; link?: LocaleKey }> = {
-  chatgpt: { url: "https://chatgpt.com/#settings/Usage", why: "limits.chatGptPlanUnavailable", link: "limits.chatGptPlanUsageLink" },
-  grokBuild: { url: "https://cursor.com/dashboard", why: "limits.grokBuildUnavailable", link: "limits.grokBuildUsageLink" },
-  superGrok: { why: "limits.superGrokUnavailable" },
-};
-type UnavailableUsage = EngineLimit & { usageUnavailable: true; usageElsewhere: keyof typeof USAGE_ELSEWHERE };
-const isUnavailableUsage = (limit: EngineLimit): limit is UnavailableUsage => "usageUnavailable" in limit && limit.usageUnavailable === true;
-
-/** Direct ChatGPT OAuth has no supported quota endpoint, and MausBot does not read Grok Build's. Show the signed-in
- * account, never another account's numbers. */
-function unavailableUsage(instances: readonly InstanceInfo[], limits: readonly EngineLimit[]): UnavailableUsage[] {
-  const listed = new Set(limits.map((limit) => limit.engine));
-  return instances.flatMap((instance) => {
-    if (instance.snapshot.state !== "available" || instance.snapshot.authenticated !== true || listed.has(instance.instanceId)) return [];
-    const elsewhere = instance.driverKind === "codex" && instance.snapshot.chatgptPlan === true ? "chatgpt" as const
-      : instance.driverKind === "grokBuild" ? "grokBuild" as const
-      : instance.driverKind === "grokAgent" ? "superGrok" as const : null;
-    return elsewhere ? [{
-      engine: instance.instanceId, name: instance.displayName, driver: elsewhere === "chatgpt" ? "codex" as const : elsewhere === "superGrok" ? "grok" as const : "grokBuild" as const, window: null, usedPercent: null, resetsAt: null,
-      blocked: false, windows: [], usageUnavailable: true as const, usageElsewhere: elsewhere,
-    }] : [];
-  });
-}
-
 /** When the usage was last read, each window's share left with its reset and a track filled by use; at the limit, how it
  * clears and a fresh check. */
 export function UsageRows({ limit }: { limit: EngineLimit }) {
   const [checking, setChecking] = useState(false);
   const dispatch = useStoreDispatch();
   const now = Date.now();
-  const unavailable = isUnavailableUsage(limit);
-  const checkedAt = unavailable ? 0 : limit.checkedAt ?? limitsCheckedAt();
+  const checkedAt = limit.checkedAt ?? limitsCheckedAt();
   return (
     <div data-usage-rows className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 truncate text-[13px] font-semibold leading-[18px] text-ink">{t("limits.cardTitle", { engine: limit.name })}</span>
         {checkedAt > 0 && <span data-usage-checked className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{t("limits.checked", { when: threadUpdatedLabel(checkedAt, now) })}</span>}
       </div>
-      {unavailable ? (
-        <p data-usage-unavailable-reason className="text-[12px] leading-4 text-ink-tertiary">
-          {t(USAGE_ELSEWHERE[limit.usageElsewhere].why)}
-          {USAGE_ELSEWHERE[limit.usageElsewhere].url && USAGE_ELSEWHERE[limit.usageElsewhere].link && <>{" "}
-            <a href={USAGE_ELSEWHERE[limit.usageElsewhere].url} target="_blank" rel="noreferrer" data-usage-external className="font-medium text-ink underline underline-offset-2 hover:text-ink-secondary">
-              {t(USAGE_ELSEWHERE[limit.usageElsewhere].link!)}
-            </a>
-          </>}
-        </p>
-      ) : (
-        <>
-          {usageRows(limit).map((row) => (
-            <div key={row.window} data-usage-row={row.window} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline gap-3 text-[12px] leading-4">
-                <span className="shrink-0 text-ink-secondary">{windowLabel(row.window, row.meter ?? limit.meter)}</span>
-                <span className={cn("ms-auto min-w-0 truncate text-end tabular-nums", row.tone === "fine" ? "text-ink" : TONE_INK[row.tone])}>
-                  <span className="font-medium">{row.tone === "out" ? t("limits.windowAtLimit") : t("planUsage.left", { remaining: row.left })}</span>
-                  {row.resetsAt !== null && row.resetsAt > now && ` · ${t("limits.resets", { time: resetTime(row.resetsAt, now) })}`}
-                </span>
-              </div>
-              <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-ink/[0.08]">
-                <div data-usage-track className={cn("h-full rounded-full", TONE_TRACK[row.tone])} style={{ width: `${100 - row.left}%` }} />
-              </div>
-            </div>
-          ))}
-          {limit.blocked && (
-            <div className="flex items-start justify-between gap-3 border-t-[0.5px] border-ink/10 pt-2.5 text-[12px] leading-4">
-              <p className="min-w-0 text-ink-tertiary">{t("limits.clearsOnReply", { engine: limit.name })}</p>
-              <span className="flex shrink-0 flex-col items-end gap-1.5">
-                <button type="button" data-usage-check disabled={checking} aria-busy={checking}
-                  onClick={() => { setChecking(true); void loadLimits(true).finally(() => setChecking(false)); }}
-                  className="font-medium text-ink underline underline-offset-2 hover:text-ink-secondary disabled:cursor-wait disabled:opacity-60">
-                  {t("common.checkAgain")}
-                </button>
-                {limit.held && <button type="button" data-usage-release disabled={checking} aria-busy={checking}
-                  onClick={() => {
-                    setChecking(true);
-                    void releaseLimit(limit.engine)
-                      .catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }))
-                      .finally(() => setChecking(false));
-                  }}
-                  className="font-medium text-ink underline underline-offset-2 hover:text-ink-secondary disabled:cursor-wait disabled:opacity-60">
-                  {t("limits.tryAgainNow")}
-                </button>}
-              </span>
-            </div>
-          )}
-        </>
+      {usageRows(limit).map((row) => (
+        <div key={row.window} data-usage-row={row.window} className="flex flex-col gap-1.5">
+          <div className="flex items-baseline gap-3 text-[12px] leading-4">
+            <span className="shrink-0 text-ink-secondary">{windowLabel(row.window, row.meter ?? limit.meter)}</span>
+            <span className={cn("ms-auto min-w-0 truncate text-end tabular-nums", row.tone === "fine" ? "text-ink" : TONE_INK[row.tone])}>
+              <span className="font-medium">{row.tone === "out" ? t("limits.windowAtLimit") : t("planUsage.left", { remaining: row.left })}</span>
+              {row.resetsAt !== null && row.resetsAt > now && ` · ${t("limits.resets", { time: resetTime(row.resetsAt, now) })}`}
+            </span>
+          </div>
+          <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-ink/[0.08]">
+            <div data-usage-track className={cn("h-full rounded-full", TONE_TRACK[row.tone])} style={{ width: `${100 - row.left}%` }} />
+          </div>
+        </div>
+      ))}
+      {limit.blocked && (
+        <div className="flex items-start justify-between gap-3 border-t-[0.5px] border-ink/10 pt-2.5 text-[12px] leading-4">
+          <p className="min-w-0 text-ink-tertiary">{t("limits.clearsOnReply", { engine: limit.name })}</p>
+          <span className="flex shrink-0 flex-col items-end gap-1.5">
+            <button type="button" data-usage-check disabled={checking} aria-busy={checking}
+              onClick={() => { setChecking(true); void loadLimits(true).finally(() => setChecking(false)); }}
+              className="font-medium text-ink underline underline-offset-2 hover:text-ink-secondary disabled:cursor-wait disabled:opacity-60">
+              {t("common.checkAgain")}
+            </button>
+            {limit.held && <button type="button" data-usage-release disabled={checking} aria-busy={checking}
+              onClick={() => {
+                setChecking(true);
+                void releaseLimit(limit.engine)
+                  .catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }))
+                  .finally(() => setChecking(false));
+              }}
+              className="font-medium text-ink underline underline-offset-2 hover:text-ink-secondary disabled:cursor-wait disabled:opacity-60">
+              {t("limits.tryAgainNow")}
+            </button>}
+          </span>
+        </div>
       )}
     </div>
   );
@@ -262,26 +187,21 @@ export function UsageRows({ limit }: { limit: EngineLimit }) {
 /** One AI's rows, the bot's own to begin with. When another connected AI reports usage too, a ring for each sits above
  * the rows, and pressing a ring shows that AI's rows. */
 function UsageOverview({ engine }: { engine: string | undefined }) {
-  const instances = useStoreSelector((state) => state.instances);
-  const reported = useEngineLimits().filter(reportsUsage);
-  const unavailable = unavailableUsage(instances, reported);
-  const limits: EngineLimit[] = [...reported, ...unavailable];
+  const limits = useEngineLimits().filter(reportsUsage);
   const [picked, setPicked] = useState<string>();
   const shown = limits.find((limit) => limit.engine === picked) ?? limits.find((limit) => limit.engine === engine);
   const now = Date.now();
   return (
     <div className="flex flex-col gap-2.5">
-      {(limits.some((limit) => limit.engine !== engine) || unavailable.length > 0) && (
+      {limits.some((limit) => limit.engine !== engine) && (
         <div data-usage-rings role="group" aria-label={t("limits.title")} className="-mx-1.5 flex flex-wrap gap-1">
           {limits.map((limit) => {
-            const unreadable = isUnavailableUsage(limit);
-            const line = unreadable ? `${limit.name}: ${t("limits.unavailable")}` : limitLine(limit, now, ", ");
             return (
-              <button key={limit.engine} type="button" data-usage-engine={limit.engine} data-usage-unavailable={unreadable ? "" : undefined}
-                aria-pressed={limit === shown} aria-label={line} title={unreadable ? line : limitLine(limit, now)} onClick={() => setPicked(limit.engine)}
+              <button key={limit.engine} type="button" data-usage-engine={limit.engine}
+                aria-pressed={limit === shown} aria-label={limitLine(limit, now, ", ")} title={limitLine(limit, now)} onClick={() => setPicked(limit.engine)}
                 className={cn("flex h-6 min-w-0 items-center gap-1.5 rounded-full px-1.5 text-[12px] leading-4",
                   limit === shown ? "bg-ink/[0.08] font-medium text-ink" : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink")}>
-                {unreadable ? <CircleDashed data-usage-unavailable className="size-3.5 shrink-0 text-ink-tertiary" /> : <UsageRing limit={limit} />}
+                <UsageRing limit={limit} />
                 <span className="max-w-28 truncate">{limit.name}</span>
               </button>
             );
@@ -355,9 +275,8 @@ export const USAGE_WARN_WIDENS = "@max-4xl/chathead:has-[[data-usage-warn]]:w-au
 
 /** The rows at the top of the open model menu, with a ring for every connected AI that reports usage. */
 export function UsageMenuRows({ engine }: { engine: string | undefined }) {
-  const instances = useStoreSelector((state) => state.instances);
   const limits = useEngineLimits();
-  if (!limits.some(reportsUsage) && !unavailableUsage(instances, limits).length) return null;
+  if (!limits.some(reportsUsage)) return null;
   return <div data-usage-menu className="shrink-0 border-b-[0.5px] border-ink/10 px-3.5 py-2.5"><UsageOverview engine={engine} /></div>;
 }
 

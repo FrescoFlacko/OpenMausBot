@@ -14,12 +14,12 @@ function fixture(send?: (input: SendTurnInput, turnId: string) => Promise<{ turn
   const memory = gate ?? new EngineMemory({ enabled: true, host: "cloud", tickMs: 5,
     read: () => ({ totalBytes: 16 * 1024 ** 3, availableBytes: 15 * 1024 ** 3, swapFreeBytes: 0, oomKills: 0, fullStall10: 0 }), groups: () => new Map(), log: () => {} });
   const emit = (item: Partial<RuntimeEvent>) => {
-    for (const listener of listeners) listener({ eventId: "fixture", createdAt: "", provider: "opencodeGo", ...item } as RuntimeEvent);
+    for (const listener of listeners) listener({ eventId: "fixture", createdAt: "", provider: "copilotAgent", ...item } as RuntimeEvent);
   };
-  const instance = withEngineMemory({ instanceId: "fixture", driverKind: "opencodeGo", displayName: "Fixture", enabled: true,
+  const instance = withEngineMemory({ instanceId: "fixture", driverKind: "copilotAgent", displayName: "Fixture", enabled: true,
     models: { default: "fixture", options: [] }, snapshot: async () => ({ state: "available" }), dispose: async () => {},
     adapter: {
-      provider: "opencodeGo", capabilities: { sessionModelSwitch: "unsupported", engineAdmission: true },
+      provider: "copilotAgent", capabilities: { sessionModelSwitch: "unsupported", engineAdmission: true },
       sendTurn: async (input: SendTurnInput) => {
         const turnId = `turn-${sent.length + 1}`; sent.push({ threadId: input.threadId, turnId }); inputs.push(input);
         emit({ type: "turn.started", threadId: input.threadId, turnId });

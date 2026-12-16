@@ -1,8 +1,6 @@
 import { currentTaskBot, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
 import { approvalModeFor, modelSwitchNeedsAsk } from "../../shared/approval-mode";
 
-export type CompanyProviderId = "anthropic" | "openai" | "openrouter";
-
 export function isCompanyInstance(instance: InstanceInfo): boolean {
   return instance.readOnly === true && instance.managed !== undefined && instance.instanceId.startsWith("company.");
 }
@@ -31,7 +29,7 @@ export interface CompanySwitchPlan {
 
 export function planCompanySwitch(bots: readonly Bot[], instances: readonly InstanceInfo[]): CompanySwitchPlan {
   const runnable = instances.filter((instance) => isCompanyInstance(instance) && instanceCanRun(instance));
-  const target = runnable.find((instance) => instance.driverKind === "claudeAgent") ?? runnable[0];
+  const target = runnable[0];
   if (!target) return { bots: [], needsAsk: [] };
   const plan: CompanySwitchPlan = { target, bots: [], needsAsk: [] };
   const driverOf = (instanceId: string) => instances.find((instance) => instance.instanceId === instanceId)?.driverKind;

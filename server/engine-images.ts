@@ -1,13 +1,9 @@
-// Pictures an engine makes with its own tool under the person's sign-in (Codex's image_gen on its ChatGPT login, Grok's
-// image_gen on grok.com): what the bot is told, when the tool is off, and whether a picture it made lands in the reply.
+// Pictures an engine makes with its own tool under the person's sign-in: what the bot is told, when the tool is off, and whether a picture it made lands in the reply.
 // They are held to the same limits as generate_image: only for a person's own message and the images per reply.
 import { IMAGE_MAX_PER_TURN_DEFAULT } from "../shared/image-generation.ts";
 import { allowsTool } from "../shared/tool-scope.ts";
 import type { ToolScope } from "../shared/tool-scope.ts";
 import { engineImageTool, type EngineImageFacts, type EngineImageTool } from "../shared/engine-images.ts";
-import { decodeCodexSelection, OFFICIAL_CODEX_PROVIDER } from "./drivers/codex-catalog.ts";
-
-const PAID_BY: Record<EngineImageTool["engine"], string> = { codex: "it is counted against the person's ChatGPT plan", grok: "it works only if the person's Grok account has SuperGrok" };
 
 /** The engine's own picture tool for this bot's turns, or null: the sign-in has none, the model runs on another provider,
  * the tool selection leaves it out, or the person turned pictures off for this bot. */
@@ -17,7 +13,6 @@ export function botEngineImageTool(
 ): EngineImageTool | null {
   const tool = engineImageTool(facts);
   if (!tool || bot.toolsOff?.includes("images")) return null;
-  if (tool.engine === "codex" && bot.model && decodeCodexSelection(bot.model).modelProvider !== OFFICIAL_CODEX_PROVIDER) return null;
   const tools = tool.tools.filter((name) => allowsTool(bot.toolScope, { kind: "native", name }));
   return tools.length ? { ...tool, tools } : null;
 }
@@ -29,10 +24,7 @@ export function engineImagesPrompt({ appTools, engine }: { appTools: boolean; en
   if (appTools) {
     return ` For pictures use generate_image, the picture provider the person chose. Use your own ${names} tool only when the person asks for it.`;
   }
-  const video = engine.engine === "grok"
-    ? " A video you make is saved in your engine's own folder: copy it into your working folder and send it with attach_file."
-    : "";
-  return ` To make a picture, use your own ${names} tool: ${PAID_BY[engine.engine]}, it needs no image key, and the picture is attached to your reply. Never ask the person for an image key. The tool is off in turns no person started.${video}`;
+  return ` To make a picture, use your own ${names} tool: it is counted against the person's plan, it needs no image key, and the picture is attached to your reply. Never ask the person for an image key. The tool is off in turns no person started.`;
 }
 
 export const ENGINE_IMAGE_DROPPED = {

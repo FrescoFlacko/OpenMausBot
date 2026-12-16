@@ -41,15 +41,8 @@ describe("cliVersionOf", () => {
 describe("cliPlans", () => {
   it("covers the separately installed CLIs with a release feed, and never the app's own runtimes or bundled engines", () => {
     const plans = new Map(cliPlans(BUILT_IN_DRIVERS, "darwin").map((plan) => [plan.driverKind, plan]));
-    expect(plans.get("claudeAgent")).toMatchObject({ npm: "@anthropic-ai/claude-code", selfUpdate: ["update"] });
-    expect(plans.get("codex")).toMatchObject({ npm: "@openai/codex", selfUpdate: ["update"] });
-    expect(plans.get("opencodeGo")).toMatchObject({ npm: "@opencode/cli", formerNpm: ["opencode-ai"] });
-    expect(plans.get("opencodeGo")?.selfUpdate).toBeUndefined();
-    expect(plans.get("geminiAgent")).toMatchObject({ npm: "@google/gemini-cli" });
-    expect(plans.get("geminiAgent")?.selfUpdate).toBeUndefined();
-    expect(plans.get("qwenAgent")).toMatchObject({ npm: "@qwen-code/qwen-code" });
-    expect(plans.get("kimiAgent")).toMatchObject({ npm: "@moonshot-ai/kimi-code" });
-    for (const absent of ["antigravityAgent", "grokBuild", "droidAgent", "openai-compat"]) expect(plans.has(absent), absent).toBe(false);
+    expect(plans.get("copilotAgent")).toMatchObject({ npm: "@github/copilot" });
+    expect([...plans.keys()]).toEqual(["copilotAgent"]);
   });
 });
 

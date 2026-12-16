@@ -22,7 +22,7 @@ const dispatch = vi.fn();
 let host: HTMLDivElement;
 let root: Root;
 
-function render(bot: Bot, trustedModesAvailable = false, others: Bot[] = [], driverKind = "claudeAgent") {
+function render(bot: Bot, trustedModesAvailable = false, others: Bot[] = [], driverKind = "copilotAgent") {
   const derived = {
     patch: (patch: object) => dispatch({ type: "updateBot", botId: bot.id, patch }),
     engine: { instanceId: "claude", driverKind, displayName: "Claude" },
@@ -102,20 +102,6 @@ describe("Full access in bot settings", () => {
     render({ ...base, approvalMode: "edits", tasks: [{ threadId: "current", title: "Current thread", createdAt: 1, approvalMode: "custom" }] });
     choose("Ask for approval");
     expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "updateBot", botId: "pepper", patch: { approvalMode: "ask" } });
-  });
-
-  it("sets a level some engines lack on the bot alone", () => {
-    render(base);
-    choose("Auto-accept edits");
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith({
-      type: "updateBot", botId: "pepper", patch: { approvalMode: "edits" },
-    });
-    dispatch.mockReset();
-    render(base, true, [], "codex");
-    choose("Custom");
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith({
-      type: "updateBot", botId: "pepper", patch: { approvalMode: "custom" },
-    });
   });
 
   it("still warns before Auto on this computer", () => {

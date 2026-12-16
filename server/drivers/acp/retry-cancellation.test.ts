@@ -204,7 +204,7 @@ describe("ACP retry preparation retains its logical turn", () => {
     memory.useCap({ most: () => 1, waitsOnOthers: () => false });
     releases.push(() => memory.turnEnded("admission-blocker"));
     let commands = 0, starts = 0;
-    const driver = createAcpDriver({ ...SUPPORT, driverKind: "opencodeGo",
+    const driver = createAcpDriver({ ...SUPPORT, driverKind: "copilotAgent",
       processStarted: () => { starts++; },
       resolveCommand: async (env) => {
         if (++commands === 2) memory.turnStarted("admission-blocker");

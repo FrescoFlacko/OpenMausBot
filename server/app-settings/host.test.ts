@@ -29,7 +29,6 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
   const cfg = { language: "en", rooms: { turnTimeoutMinutes: 30 }, mcp: {}, threads: { maxConcurrentPerBot: 3 }, openai: { key: OPENAI_KEY }, anthropic: { url: "https://api.anthropic.com" },
     ...(options.tts ? { tts: options.tts } : {}),
     instances: { "openai-compat-gw": { driver: "openai-compat", displayName: "Gateway", config: { key: GATEWAY_KEY, url: "https://gw.example/v1" } } } } as unknown as AppConfig;
-  const engineCalls: unknown[] = [];
   const engines = [{ instanceId: "claude", name: "Claude", working: true }, { instanceId: "openai-compat-gw", name: "Gateway", working: true }];
   const botPatches: Array<{ botId: string; body: Record<string, unknown> }> = [];
   const routeCalls: unknown[] = [];
@@ -75,14 +74,6 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
       write: (id, value) => { if (!windowValues.size) return "Open MausBot on this computer first."; windowValues.set(id, value); return null; },
     },
     engines: () => engines,
-    addEngine: async (path, body) => {
-      engineCalls.push({ add: path, body });
-      const instanceId = `openai-compat-${engines.length}`;
-      engines.push({ instanceId, name: String(body.displayName), working: true });
-      (cfg.instances as Record<string, unknown>)[instanceId] = { driver: "openai-compat", displayName: body.displayName, config: { url: body.url, key: body.key } };
-      return null;
-    },
-    removeEngine: async (instanceId) => { engineCalls.push({ remove: instanceId }); engines.splice(engines.findIndex((engine) => engine.instanceId === instanceId), 1); return null; },
   });
   const host = createAppSettings({
     store: store as never, dataDir, entries,
@@ -106,7 +97,7 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
   const cards = () => messages.filter((message) => message.card?.appSettingRequest);
   /** Undo on the newest applied card. */
   const undo = () => host.undo({ threadId: turn.threadId, requestId: String(cards().at(-1)!.card.requestId) });
-  return { host, cfg, saved, messages, cards, credentialCards, windowValues, bots, turn, set, undo, dataDir, engineCalls, botPatches, routeCalls, engines, pictureFiles };
+  return { host, cfg, saved, messages, cards, credentialCards, windowValues, bots, turn, set, undo, dataDir, botPatches, routeCalls, engines, pictureFiles };
 }
 
 describe("reads", () => {
@@ -158,14 +149,16 @@ describe("reads", () => {
   it("names real places only: find falls back to where a thing is, places lists them all", async () => {
     const { host, turn } = fixture();
     const owner = await host.handle({ action: "get", id: "phone.pairing" }, turn);
-    expect(JSON.parse(String(owner.body.text))).toMatchObject({ where: "Settings → Devices → Phones and tablets → Add a phone", change: "only the person, in Settings → Devices → Phones and tablets → Add a phone" });
-    const none = await host.handle({ action: "find", query: "invoice" }, turn);
-    expect(none.body.text).toMatch(/^No setting you can change matches "invoice"\. Where the person finds it in the app: Settings → Plan & billing/);
+    expect(JSON.parse(String(owner.body.text))).toMatchObject({ where: "Settings → Devices → Phones and tablets → Add a phone (not in this build of the app: no page shows it)", change: "only the person, in Settings → Devices → Phones and tablets → Add a phone (not in this build of the app: no page shows it)" });
+    const none = await host.handle({ action: "find", query: "integrations" }, turn);
+    expect(none.body.text).toMatch(/^No setting you can change matches "integrations"\. Where the person finds it in the app: the Apps panel/);
+    expect(String((await host.handle({ action: "find", query: "invoice" }, turn)).body.text)).toBe('No setting you can change matches "invoice". Try other words, or use action places.');
     expect((await host.handle({ action: "places", query: "spending" }, turn)).body.text).toMatch(/^Settings → Spending$/m);
     expect((await host.handle({ action: "places", query: "storage" }, turn)).body.text).toMatch(/^Settings → Data.*\(shown in Advanced mode; the switch is at the bottom of Settings\)$/m);
     const every = String((await host.handle({ action: "places" }, turn)).body.text).split("\n");
     expect(every[0]).toMatch(/^Settings opens from/);
-    expect(every).toContain("Settings → AI → Other services");
+    expect(every).toContain("Settings → AI");
+    expect(every.join("\n")).not.toContain("Settings → AI → Other services");
     expect(every.join("\n")).not.toMatch(/API keys|Computers\b/);
   });
 
@@ -352,62 +345,15 @@ describe("safe tier", () => {
 });
 
 describe("AI engines", () => {
-  it("get lists the engines by id with no key, and find reaches them", async () => {
-    const { host, turn } = fixture();
-    const got = JSON.parse(String((await host.handle({ action: "get", id: "engines" }, turn)).body.text));
-    expect(got).toMatchObject({ tier: "safe", value: "claude: Claude (removed only in Settings); openai-compat-gw: Gateway at https://gw.example/v1" });
+  it("get lists the engines by id with no key, find reaches them, and only the person changes them", async () => {
+    const fx = fixture();
+    const got = JSON.parse(String((await fx.host.handle({ action: "get", id: "engines" }, fx.turn)).body.text));
+    expect(got).toMatchObject({ tier: "owner-only", value: "claude: Claude; openai-compat-gw: Gateway" });
     expect(JSON.stringify(got)).not.toContain(GATEWAY_KEY);
-    const found = JSON.parse(String((await host.handle({ action: "find", query: "add ollama engine" }, turn)).body.text));
+    const found = JSON.parse(String((await fx.host.handle({ action: "find", query: "copilot engine" }, fx.turn)).body.text));
     expect(found[0].id).toBe("engines");
-  });
-
-  it("adds a local server at once with a card naming kind, name and address, and Undo removes it", async () => {
-    const fx = fixture();
-    const added = await fx.set("engines", JSON.stringify({ kind: "ollama", url: "http://127.0.0.1:11434" }));
-    expect(added.body.text).toMatch(/^Done: Add the engine "Ollama" \(Ollama on http:\/\/127\.0\.0\.1:11434\)\. AI engines now: .*The user can undo it/);
-    expect(fx.engineCalls).toEqual([{ add: "openai-compat", body: { displayName: "Ollama", url: "http://127.0.0.1:11434", key: "ollama", catalog: "ollama" } }]);
-    expect(fx.cards()[0]!.card).toMatchObject({ title: "Changed AI engines", subtitle: "Add the engine \"Ollama\" (Ollama on http://127.0.0.1:11434)", options: [], autoApplied: true,
-      appSettingRequest: { settingId: "engines", tier: "safe", after: "Add the engine \"Ollama\" (Ollama on http://127.0.0.1:11434)" } });
-    expect(fx.cards()[0]!.card.appSettingRequest).not.toHaveProperty("before");
-    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
-    expect(fx.engineCalls.at(-1)).toEqual({ remove: "openai-compat-2" });
-    expect(fx.engines.map((engine) => engine.instanceId)).toEqual(["claude", "openai-compat-gw"]);
-  });
-
-  it("refuses a local server already added at the same address, so Settings never lists it twice", async () => {
-    const fx = fixture();
-    await fx.set("engines", JSON.stringify({ kind: "lmstudio", url: "http://127.0.0.1:1234/v1" }));
-    const again = await fx.set("engines", JSON.stringify({ kind: "lmstudio", url: "http://127.0.0.1:1234/v1/" }));
-    expect(again).toMatchObject({ status: 409, body: { error: "\"LM Studio\" at http://127.0.0.1:1234/v1 is already an engine (openai-compat-2). Use that one; do not add it again." } });
-    expect(fx.engineCalls).toHaveLength(1);
-    expect(fx.cards()).toHaveLength(1);
-    // Another address is another server.
-    await fx.set("engines", JSON.stringify({ kind: "lmstudio", url: "http://127.0.0.1:1235/v1" }));
-    expect(fx.engineCalls).toHaveLength(2);
-  });
-
-  it("an engine that needs a key takes only a saved key's id, which the server reads as it adds it; the key is shown nowhere", async () => {
-    const fx = fixture();
-    const missing = await fx.set("engines", JSON.stringify({ kind: "openai-compat", name: "Proxy", url: "https://proxy.example/v1", keyFrom: "mistralApiKey" }));
-    expect(missing).toMatchObject({ status: 409, body: { error: "Your Mistral API key is not saved yet. Call set on keys.mistralApiKey with no value first (a secure card asks the user for it), then add the engine." } });
-    for (const field of ["key", "apiKey", "token"]) {
-      const inline = await fx.set("engines", JSON.stringify({ kind: "openai-compat", name: "Proxy", url: "https://proxy.example/v1", [field]: OPENAI_KEY }));
-      expect(inline.status, field).toBe(400);
-      expect(inline.body.error, field).toContain("Never put a key or token in the value");
-    }
-    expect(fx.cards()).toEqual([]);
-    const result = await fx.set("engines", JSON.stringify({ kind: "openai-compat", name: "Proxy", url: "https://proxy.example/v1", keyFrom: "openaiApiKey" }));
-    expect(fx.cards()[0]!.card.subtitle).toBe("Add the engine \"Proxy\" (OpenAI-compatible) at https://proxy.example/v1, sending it your saved OpenAI API key");
-    expect(fx.engineCalls).toEqual([{ add: "openai-compat", body: { displayName: "Proxy", url: "https://proxy.example/v1", key: OPENAI_KEY } }]);
-    await flushDecisionLog(fx.dataDir);
-    expect(JSON.stringify([missing, result, fx.messages, readDecisions(fx.dataDir, 20)])).not.toContain(OPENAI_KEY);
-  });
-
-  it("never removes an engine: the bot is told in one line that the person does that in Settings", async () => {
-    const fx = fixture();
     const refused = await fx.set("engines", JSON.stringify({ kind: "remove", instanceId: "openai-compat-gw" }));
-    expect(refused).toMatchObject({ status: 409, body: { error: "Removing an AI engine is changed only by the person, in Settings → AI → Providers. Tell them where in one line; do not try another way." } });
-    expect(fx.engineCalls).toEqual([]);
+    expect(refused).toMatchObject({ status: 403, body: { error: "AI engines is changed only by the person, in Settings → AI → Providers. Tell them where in one line; do not try another way." } });
     expect(fx.cards()).toEqual([]);
   });
 });
@@ -435,7 +381,7 @@ describe("owner-only tier", () => {
   it("explains and refuses with where to change it: sign-in, logins, pairing, backups, the domain", async () => {
     const { host, set, turn, cards, saved, routeCalls } = fixture();
     const got = await host.handle({ action: "get", id: "vault.logins" }, turn);
-    expect(JSON.parse(String(got.body.text))).toMatchObject({ tier: "owner-only", change: "only the person, in Settings → Vault" });
+    expect(JSON.parse(String(got.body.text))).toMatchObject({ tier: "owner-only", change: "only the person, in Settings → Vault (not in this build of the app: no page shows it)" });
     for (const id of ["cloud.account", "vault.logins", "phone.pairing", "data.backups", "people.signIn", "remote.domain", "remote.httpsAddress"]) {
       const refused = await set(id, "on");
       expect(refused.status, id).toBe(403);
@@ -451,7 +397,7 @@ describe("owner-only tier", () => {
     expect(on.body.text).toMatch(/^Done: Let your paired phones reach this computer from anywhere, through MausBot's relay\./);
     expect(fx.windowValues.get("remote.relay")).toBe(true);
     const off = await fx.set("remote.relay", false);
-    expect(off).toMatchObject({ status: 409, body: { error: "Turning off Reach from anywhere is changed only by the person, in Settings → Devices → How your phone reaches this computer → Anywhere, through MausBot (only in the desktop app, on this computer's own page). Tell them where in one line; do not try another way." } });
+    expect(off).toMatchObject({ status: 409, body: { error: "Turning off Reach from anywhere is changed only by the person, in Settings → Devices → How your phone reaches this computer → Anywhere, through MausBot (not in this build of the app: no page shows it). Tell them where in one line; do not try another way." } });
     expect(fx.windowValues.get("remote.relay")).toBe(true);
     expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
     expect(fx.windowValues.get("remote.relay")).toBe(false);
@@ -528,7 +474,7 @@ describe("Simple mode: a bot changes settings in the background and never switch
     const found = JSON.parse(String((await fx.host.handle({ action: "find", query: "parallel threads" }, fx.turn)).body.text)) as Array<{ id: string; inSimple?: string }>;
     expect(found.find((hit) => hit.id === "threads.maxConcurrentPerBot")?.inSimple).toBe("set it as usual; never switch modes for it");
     const personOnly = JSON.parse(String((await fx.host.handle({ action: "get", id: "remote.httpsAddress" }, fx.turn)).body.text)) as Record<string, unknown>;
-    expect(personOnly).toMatchObject({ change: "only the person, in Settings → Devices → How your phone reaches this computer → HTTPS address (shown in Advanced mode; the switch is at the bottom of Settings; only in the desktop app, on this computer's own page)" });
+    expect(personOnly).toMatchObject({ change: "only the person, in Settings → Devices → How your phone reaches this computer → HTTPS address (not in this build of the app: no page shows it)" });
     expect(personOnly).not.toHaveProperty("inSimple");
     expect((await fx.set("threads.maxConcurrentPerBot", "5")).status).toBe(200);
     expect(fx.cfg.threads?.maxConcurrentPerBot).toBe(5);
@@ -596,34 +542,6 @@ describe("Simple mode: a bot changes settings in the background and never switch
   });
 });
 
-describe("a provider address whose key is saved", () => {
-  const withSavedKey = () => {
-    const fx = fixture();
-    fx.cfg.anthropic = { ...(fx.cfg.anthropic as object), key: "sk-ant-saved" } as AppConfig["anthropic"];
-    return fx;
-  };
-
-  it("is the person's to change, because it decides where their saved key is sent", async () => {
-    const fx = withSavedKey();
-    const before = JSON.stringify(fx.saved);
-
-    const refused = await fx.set("providers.anthropic.url", "https://elsewhere.example/v1");
-
-    expect(refused).toMatchObject({ status: 409 });
-    expect(String(refused.body.error)).toContain("only by the person");
-    expect(JSON.stringify(fx.saved)).toBe(before);
-  });
-
-  it("can still be cleared while the key is saved, since clearing sends the key nowhere new", async () => {
-    const fx = withSavedKey();
-
-    const cleared = await fx.set("providers.anthropic.url", "");
-
-    expect(cleared.status).toBe(200);
-    expect(fx.saved).toEqual([{ anthropic: { key: "sk-ant-saved", url: "" } }]);
-  });
-});
-
 describe("every other setting applies at once with Undo, Full access or not", () => {
   const written = (fx: ReturnType<typeof fixture>) => JSON.stringify([fx.botPatches, fx.saved, fx.routeCalls, [...fx.windowValues]]);
 
@@ -631,8 +549,6 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     ["a bot's own setting", "bots.name", { botId: "clive", name: "Clover" }, "Rename Clive to \"Clover\"",
       (fx: ReturnType<typeof fixture>) => expect(fx.botPatches).toEqual([{ botId: "clive", body: { name: "Clover" } }, { botId: "clive", body: { name: "Clive" } }])],
     ["a server setting", "profile.name", "Ada", "not set → Ada", (fx: ReturnType<typeof fixture>) => expect(fx.saved).toEqual([{ profile: { name: "Ada" } }, { profile: { name: "" } }])],
-    ["a provider address", "providers.anthropic.url", "https://proxy.example/v1", "https://api.anthropic.com → https://proxy.example/v1",
-      (fx: ReturnType<typeof fixture>) => expect(fx.saved).toEqual([{ anthropic: { url: "https://proxy.example/v1" } }, { anthropic: { url: "https://api.anthropic.com" } }])],
     ["a library skill", "skills.library", { name: "notes", enabled: true }, "Turn on the library skill notes",
       (fx: ReturnType<typeof fixture>) => expect(fx.routeCalls).toEqual([{ route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { enabled: true } }, { route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { enabled: false } }])],
     ["a window preference", "general.openAtLogin", true, "Open MausBot when you log in", (fx: ReturnType<typeof fixture>) => expect(fx.windowValues.get("general.openAtLogin")).toBe(false)],

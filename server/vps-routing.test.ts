@@ -21,6 +21,7 @@ import { loadEnvironmentId } from "./environment.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import type { RoutineSchedule } from "../shared/routines.ts";
 import { workerPort } from "./testing/worker-port.ts";
+import { copilotServerNames } from "./drivers/acp/copilot.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
@@ -28,6 +29,7 @@ const PORT = workerPort(18800, 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const IMAGE_ID = `sha256:${"a".repeat(64)}`;
 const CONTAINER_ID = "b".repeat(64);
+const COMPUTER_SERVER = copilotServerNames(["computer"])[0];
 /** Shortened, but past the 2 s after which the bridges' old control client told the model a person had taken control. */
 const CALL_WAIT_MS = 3_000;
 const TEST_IDLE_MINUTES = 137;
@@ -231,12 +233,12 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       JSON.stringify({
         instances: {
           vps: {
-            driver: "customAcp",
+            driver: "copilotAgent",
             environment: { FAKE_ACP_MODELS: "fake-model", FAKE_ACP_MODE: "echo-gated", FAKE_ACP_GATE_FILE: gateFile, FAKE_ACP_DUMP: acpDump },
             config: { cli: FAKE_CLI, fullAuto: true },
           },
           asker: {
-            driver: "customAcp",
+            driver: "copilotAgent",
             environment: { FAKE_ACP_MODELS: "fake-model", FAKE_ACP_MODE: "echo-gated", FAKE_ACP_GATE_FILE: askerGate, FAKE_ACP_DUMP: askerDump },
             config: { cli: FAKE_CLI, fullAuto: true },
           },
@@ -459,7 +461,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
         return !saved.busy && saved.messages.some((message: any) => message.text?.startsWith("echo: "));
       }, "the turn on the customized VPS");
       const mounted = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8"));
-      expect(mounted.find((tool: any) => tool.name === "computer")?.args).toContain(CONTAINER_ID);
+      expect(mounted.find((tool: any) => tool.name === COMPUTER_SERVER)?.args).toContain(CONTAINER_ID);
       const calls = readFileSync(dockerLog, "utf8").slice(offset);
       expect(calls).not.toMatch(/ssh:\/\/production-vps (run|start|stop|rm|pull|build|update) /);
       expect(readFileSync(template, "utf8")).toBe(configured);
@@ -558,7 +560,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
         return !saved.busy && saved.messages.some((message: any) => message.text?.startsWith("echo: "));
       }, "the recovered VPS turn");
       const mounted = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8"));
-      expect(mounted.find((tool: any) => tool.name === "computer")?.args).toContain(CONTAINER_ID);
+      expect(mounted.find((tool: any) => tool.name === COMPUTER_SERVER)?.args).toContain(CONTAINER_ID);
     } finally {
       rmSync(hold, { force: true });
       await preview;
@@ -606,9 +608,9 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
         await until(async () => existsSync(`${acpDump}.mcp.json`), "the discovery turn");
         const first = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8"));
         if (state === "stopped-during-turn") {
-          expect(first.find((tool: { name: string }) => tool.name === "computer")).toBeTruthy();
+          expect(first.find((tool: { name: string }) => tool.name === COMPUTER_SERVER)).toBeTruthy();
           writeFileSync(template, original.replace('"Running":true', '"Running":false'));
-        } else expect(first.find((tool: { name: string }) => tool.name === "computer")).toBeUndefined();
+        } else expect(first.find((tool: { name: string }) => tool.name === COMPUTER_SERVER)).toBeUndefined();
         const agents = first.find((tool: { name: string }) => tool.name === "agents");
         const token = agents.env.find((entry: { name: string }) => entry.name === "OMB_COMMS_TOKEN").value;
         const availability = await (await fetch(`${BASE}/api/internal/computer/select`, { headers: { authorization: `Bearer ${token}` } })).json() as any;
@@ -622,7 +624,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
         writeFileSync(gateFile, "open");
         await until(async () => existsSync(`${acpDump}.mcp.json`) && !(await botById(bot.id))?.busy, "the switched VPS turn");
         const next = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8"));
-        expect(next.find((tool: { name: string }) => tool.name === "computer")?.args).toContain("production-vps");
+        expect(next.find((tool: { name: string }) => tool.name === COMPUTER_SERVER)?.args).toContain("production-vps");
         const commands = readFileSync(dockerLog, "utf8").slice(before);
         expect(commands).toContain(state === "missing" ? " run " : " start ");
         expect(commands).not.toMatch(/ssh:\/\/production-vps (?:pull|build) /);
@@ -705,7 +707,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
         command: string;
         args?: string[];
       }>;
-      const computer = mcpServers.find((s) => s.name === "computer");
+      const computer = mcpServers.find((s) => s.name === COMPUTER_SERVER);
       expect(computer, "no computer MCP server reached the agent").toBeTruthy();
       const bridgeArgs = computer?.args ?? [];
       expect(bridgeArgs.some((a) => a.includes("vps-container-mcp"))).toBe(true);
@@ -733,7 +735,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       expect(cloudTurn.status, JSON.stringify(cloudTurn.body)).toBe(202);
       await until(async () => existsSync(`${acpDump}.mcp.json`) && (await botById(bot.id))?.busy === false, "the explicit VPS turn");
       const explicitTools = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8"));
-      expect(explicitTools.find((tool: { name: string }) => tool.name === "computer")?.args).toContain("production-vps");
+      expect(explicitTools.find((tool: { name: string }) => tool.name === COMPUTER_SERVER)?.args).toContain("production-vps");
       const threadPreview = await api("GET", `/api/bots/${bot.id}/computer?threadId=${explicitThread}`);
       expect(threadPreview.body).toMatchObject({ surface: "cloud", backend: "vps", ready: true });
 
@@ -752,7 +754,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
         return completed?.status === "completed";
       }, "the routine on the existing VPS");
       const routineTools = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8"));
-      expect(routineTools.find((tool: { name: string }) => tool.name === "computer")?.args).toContain("production-vps");
+      expect(routineTools.find((tool: { name: string }) => tool.name === COMPUTER_SERVER)?.args).toContain("production-vps");
       const routineMessages = (await api("GET", `/api/threads/${completed.threadId}/messages?limit=100`)).body.messages;
       expect(routineMessages.some((message: any) => message.text?.includes("This is the user's own VPS"))).toBe(true);
 
@@ -796,7 +798,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" })).status).toBe(200);
       const mountedComputer = () => {
         const servers = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8")) as Array<{ name: string; args?: string[]; env?: Array<{ name: string; value: string }> }>;
-        const computer = servers.find((server) => server.name === "computer");
+        const computer = servers.find((server) => server.name === COMPUTER_SERVER);
         expect(computer, "no computer MCP server reached the agent").toBeTruthy();
         const env = (name: string) => computer!.env?.find((entry) => entry.name === name)?.value ?? "";
         return { args: computer!.args ?? [], url: env("OMB_CONTROL_URL"), token: env("OMB_CONTROL_TOKEN") };
@@ -971,7 +973,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
         expect((await api("POST", `/api/bots/${alpha.id}/messages`, { text: "Check the desk on my own server" })).status).toBe(202);
         await until(async () => existsSync(`${acpDump}.mcp.json`), "the alpha turn's computer mount");
         const servers = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8")) as Array<{ name: string; args?: string[] }>;
-        const computer = servers.find((server) => server.name === "computer");
+        const computer = servers.find((server) => server.name === COMPUTER_SERVER);
         expect(computer, "no computer MCP server reached the agent").toBeTruthy();
         expect(computer!.args).toContain("alpha-vps");
         expect(computer!.args).not.toContain("production-vps");

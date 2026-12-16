@@ -11,7 +11,6 @@ import { PASS } from "./routes/table.ts";
 
 const DATA = "/data";
 const AT = "2026-11-02T10:00:00.000Z";
-const closed = { available: false, remainingPercent: null, usedPercent: null, resetsAt: null };
 const open = (used: number, resetsAt: string | null = "2026-11-02T12:00:00.000Z") => ({ available: true, usedPercent: used, remainingPercent: 100 - used, resetsAt });
 const row = (id: string, extra: Partial<PlanProviderRow> = {}): PlanProviderRow => ({
   id, name: id, driver: "claude", plan: "max", ok: true, error: null, fiveHour: open(40.25), weekly: open(70), extra: [], models: [], ...extra,
@@ -24,90 +23,10 @@ const read = (input: Partial<Parameters<typeof engineLimitsFor>[0]> & { instance
 });
 
 describe("usage limits a bot reads", () => {
-  it("gives percent, reset and when it was checked, for every window the account reports", () => {
-    const [account] = read({
-      instances: [instance("claude")],
-      report: report(row("claude", {
-        extra: [{ label: "Extra Usage", usedPercent: 5, remainingPercent: 95, resetsAt: null }],
-        models: [{ name: "Opus", windows: [{ label: "Weekly", usedPercent: 80, remainingPercent: 20, resetsAt: AT }] }],
-      })),
-    });
-    expect(account).toEqual({
-      account: "Claude", engine: "claudeAgent", status: "ok", plan: "max", checkedAt: AT,
-      windows: [
-        { name: "5-hour", usedPercent: 40.3, resetsAt: "2026-11-02T12:00:00.000Z" },
-        { name: "weekly", usedPercent: 70, resetsAt: "2026-11-02T12:00:00.000Z" },
-        { name: "Extra Usage", usedPercent: 5, resetsAt: null },
-        { name: "Opus Weekly", usedPercent: 80, resetsAt: AT },
-      ],
-    });
-  });
-
-  it("reads an Antigravity account's limits from its CLI report", () => {
-    const antigravity = instance("antigravity", "antigravityAgent", "Antigravity");
-    const base = { account: "Antigravity", engine: "antigravityAgent" };
-    expect(read({ instances: [antigravity], report: report(row("antigravity", { name: "Antigravity", driver: "antigravity", plan: null })) })).toEqual([{
-      ...base, status: "ok", checkedAt: AT,
-      windows: [{ name: "5-hour", usedPercent: 40.3, resetsAt: "2026-11-02T12:00:00.000Z" }, { name: "weekly", usedPercent: 70, resetsAt: "2026-11-02T12:00:00.000Z" }],
+  it("calls a GitHub Copilot account unsupported, since the CLI reports no usage to this app", () => {
+    expect(read({ instances: [instance("githubCopilot", "copilotAgent", "GitHub Copilot")] })).toEqual([{
+      account: "GitHub Copilot", engine: "copilotAgent", status: "unsupported", checkedAt: null, windows: [], why: "This AI does not report usage limits to this app.",
     }]);
-    expect(read({ instances: [antigravity] })).toEqual([{ ...base, status: "unsupported", checkedAt: null, windows: [], why: "This AI does not report usage limits to this app." }]);
-    expect(read({ instances: [antigravity], report: report(row("antigravity", { driver: "antigravity", ok: false, error: "Sign in again in Antigravity", fiveHour: closed, weekly: closed })) }))
-      .toEqual([{ ...base, status: "unknown", checkedAt: AT, windows: [], why: "Sign in again in Antigravity" }]);
-  });
-
-  it("tells unknown from unsupported", () => {
-    const accounts = read({
-      instances: [instance("signed-out", "claudeAgent", "Signed out"), instance("quiet", "codex", "Quiet"), instance("kimi", "kimiAgent", "Kimi"), instance("key", "claudeAgent", "Key"), instance("local", "codex", "Local")],
-      status: (id) => id === "key" ? { ...ready, billing: "metered" } : id === "local" ? { ...ready, billing: "local" } : ready,
-      report: report(
-        row("signed-out", { ok: false, error: "Sign in again in Claude", fiveHour: closed, weekly: closed }),
-        row("quiet", { fiveHour: closed, weekly: closed, plan: null }),
-        row("key"),
-        row("local"),
-      ),
-    });
-    expect(accounts.map(({ account, status, checkedAt, windows, why }) => ({ account, status, checkedAt, windows: windows.length, why }))).toEqual([
-      { account: "Signed out", status: "unknown", checkedAt: AT, windows: 0, why: "Sign in again in Claude" },
-      { account: "Quiet", status: "unknown", checkedAt: AT, windows: 0, why: "The account answered but reported no usage windows." },
-      { account: "Kimi", status: "unsupported", checkedAt: null, windows: 0, why: "This AI does not report usage limits to this app." },
-      { account: "Key", status: "unsupported", checkedAt: null, windows: 0, why: "This AI does not report usage limits to this app." },
-      { account: "Local", status: "unsupported", checkedAt: null, windows: 0, why: "This AI does not report usage limits to this app." },
-    ]);
-  });
-
-  it("explains a direct ChatGPT plan's unavailable quota without borrowing another account's row", () => {
-    const accounts = read({
-      instances: [instance("codex", "codex", "Codex"), instance("student", "codex", "student")],
-      configs: { student: { driver: "codex", config: { authMode: "chatgpt-plan" } } },
-      status: (id) => id === "student" ? { ...ready, chatgptPlan: true } : ready,
-      report: report(row("codex", { driver: "codex" })),
-    });
-    expect(accounts[0]).toMatchObject({ account: "Codex", status: "ok" });
-    expect(accounts[1]).toEqual({
-      account: "student", engine: "codex", status: "unsupported", checkedAt: null, windows: [],
-      why: "OpenAI does not expose remaining ChatGPT plan usage to apps signed in with Continue with ChatGPT. ChatGPT shows it on its own Usage page: https://chatgpt.com/#settings/Usage",
-    });
-  });
-
-  it("calls a Grok Build account unsupported and points to Cursor's dashboard, reading nothing", () => {
-    const [account] = read({ instances: [instance("grokBuild", "grokBuild", "Grok Build")], report: report() });
-    expect(account).toEqual({
-      account: "Grok Build", engine: "grokBuild", status: "unsupported", checkedAt: null, windows: [],
-      why: "Grok Build does not report usage limits to this app. Cursor shows the account's usage on its own dashboard: https://cursor.com/dashboard",
-    });
-  });
-
-  it("lists an OpenCode Go account's allowance like the other plans", () => {
-    const [account] = read({
-      instances: [instance("oc", "opencodeGo", "OpenCode")],
-      report: report(row("oc", { driver: "opencode", plan: "Go", fiveHour: open(30), weekly: open(55) })),
-    });
-    expect(account).toMatchObject({ account: "OpenCode", engine: "opencodeGo", status: "ok", plan: "Go" });
-    expect(account?.windows.map((window) => window.name)).toEqual(["5-hour", "weekly"]);
-  });
-
-  it("says unknown, not unsupported, when the read itself failed", () => {
-    expect(read({ instances: [instance("claude"), instance("kimi", "kimiAgent", "Kimi")], report: null }).map((account) => account.status)).toEqual(["unknown", "unsupported"]);
   });
 
   it("leaves out an engine that is off, not installed, or a signed-out one that reports nothing", () => {
@@ -174,20 +93,10 @@ describe("the internal route", () => {
   };
 
   it("answers the accounts as text the tool hands to the bot", async () => {
-    const { run, load } = route();
+    const { run } = route();
     const { status, body } = await call(run);
     expect(status).toBe(200);
-    expect(JSON.parse(body!.text!).accounts[0]).toMatchObject({ account: "Claude", status: "ok" });
-    expect(load).toHaveBeenCalledWith([expect.objectContaining({ id: "claude", driver: "claude" })]);
-  });
-
-  it("asks for the Antigravity account's usage too", async () => {
-    const { run, load } = route({
-      instances: () => [instance("claude"), instance("antigravity", "antigravityAgent", "Antigravity")],
-      configs: () => ({ claude: { driver: "claudeAgent" }, antigravity: { driver: "antigravityAgent" } }) as InstanceConfigMap,
-    });
-    await call(run);
-    expect(load).toHaveBeenCalledWith([expect.objectContaining({ id: "claude", driver: "claude" }), expect.objectContaining({ id: "antigravity", driver: "antigravity" })]);
+    expect(JSON.parse(body!.text!).accounts[0]).toMatchObject({ account: "Claude", status: "unsupported" });
   });
 
   it("refuses a turn someone else started, without reading anything", async () => {
@@ -198,10 +107,10 @@ describe("the internal route", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("a failed read still answers, as unknown", async () => {
+  it("a failed read still answers", async () => {
     const { run } = route({ load: async () => { throw new Error("offline"); } });
     const { body } = await call(run);
-    expect(JSON.parse(body!.text!).accounts[0]).toMatchObject({ status: "unknown", checkedAt: null });
+    expect(JSON.parse(body!.text!).accounts[0]).toMatchObject({ checkedAt: null });
   });
 
   it("leaves other paths and methods alone", async () => {

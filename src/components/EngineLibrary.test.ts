@@ -6,7 +6,7 @@ import { EngineCard, EngineSections, engineReady } from "./EngineLibrary";
 import { CursorMark, HermesMark, InstanceProviderMark } from "./ProviderIcons";
 
 const instance = (overrides: Partial<InstanceInfo> = {}): InstanceInfo => ({
-  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude",
+  instanceId: "claude", driverKind: "copilotAgent", displayName: "Claude",
   snapshot: { state: "available", authenticated: true },
   models: { default: "test", options: [] }, ...overrides,
 });
@@ -25,7 +25,7 @@ describe("engine library", () => {
     const fallback = renderToStaticMarkup(createElement(InstanceProviderMark, { instance: instance() }));
     expect(preset).toContain("#0089D6");
     expect(custom).toContain("data:image/png;base64,iVBORw0KGgo");
-    expect(fallback).toContain("viewBox=\"0 0 256 257\"");
+    expect(fallback).toContain("viewBox=\"0 0 24 24\"");
   });
   it("preserves readiness semantics without mistaking installation for sign-in", () => {
     expect(engineReady(instance())).toBe(true);
@@ -36,14 +36,6 @@ describe("engine library", () => {
     const minimax = instance({ instanceId: "minimax", driverKind: "minimax", access: "custom", install: { settings: "connections" }, snapshot: { state: "available", authenticated: false } });
     expect(engineReady(minimax)).toBe(false);
     expect(engineReady({ ...minimax, snapshot: { state: "available", authenticated: true } })).toBe(true);
-  });
-
-  it("keeps an installed Cline engine in setup until its provider is configured", () => {
-    const cline = instance({ driverKind: "clineAgent", displayName: "Cline", snapshot: { state: "available", authenticated: false } });
-    expect(engineReady(cline)).toBe(false);
-    expect(engineReady({ ...cline, snapshot: { state: "available" } })).toBe(false);
-    expect(renderToStaticMarkup(createElement(EngineCard, { instance: cline, children: null }))).toContain("Sign-in required");
-    expect(engineReady({ ...cline, snapshot: { state: "available", authenticated: true } })).toBe(true);
   });
 
   it("uses an accessible disclosure and keeps controls mounted while collapsed", () => {

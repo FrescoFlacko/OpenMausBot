@@ -32,7 +32,7 @@ const { ModelPicker } = await import("./ModelPicker");
 
 type Option = InstanceInfo["models"]["options"][number];
 const claude = (options: Option[], authenticated = true): InstanceInfo => ({
-  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", access: "subscription",
+  instanceId: "claude", driverKind: "copilotAgent", displayName: "Claude", access: "subscription",
   snapshot: { state: "available", version: "2.1.300", authenticated },
   models: { default: options[0]!.id, options },
   capabilities: { effortLevels: ["low", "medium", "high"] },
@@ -200,7 +200,7 @@ describe("choosing a model with the keyboard", () => {
 
   it("switches to another AI on its default model from the AI page, back on the first page, and leaves the model alone for the AI it is on", async () => {
     const options = [{ id: "gpt-5.6-mini", label: "GPT-5.6 mini" }, { id: "gpt-5.6", label: "GPT-5.6" }];
-    const codex: InstanceInfo = { instanceId: "codex", driverKind: "codex", displayName: "Codex", access: "subscription",
+    const codex: InstanceInfo = { instanceId: "codex", driverKind: "copilotAgent", displayName: "Codex", access: "subscription",
       snapshot: { state: "available", authenticated: true }, models: { default: "gpt-5.6", options } };
     const missing: InstanceInfo = { ...codex, instanceId: "grok", driverKind: "grokAgent", displayName: "Grok", snapshot: { state: "available", authenticated: false } };
     fixture.instances = [claude(three), codex, missing];
@@ -210,7 +210,7 @@ describe("choosing a model with the keyboard", () => {
     await settle();
     expect(focused()?.getAttribute("data-simple-ai")).toBe("claude");
     expect([...menu()!.querySelectorAll("[data-simple-ai]")].map((row) => [row.textContent, row.getAttribute("aria-pressed"), row.hasAttribute("data-simple-set-up")]))
-      .toEqual([["Claude", "true", false], ["OpenAI", "false", false]]);
+      .toEqual([["Claude", "true", false], ["Codex", "false", false]]);
     expect(menu()!.querySelector("[data-simple-manage]")).not.toBeNull();
     press("Enter");
     await settle();

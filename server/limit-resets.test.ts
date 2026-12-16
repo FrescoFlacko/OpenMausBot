@@ -3,10 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { codexLimitResetsAt } from "./drivers/codex-errors.ts";
-import { engineLabel, engineLimitFromUsage, LimitResetClock, nearLimitNote, UNNAMED_LIMIT_MS } from "./limit-resets.ts";
+import { engineLimitFromUsage, LimitResetClock, nearLimitNote, UNNAMED_LIMIT_MS } from "./limit-resets.ts";
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
-import { parseAntigravityUsage, parseClaudeUsage, parseCodexUsage, parseOpenCodeUsage, planAccountsFromInstances, type PlanProviderRow, type PlanUsageReport, type PlanWindows } from "./plan-usage.ts";
+import { planAccountsFromInstances, type PlanProviderRow, type PlanUsageReport, type PlanWindow, type PlanWindows } from "./plan-usage.ts";
 
 const NOW = Date.parse("2026-10-19T10:00:00Z");
 const HOUR = 3_600_000;
@@ -19,44 +18,22 @@ function row(id: string, driver: PlanProviderRow["driver"], windows: PlanWindows
   const name = driver === "claude" ? "Claude" : driver === "codex" ? "Codex" : driver === "opencode" ? "OpenCode" : "Grok";
   return { id, name, driver, ok: true, error: null, ...windows };
 }
-/** As the Claude usage endpoint answers (utilization, resets_at). */
-const claude = (fiveHour: [number, number | null], weekly: [number, number | null]) => row("claude", "claude", parseClaudeUsage({
-  five_hour: { utilization: fiveHour[0], resets_at: fiveHour[1] === null ? null : iso(fiveHour[1]) },
-  seven_day: { utilization: weekly[0], resets_at: weekly[1] === null ? null : iso(weekly[1]) },
-}));
-/** As the ChatGPT usage endpoint answers for Codex (used_percent, reset_at in epoch seconds, window length). */
-const codex = (primary: [number, number], secondary: [number, number]) => row("codex", "codex", parseCodexUsage({
-  plan_type: "plus",
-  rate_limit: {
-    primary_window: { used_percent: primary[0], limit_window_seconds: 5 * 3600, reset_at: Math.floor(primary[1] / 1000) },
-    secondary_window: { used_percent: secondary[0], limit_window_seconds: 7 * 86400, reset_at: Math.floor(secondary[1] / 1000) },
-  },
-}));
+/** A window as the usage panel reads it: how full, and when it resets. */
+const open = ([used, resetsAt]: [number, number | null]): PlanWindow => ({ available: true, usedPercent: used, remainingPercent: 100 - used, resetsAt: resetsAt === null ? null : iso(resetsAt) });
+const closed: PlanWindow = { available: false, usedPercent: null, remainingPercent: null, resetsAt: null };
+const windows = (fiveHour: PlanWindow, weekly: PlanWindow): PlanWindows => ({ plan: null, fiveHour, weekly, extra: [], models: [] });
+const claude = (fiveHour: [number, number | null], weekly: [number, number | null]) => row("claude", "claude", windows(open(fiveHour), open(weekly)));
+const codex = (primary: [number, number], secondary: [number, number]) => row("codex", "codex", windows(open(primary), open(secondary)));
 const report = (...providers: PlanProviderRow[]): PlanUsageReport => ({ fetchedAt: iso(NOW), providers });
 
-describe("a Claude account's usage", () => {
-  it("reaches the app's limits for a Claude instance with no setting, beside the other engines", () => {
+describe("an account's usage", () => {
+  it("reaches the app's limits beside the other engines", () => {
     const accounts = planAccountsFromInstances({ claude: { driver: "claudeAgent" }, codex: { driver: "codex" } });
     const instance = new LimitResetClock({ accounts: () => accounts, now: () => NOW });
     instance.noteUsage(report(claude([38, NOW + 2 * HOUR], [12, NOW + 50 * HOUR]), codex([20, NOW + HOUR], [5, NOW + 90 * HOUR])));
     expect(instance.report().engines.map((limit) => [limit.engine, limit.usedPercent])).toEqual([["claude", 38], ["codex", 20]]);
   });
 
-  it("stops a full reading from holding it once its config sets usageMeter to false, and keeps a refusal's hold", () => {
-    const account = { id: "claude", name: "Claude", driver: "claude" as const, environment: {} };
-    let accounts: Array<typeof account & { noUsage?: true }> = [account];
-    const instance = new LimitResetClock({ accounts: () => accounts, now: () => NOW });
-    const full = report(claude([100, NOW + 2 * HOUR], [40, NOW + 50 * HOUR]));
-    instance.noteUsage(full);
-    expect(instance.blockedUntil("claude")).toBe(NOW + 2 * HOUR);
-    accounts = [{ ...account, noUsage: true }];
-    expect(instance.blockedUntil("claude")).toBeNull();
-    instance.noteUsage(full);
-    expect(instance.blockedUntil("claude")).toBeNull();
-    expect(instance.report().engines).toEqual([]);
-    instance.noteRefusal("claude", NOW + HOUR);
-    expect(instance.blockedUntil("claude")).toBe(NOW + HOUR);
-  });
 });
 
 describe("engineLimitFromUsage", () => {
@@ -68,19 +45,6 @@ describe("engineLimitFromUsage", () => {
     expect(engineLimitFromUsage(claude([10, NOW + 2 * HOUR], [95, NOW + 50 * HOUR]))).toMatchObject({ window: "weekly", usedPercent: 95, resetsAt: NOW + 50 * HOUR });
   });
 
-  it("reads OpenCode Go's rolling and weekly allowance for its marker", () => {
-    const opencode = row("opencodeGo", "opencode", parseOpenCodeUsage({
-      usage: {
-        rolling: { percent: 30, resetsAt: iso(NOW + 3 * HOUR) },
-        weekly: { percent: 55, resetsAt: iso(NOW + 4 * 24 * HOUR) },
-        monthly: { percent: 20, resetsAt: iso(NOW + 20 * 24 * HOUR) },
-      },
-    }));
-    expect(engineLimitFromUsage(opencode)).toMatchObject({
-      engine: "opencodeGo", name: "OpenCode", driver: "opencode", window: "weekly", usedPercent: 55, resetsAt: NOW + 4 * 24 * HOUR, blocked: false,
-    });
-    expect(engineLimitFromUsage(opencode)?.windows?.map((window) => window.window)).toEqual(["5-hour", "weekly"]);
-  });
 
   it("waits for the latest reset of every window at its limit, and knows no time when one has none", () => {
     expect(engineLimitFromUsage(claude([100, NOW + 2 * HOUR], [60, NOW + 50 * HOUR]))).toMatchObject({ blocked: true, window: "5-hour", resetsAt: NOW + 2 * HOUR });
@@ -88,23 +52,6 @@ describe("engineLimitFromUsage", () => {
     expect(engineLimitFromUsage(claude([100, null], [20, NOW + 50 * HOUR]))).toMatchObject({ blocked: true, resetsAt: null });
   });
 
-  it("does not hold Claude at a full window while its paid extra usage has room", () => {
-    const withCredit = (fiveHour: number, extra: Record<string, unknown>, spend?: Record<string, unknown>) => row("claude", "claude", parseClaudeUsage({
-      five_hour: { utilization: fiveHour, resets_at: iso(NOW + 2 * HOUR) },
-      seven_day: { utilization: 60, resets_at: iso(NOW + 50 * HOUR) },
-      extra_usage: extra,
-      ...(spend ? { spend } : {}),
-    }));
-    const room = { is_enabled: true, used_credits: 1_200, monthly_limit: 5_000, utilization: 24, currency: "USD" };
-    expect(engineLimitFromUsage(withCredit(100, room))).toMatchObject({ blocked: false, window: "5-hour", usedPercent: 100, resetsAt: NOW + 2 * HOUR });
-    expect(engineLimitFromUsage(withCredit(100, { is_enabled: true, utilization: 40 }))).toMatchObject({ blocked: false });
-    const spendRoom = { enabled: true, used: { amount_minor: 100, currency: "USD", exponent: 2 }, limit: { amount_minor: 1_000, currency: "USD", exponent: 2 } };
-    expect(engineLimitFromUsage(withCredit(100, { is_enabled: false }, spendRoom))).toMatchObject({ blocked: false });
-    // Extra usage that is off or used up still holds, as before.
-    expect(engineLimitFromUsage(withCredit(100, { ...room, is_enabled: false }))).toMatchObject({ blocked: true, resetsAt: NOW + 2 * HOUR });
-    expect(engineLimitFromUsage(withCredit(100, { ...room, used_credits: 5_000, utilization: 100 }))).toMatchObject({ blocked: true });
-    expect(engineLimitFromUsage(withCredit(92, room))).toMatchObject({ blocked: false, usedPercent: 92 });
-  });
 
   it("reads Codex's primary and secondary windows by their length", () => {
     expect(engineLimitFromUsage(codex([100, NOW + HOUR], [50, NOW + 90 * HOUR]))).toMatchObject({
@@ -113,40 +60,18 @@ describe("engineLimitFromUsage", () => {
     expect(engineLimitFromUsage(codex([10, NOW + HOUR], [97, NOW + 90 * HOUR]))).toMatchObject({ blocked: false, window: "weekly", usedPercent: 97 });
   });
 
-  it("does not hold Codex at a full window while its ChatGPT credits can pay for more", () => {
-    const withCredits = (credits: unknown) => row("codex", "codex", parseCodexUsage({
-      plan_type: "plus",
-      rate_limit: {
-        primary_window: { used_percent: 100, limit_window_seconds: 5 * 3600, reset_at: Math.floor((NOW + HOUR) / 1000) },
-        secondary_window: { used_percent: 50, limit_window_seconds: 7 * 86400, reset_at: Math.floor((NOW + 90 * HOUR) / 1000) },
-      },
-      ...(credits === undefined ? {} : { credits }),
-    }));
-    const resetsAt = Math.floor((NOW + HOUR) / 1000) * 1000;
-    expect(engineLimitFromUsage(withCredits({ has_credits: true, unlimited: false, balance: "12.50" }))).toMatchObject({ blocked: false, window: "5-hour", usedPercent: 100, resetsAt });
-    expect(engineLimitFromUsage(withCredits({ has_credits: false, unlimited: true, balance: null }))).toMatchObject({ blocked: false, usedPercent: 100 });
-    expect(engineLimitFromUsage(withCredits({ has_credits: false, unlimited: false, balance: "0" }))).toMatchObject({ blocked: true, resetsAt });
-    expect(engineLimitFromUsage(withCredits({ has_credits: true, unlimited: false, balance: "0" }))).toMatchObject({ blocked: true });
-    for (const odd of [undefined, null, "yes", 1, [], {}, { has_credits: "true", unlimited: 1 }, { has_credits: null, unlimited: null }]) {
-      expect(engineLimitFromUsage(withCredits(odd))).toMatchObject({ blocked: true, resetsAt });
-    }
-  });
 
-  it("holds Claude at a full window as before, whatever credits fields it carries", () => {
-    const claudeFull = row("claude", "claude", { ...parseClaudeUsage({ five_hour: { utilization: 100, resets_at: iso(NOW + 2 * HOUR) } }), codexCredits: true });
-    expect(engineLimitFromUsage(claudeFull)).toMatchObject({ blocked: true });
-  });
 
   it("has nothing to say for a row that could not be read, and no time for a row without windows", () => {
     expect(engineLimitFromUsage({ ...claude([1, NOW], [1, NOW]), ok: false, error: "Sign in again in Claude" })).toBeNull();
-    expect(engineLimitFromUsage(row("claude", "claude", parseClaudeUsage({})))).toMatchObject({ usedPercent: null, resetsAt: null, blocked: false, windows: [] });
+    expect(engineLimitFromUsage(row("claude", "claude", windows(closed, closed)))).toMatchObject({ usedPercent: null, resetsAt: null, blocked: false, windows: [] });
   });
 
   it("lists every window it read beside the one that decides, so the app can show both", () => {
     expect(engineLimitFromUsage(claude([100, NOW + 2 * HOUR], [60, NOW + 50 * HOUR]))?.windows).toEqual([
       { window: "5-hour", usedPercent: 100, resetsAt: NOW + 2 * HOUR }, { window: "weekly", usedPercent: 60, resetsAt: NOW + 50 * HOUR },
     ]);
-    const weeklyOnly = row("claude", "claude", parseClaudeUsage({ seven_day: { utilization: 30, resets_at: null } }));
+    const weeklyOnly = row("claude", "claude", windows(closed, open([30, null])));
     expect(engineLimitFromUsage(weeklyOnly)).toMatchObject({ window: "weekly", windows: [{ window: "weekly", usedPercent: 30, resetsAt: null }] });
   });
 });
@@ -198,15 +123,6 @@ describe("LimitResetClock", () => {
     expect(instance.resetAt("claude")).toBeNull();
   });
 
-  it("blocks Codex only until its reset minute ends when it refuses within that minute", () => {
-    const minute = new Date(2026, 9, 19, 17, 23, 0).getTime();
-    const { instance, at } = clock();
-    at(minute + 20_000);
-    instance.noteRefusal("codex", codexLimitResetsAt("You've hit your usage limit. Try again at 5:23 PM.", minute + 20_000));
-    expect(instance.blockedUntil("codex")).toBe(minute + 59_999);
-    at(minute + 60_000);
-    expect(instance.blockedUntil("codex")).toBeNull();
-  });
 
   it("ignores a refusal that names no engine, no time or a time already past", () => {
     const { instance } = clock();
@@ -288,19 +204,6 @@ describe("LimitResetClock", () => {
     expect(instance.report().engines).toEqual([]);
   });
 
-  it("drops an engine whose account is no longer read, failed read or not", async () => {
-    let current: Array<(typeof accounts)[number] & { noUsage?: true }> = accounts;
-    let next = report(claude([38, NOW + 3 * HOUR], [12, NOW + 90 * HOUR]));
-    const instance = new LimitResetClock({ accounts: () => current, now: () => NOW, loadUsage: async () => next });
-    await instance.refresh(true);
-    next = report();
-    await instance.refresh(true);
-    expect(instance.report().engines).toEqual([]);
-    next = report(claude([38, NOW + 3 * HOUR], [12, NOW + 90 * HOUR]));
-    await instance.refresh(true);
-    current = [{ ...accounts[0]!, noUsage: true }];
-    expect(instance.report().engines).toEqual([]);
-  });
 
   it("reads usage once an account is added after a refresh that had none", async () => {
     const load = vi.fn(async () => report(claude([50, NOW + HOUR], [5, NOW + 90 * HOUR])));
@@ -314,98 +217,7 @@ describe("LimitResetClock", () => {
 
 });
 
-describe("an Antigravity account's usage", () => {
-  const antigravity = (fiveHourLeft: number, weeklyLeft: number) => row("antigravity", "antigravity", parseAntigravityUsage({ command: { data: { groups: [
-    { name: "Gemini", buckets: [{ window: "5h", remaining_fraction: fiveHourLeft, reset_time: iso(NOW + 2 * HOUR) }, { window: "weekly", remaining_fraction: weeklyLeft, reset_time: iso(NOW + 90 * HOUR) }] },
-  ] } } }));
 
-  it("is read and shown like the others, but never holds the engine: only the runtime's own refusal does", async () => {
-    const accounts = planAccountsFromInstances({ claude: { driver: "claudeAgent" }, antigravity: { driver: "antigravityAgent" } });
-    expect(accounts.map((account) => account.id)).toEqual(["claude", "antigravity"]);
-    const load = vi.fn(async (_asked: Array<{ id: string }>) => report(claude([50, NOW + HOUR], [5, NOW + 90 * HOUR]), antigravity(0, 0.5)));
-    const instance = new LimitResetClock({ accounts: () => accounts, now: () => NOW, loadUsage: load });
-    await instance.refresh(true);
-    expect(load.mock.calls.map(([asked]) => asked.map((account) => account.id))).toEqual([["claude", "antigravity"]]);
-    expect(instance.limit("antigravity")).toMatchObject({ driver: "antigravity", meter: "Gemini", window: "5-hour", usedPercent: 100, resetsAt: NOW + 2 * HOUR, blocked: false,
-      windows: [{ window: "5-hour", usedPercent: 100, resetsAt: NOW + 2 * HOUR }, { window: "weekly", usedPercent: 50, resetsAt: NOW + 90 * HOUR }] });
-    expect(instance.blockedUntil("antigravity")).toBeNull();
-    expect(instance.resetAt("antigravity")).toBeNull();
-    expect(nearLimitNote(instance.limit("antigravity"), "Antigravity", "UTC")).toBe("");
-    instance.noteRefusal("antigravity", NOW + 5 * HOUR);
-    expect(instance.blockedUntil("antigravity")).toBe(NOW + 5 * HOUR);
-    expect(instance.limit("antigravity")).toMatchObject({ blocked: true, held: true, resetsAt: NOW + 5 * HOUR });
-    // A refusal holds the whole engine, so its row is the engine's own and carries no meter.
-    expect(instance.limit("antigravity")?.meter).toBeUndefined();
-  });
-
-  it("names the group each window came from when another group than Gemini is tightest", () => {
-    const limit = engineLimitFromUsage(row("antigravity", "antigravity", parseAntigravityUsage({ command: { data: { groups: [
-      { name: "Gemini Models", buckets: [{ window: "5h", remaining_fraction: 0.9, reset_time: iso(NOW + 2 * HOUR) }, { window: "weekly", remaining_fraction: 0.4, reset_time: iso(NOW + 90 * HOUR) }] },
-      { name: "Other Models", buckets: [{ window: "5h", remaining_fraction: 0.1, reset_time: iso(NOW + 3 * HOUR) }, { window: "weekly", remaining_fraction: 0.8, reset_time: iso(NOW + 80 * HOUR) }] },
-    ] } } })));
-    expect(limit).toMatchObject({ meter: "Other Models", window: "5-hour", usedPercent: 90, resetsAt: NOW + 3 * HOUR, blocked: false,
-      windows: [{ window: "5-hour", usedPercent: 90, resetsAt: NOW + 3 * HOUR, meter: "Other Models" }, { window: "weekly", usedPercent: 60, resetsAt: NOW + 90 * HOUR, meter: "Gemini Models" }] });
-    expect(nearLimitNote(limit!, "Antigravity", "UTC")).toBe("");
-  });
-
-  it("never ends a refusal's hold or sends a conversation back, however much room it shows", async () => {
-    let usage = report(antigravity(0, 0.5));
-    const accounts = planAccountsFromInstances({ antigravity: { driver: "antigravityAgent" } });
-    const instance = new LimitResetClock({ accounts: () => accounts, now: () => NOW, loadUsage: async () => usage });
-    instance.noteRefusal("antigravity", NOW + 5 * HOUR);
-    usage = { ...report(antigravity(1, 1)), fetchedAt: iso(NOW + 1) };
-    await instance.refresh(true);
-    expect(instance.blockedUntil("antigravity")).toBe(NOW + 5 * HOUR);
-    expect(instance.roomSince("antigravity", undefined, NOW)).toBe(false);
-  });
-
-  it("is named Antigravity when the instance has no name of its own", () => {
-    expect(engineLabel("antigravity", { driverKind: "antigravityAgent" })).toBe("Antigravity");
-    expect(engineLabel("antigravity", { driverKind: "antigravityAgent", displayName: "Work Google" })).toBe("Work Google");
-  });
-});
-
-describe("codexLimitResetsAt", () => {
-  it("reads Codex's local clock time as today, and a full date as given", () => {
-    const morning = new Date(2026, 9, 19, 9, 0, 0).getTime();
-    const today = new Date(2026, 9, 19, 17, 23, 0).getTime();
-    expect(codexLimitResetsAt("You've hit your usage limit. Upgrade to Pro or try again at 5:23 PM.", morning)).toBe(today);
-    expect(codexLimitResetsAt("You've hit your usage limit for gpt-6.1-sol. Switch to another model now, or try again at Oct 17th, 2026 5:23 PM.", morning))
-      .toBe(new Date(2026, 9, 17, 17, 23, 0).getTime());
-  });
-
-  it("reads a clock time whose minute has begun as the end of that minute, not tomorrow", () => {
-    // Codex prints only the time when the reset is on its own date, and drops the seconds.
-    const minute = new Date(2026, 9, 19, 17, 23, 0).getTime();
-    const said = "You've hit your usage limit. Try again at 5:23 PM.";
-    expect(codexLimitResetsAt(said, minute)).toBe(minute + 59_999);
-    expect(codexLimitResetsAt(said, minute + 20_000)).toBe(minute + 59_999);
-    expect(codexLimitResetsAt(said, minute + 90_000)).toBe(minute + 59_999);
-  });
-
-  // America/New_York repeats 1:00-1:59 AM on 2026-11-01 (05:00Z EDT, then 06:00Z EST).
-  it("reads a clock time in the repeated hour after a DST change as the later one once the first has passed", () => {
-    const previousTimezone = process.env.TZ;
-    process.env.TZ = "America/New_York";
-    try {
-      const said = (time: string) => `You've hit your usage limit. Try again at ${time}.`;
-      // In the second 1:30 AM, a reset at 1:50 AM is the second 1:50 AM, 20 minutes away.
-      expect(iso(codexLimitResetsAt(said("1:50 AM"), Date.parse("2026-11-01T06:30:00Z"))!)).toBe("2026-11-01T06:50:00.000Z");
-      // In the first 1:40 AM, a reset 40 minutes away is printed as 1:20 AM.
-      expect(iso(codexLimitResetsAt(said("1:20 AM"), Date.parse("2026-11-01T05:40:00Z"))!)).toBe("2026-11-01T06:20:00.000Z");
-      // A time still ahead in the first hour stays there.
-      expect(iso(codexLimitResetsAt(said("1:50 AM"), Date.parse("2026-11-01T05:30:00Z"))!)).toBe("2026-11-01T05:50:00.000Z");
-    } finally {
-      if (previousTimezone === undefined) delete process.env.TZ;
-      else process.env.TZ = previousTimezone;
-    }
-  });
-
-  it("names no time when Codex gives none or the words are not a usage limit", () => {
-    expect(codexLimitResetsAt("You've hit your usage limit. Try again later.")).toBeUndefined();
-    expect(codexLimitResetsAt("Please try again at 5:23 PM.")).toBeUndefined();
-  });
-});
 
 describe("nearLimitNote", () => {
   it("tells the turn when its engine is at 90% or more, with the reset", () => {
@@ -629,47 +441,8 @@ describe("LimitResetClock and the turns that follow a refusal", () => {
     vi.useRealTimers();
   });
 
-  it("keeps an OpenCode Go hold while its month is full, even with room in its rolling and weekly windows", () => {
-    const goAccounts = [{ id: "opencodeGo", name: "OpenCode", driver: "opencode" as const, environment: {} }];
-    const instance = new LimitResetClock({ accounts: () => goAccounts, now: () => NOW });
-    const go = (monthly: number) => row("opencodeGo", "opencode", parseOpenCodeUsage({ usage: {
-      rolling: { percent: 3, resetsAt: iso(NOW + 4 * HOUR) },
-      weekly: { percent: 8, resetsAt: iso(NOW + 5 * 24 * HOUR) },
-      monthly: { percent: monthly, resetsAt: iso(NOW + 20 * 24 * HOUR) },
-    } }));
-    instance.noteRefusal("opencodeGo", NOW + 23 * HOUR);
-    instance.noteUsage(report(go(100)));
-    expect(instance.blockedUntil("opencodeGo"), "a full month keeps it held").not.toBeNull();
-    instance.noteUsage(report(go(40)));
-    expect(instance.blockedUntil("opencodeGo")).toBeNull();
-  });
 
-  it("holds only OpenCode Go's own models at a full Go meter, so Zen's free models on the same login keep working", () => {
-    const goAccounts = [{ id: "opencodeGo", name: "OpenCode", driver: "opencode" as const, environment: {} }];
-    const instance = new LimitResetClock({ accounts: () => goAccounts, now: () => NOW });
-    instance.noteUsage(report(row("opencodeGo", "opencode", parseOpenCodeUsage({ usage: {
-      rolling: { percent: 100, resetsAt: iso(NOW + 4 * HOUR) },
-      weekly: { percent: 60, resetsAt: iso(NOW + 5 * 24 * HOUR) },
-    } }))));
-    expect(instance.blockedUntil("opencodeGo", "opencode-go/kimi-k2")).toBe(NOW + 4 * HOUR);
-    expect(instance.blockedUntil("opencodeGo", "typed::opencode-go/new-model"), "a Go model typed by hand").toBe(NOW + 4 * HOUR);
-    expect(instance.blockedUntil("opencodeGo"), "no model named: the whole engine, as before").toBe(NOW + 4 * HOUR);
-    expect(instance.blockedUntil("opencodeGo", "opencode/big-pickle")).toBeNull();
-    expect(instance.holdScope("opencodeGo", "opencode-go/kimi-k2"), "a meter that covers some models holds them as model scope").toBe("model");
-    expect(instance.holdScope("opencodeGo", "opencode/big-pickle")).toBeNull();
-    instance.noteRefusal("opencodeGo", NOW + 2 * HOUR);
-    expect(instance.blockedUntil("opencodeGo", "opencode/big-pickle"), "a refusal of the whole account still holds every model").not.toBeNull();
-    expect(instance.holdScope("opencodeGo", "opencode-go/kimi-k2"), "a refusal of the whole account is engine scope").toBe("engine");
-    expect(instance.resetAt("opencodeGo", "opencode/big-pickle"), "a free model resets with the refusal, not the Go meter").toBeLessThan(NOW + 4 * HOUR);
-    expect(instance.resetAt("opencodeGo", "opencode-go/kimi-k2")).toBe(NOW + 4 * HOUR);
-  });
 
-  it("still holds every model of an engine other than OpenCode at a full window", () => {
-    const instance = new LimitResetClock({ accounts: () => accounts, now: () => NOW });
-    instance.noteUsage(report(claude([100, NOW + 2 * HOUR], [40, NOW + 3 * 24 * HOUR])));
-    expect(instance.blockedUntil("claude", "claude-sonnet-5")).toBe(NOW + 2 * HOUR);
-    expect(instance.holdScope("claude", "claude-sonnet-5"), "a meter that covers the whole account is engine scope").toBe("engine");
-  });
 
   it("ends a hold at once on Try again now, saved across a restart, and a new refusal holds it again", () => {
     const dir = mkdtempSync(join(tmpdir(), "limit-release-"));

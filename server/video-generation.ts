@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { MediaConnection } from "../shared/media-connections.ts";
 import { VIDEO_DEFAULT_MODELS, VIDEO_PROVIDERS, type VideoGenerationConfig, type VideoProvider } from "../shared/video-generation.ts";
 import { refusedForModel, type ImageInput } from "./image-generation.ts";
-import { fetchPastLimit } from "./drivers/openai-chat-fetch.ts";
+import { fetchPastLimit } from "./fetch-past-limit.ts";
 import { connectionKey, type ConnectionCredentials } from "./media-connections.ts";
 import { MODELGO_API, MODELGO_HOST, modelgoCatalog, modelgoModels, modelgoNotOffered, modelgoRefusal, modelgoVideoApi, modelgoVideoModel } from "./modelgo-media.ts";
 

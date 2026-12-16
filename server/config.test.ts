@@ -48,13 +48,12 @@ import { cacheUntilConfigChanges,
   WORKSPACE_CREDENTIAL_ENV,
   PROVIDER_CREDENTIAL_ENV,
   mergeOpenCodeProviderKeys,
-  openCodeProviderKeys,
   OPENCODE_PROVIDER_KEY_LIMIT,
   type AppConfig,
 } from "./config.ts";
 
 const reloaded = (patch: object, cfg: AppConfig = {}) =>
-  changedInstanceIds(engineLaunches(instanceConfigs(cfg), {}), engineLaunches(instanceConfigs({ ...cfg, ...patch } as AppConfig), {}));
+  changedInstanceIds(engineLaunches(instanceConfigs(cfg)), engineLaunches(instanceConfigs({ ...cfg, ...patch } as AppConfig)));
 
 describe("configuration boundaries", () => {
   it("keeps the optional promotions preference in stored config and patches", () => {
@@ -359,7 +358,6 @@ describe("configuration boundaries", () => {
     expect(() => parseStoredConfig({ defaultModelSelection })).toThrow("defaultModelSelection");
     expect(() => parseConfigPatch({ defaultModelSelection })).toThrow("defaultModelSelection");
   });
-
 
   it("canonicalizes legacy browser profile ids without dropping other stored settings", () => {
     expect(parseStoredConfig({
@@ -1028,35 +1026,6 @@ describe("saving the newer sections", () => {
 });
 
 describe("default fleet", () => {
-  it("adds Groq to product fleets and keeps its workspace key away from other accounts", () => {
-    const cfg: AppConfig = { groq: { key: "groq-workspace", url: "https://proxy.example.test/openai/v1" }, instances: {
-      codex: { driver: "codex" },
-      groqProxy: { driver: "groq", config: { url: "https://another.example.test/v1" } },
-      groqOwn: { driver: "groq", environment: { GROQ_API_KEY: "groq-own" } },
-    } };
-    const map = instanceConfigs(cfg);
-    expect(map.groq).toEqual({ driver: "groq", config: { url: cfg.groq!.url }, environment: { GROQ_API_KEY: "groq-workspace" } });
-    expect(map.codex.environment).toEqual({});
-    expect(map.groqProxy.environment).toEqual({});
-    expect(map.groqOwn.environment).toEqual({ GROQ_API_KEY: "groq-own" });
-    expect(cfg.instances).not.toHaveProperty("groq");
-    expect(instanceConfigs({ instances: { standalone: { driver: "fake" } } })).not.toHaveProperty("groq");
-  });
-
-  it("adds ModelGo to product fleets and sends its workspace key only to ModelGo's own host", () => {
-    const cfg: AppConfig = { modelgo: { key: "modelgo-workspace" }, instances: {
-      codex: { driver: "codex" },
-      modelgoCustomHost: { driver: "modelgo", config: { url: "https://another.example.test/v1" } },
-      modelgoSameHost: { driver: "modelgo", config: { url: "https://api.modelgo.ai/v1/" } },
-      modelgoOwn: { driver: "modelgo", environment: { MODELGO_API_KEY: "modelgo-own" } },
-    } };
-    const map = instanceConfigs(cfg);
-    expect(map.modelgo.environment).toEqual({ MODELGO_API_KEY: "modelgo-workspace" });
-    expect(map.codex.environment).toEqual({});
-    expect(map.modelgoCustomHost.environment).toEqual({});
-    expect(map.modelgoSameHost.environment).toEqual({ MODELGO_API_KEY: "modelgo-workspace" });
-    expect(map.modelgoOwn.environment).toEqual({ MODELGO_API_KEY: "modelgo-own" });
-  });
 
   it("preserves an existing compatible account named Groq when adding the built-in provider", () => {
     const map = instanceConfigs({ groq: { key: "workspace-key" }, instances: {
@@ -1071,36 +1040,6 @@ describe("default fleet", () => {
     const env = { OMB_GROQ_API_KEY: "groq-fixture", KEEP: "yes" };
     stripWorkspaceCredentialEnv(env);
     expect(env).toEqual({ KEEP: "yes" });
-  });
-
-  it("adds Meta to product fleets and keeps its workspace key away from other accounts", () => {
-    const cfg: AppConfig = { meta: { key: "meta-workspace", url: "https://proxy.example.test/v1" }, instances: {
-      codex: { driver: "codex" },
-      metaProxy: { driver: "meta", config: { url: "https://another.example.test/v1" } },
-      metaOwn: { driver: "meta", environment: { META_API_KEY: "meta-own" } },
-    } };
-    const map = instanceConfigs(cfg);
-    expect(map.meta).toEqual({ driver: "meta", config: { url: cfg.meta!.url }, environment: { META_API_KEY: "meta-workspace" } });
-    expect(map.codex.environment).toEqual({});
-    expect(map.metaProxy.environment).toEqual({});
-    expect(map.metaOwn.environment).toEqual({ META_API_KEY: "meta-own" });
-    expect(cfg.instances).not.toHaveProperty("meta");
-    expect(instanceConfigs({ instances: { standalone: { driver: "fake" } } })).not.toHaveProperty("meta");
-  });
-
-  it("adds DeepSeek Harness to product fleets and hands its key only to that engine", () => {
-    const cfg: AppConfig = { deepseek: { key: "ds-workspace" }, instances: {
-      codex: { driver: "codex" },
-      kimi: { driver: "kimiAgent" },
-      deepseekOwn: { driver: "deepseekAgent", environment: { DEEPSEEK_API_KEY: "ds-own" } },
-    } };
-    const map = instanceConfigs(cfg);
-    expect(map.deepseek).toEqual({ driver: "deepseekAgent", environment: { DEEPSEEK_API_KEY: "ds-workspace" } });
-    expect(map.codex.environment).toEqual({});
-    expect(map.kimi.environment).toEqual({});
-    expect(map.deepseekOwn.environment).toEqual({ DEEPSEEK_API_KEY: "ds-own" });
-    expect(cfg.instances).not.toHaveProperty("deepseek");
-    expect(instanceConfigs({ instances: { standalone: { driver: "fake" } } })).not.toHaveProperty("deepseek");
   });
 
   it("accepts clearing a DeepSeek key and removes it from child environments", () => {
@@ -1118,132 +1057,6 @@ describe("default fleet", () => {
     expect(env).toEqual({ META_API_KEY: "muse-code-login", KEEP: "yes" });
   });
 
-  it("keeps OpenCode's existing Groq key separate from the built-in Groq key", () => {
-    const map = instanceConfigs({ groq: { key: "groq-workspace" },
-      opencodeGo: { providerKeys: { GROQ_API_KEY: "groq-opencode" } } });
-    expect(map.groq.environment).toEqual({ GROQ_API_KEY: "groq-workspace" });
-    expect(map.opencodeGo.environment).toEqual({ GROQ_API_KEY: "groq-opencode" });
-    expect(map.codex.environment).toEqual({});
-  });
-
-  it("adds a separate ChatGPT plan account without copying Codex credentials", () => {
-    const cfg: AppConfig = { instances: { codex: { driver: "codex", config: { cli: "/fixture/codex" }, environment: { CODEX_HOME: "/other-account", OPENAI_API_KEY: "not-for-plan" } } } };
-    expect(instanceConfigs(cfg).chatgpt).toMatchObject({ driver: "codex", displayName: "ChatGPT plan", config: { cli: "/fixture/codex", authMode: "chatgpt-plan" }, environment: {} });
-    expect(cfg.instances).not.toHaveProperty("chatgpt");
-    expect(instanceConfigs({ instances: { standalone: { driver: "fake" } } })).not.toHaveProperty("chatgpt");
-  });
-
-  it("restores ChatGPT plan defaults on an existing built-in without changing its saved config", () => {
-    const saved = { driver: "codex" as const, displayName: "Work plan", config: { model: "gpt-fixture" }, environment: { CUSTOM: "yes" } };
-    const cfg: AppConfig = { instances: {
-      codex: { driver: "codex", config: { cli: "/fixture/codex" }, environment: { CODEX_HOME: "/other-account", OPENAI_API_KEY: "not-for-plan" } },
-      chatgpt: saved,
-    } };
-    expect(instanceConfigs(cfg).chatgpt).toEqual({
-      driver: "codex", displayName: "Work plan", environment: { CUSTOM: "yes" },
-      config: { authMode: "chatgpt-plan", model: "gpt-fixture", cli: "/fixture/codex" },
-    });
-    expect(cfg.instances?.chatgpt).toBe(saved);
-    expect(saved.config).not.toHaveProperty("authMode");
-    expect(instanceConfigs({ instances: { chatgpt: { driver: "codex" } } }).chatgpt).toMatchObject({
-      displayName: "ChatGPT plan", config: { authMode: "chatgpt-plan" },
-    });
-    expect(instanceConfigs({ instances: { chatgpt: { driver: "codex", config: { managed: { url: "https://billing.example.com" } } } } }).chatgpt?.config).toEqual({
-      managed: { url: "https://billing.example.com" },
-    });
-    expect(instanceConfigs({ instances: { chatgpt: { driver: "codex", config: { endpoint: { url: "https://api.example.com" } } } } }).chatgpt?.config).toEqual({
-      endpoint: { url: "https://api.example.com" },
-    });
-    expect(instanceConfigs({ instances: { chatgpt: { driver: "fake" } } }).chatgpt).toEqual({ driver: "fake", environment: {} });
-  });
-
-  it("adds Mistral to product fleets and scopes its saved credential to Mistral", () => {
-    const map = instanceConfigs({ mistral: { key: "mistral-fixture" }, instances: { codex: { driver: "codex" } } });
-    expect(map.mistral).toEqual({ driver: "mistral", environment: { MISTRAL_API_KEY: "mistral-fixture" } });
-    expect(map.codex.environment).toEqual({});
-    expect(instanceConfigs({ instances: { standalone: { driver: "fake" } } })).not.toHaveProperty("mistral");
-    expect(parseConfigPatch({ mistral: { key: "" } })).toEqual({ mistral: { key: "" } });
-    const env = { MISTRAL_API_KEY: "mistral-fixture", KEEP: "yes" };
-    stripWorkspaceCredentialEnv(env);
-    expect(env).toEqual({ KEEP: "yes" });
-  });
-
-  it("ships Qwen and Hermes as custom-only engines", () => {
-    const map = instanceConfigs({});
-    expect(map.qwen).toEqual({ driver: "qwenAgent", environment: {} });
-    expect(map.hermes).toEqual({ driver: "hermesAgent", environment: {} });
-  });
-
-  it("ships Grok Build as a default-fleet subscription engine", () => {
-    const map = instanceConfigs({});
-    expect(map.grokBuild).toEqual({ driver: "grokBuild", environment: {} });
-  });
-
-  it("carries the saved OpenAI-compatible URL into the live default instance", () => {
-    const map = instanceConfigs({
-      openaiCompat: { key: "secret", url: "https://models.example.test/v1" },
-    });
-    expect(map.openaiCompat.config).toEqual({ url: "https://models.example.test/v1" });
-    expect(map.openaiCompat.environment).toEqual({
-      OPENAI_COMPAT_API_KEY: "secret",
-      OPENAI_COMPAT_URL: "https://models.example.test/v1",
-    });
-  });
-
-  it("hands a saved Anthropic key only to Claude instances, as the variable the CLI reads", () => {
-    const map = instanceConfigs({ anthropic: { key: "sk-ant-fixture", url: "https://anthropic-proxy.example.test" } });
-    expect(map.claude.environment).toEqual({ ANTHROPIC_API_KEY: "sk-ant-fixture", ANTHROPIC_BASE_URL: "https://anthropic-proxy.example.test" });
-    expect(map.codex.environment).toEqual({});
-    expect(map.openaiCompat.environment).toEqual({});
-    expect(instanceConfigs({ anthropic: { url: "https://only-a-url.example.test" } }).claude.environment).toEqual({});
-    expect(parseConfigPatch({ anthropic: { key: "sk-ant-new" } })).toEqual({ anthropic: { key: "sk-ant-new" } });
-  });
-
-  it("never hands the workspace Anthropic key to a Claude instance with its own endpoint or credential", () => {
-    const map = instanceConfigs({
-      anthropic: { key: "sk-ant-workspace", url: "https://anthropic-proxy.example.test" },
-      instances: {
-        claude: { driver: "claudeAgent" },
-        router: { driver: "claudeAgent", environment: { ANTHROPIC_BASE_URL: "https://router.example.test", ANTHROPIC_AUTH_TOKEN: "router-token" } },
-        keyed: { driver: "claudeAgent", environment: { ANTHROPIC_API_KEY: "sk-ant-own" } },
-        bedrock: { driver: "claudeAgent", environment: { CLAUDE_CODE_USE_BEDROCK: "1" } },
-      },
-    });
-    expect(map.claude.environment).toEqual({ ANTHROPIC_API_KEY: "sk-ant-workspace", ANTHROPIC_BASE_URL: "https://anthropic-proxy.example.test" });
-    expect(map.router.environment).toEqual({ ANTHROPIC_BASE_URL: "https://router.example.test", ANTHROPIC_AUTH_TOKEN: "router-token" });
-    expect(map.keyed.environment).toEqual({ ANTHROPIC_API_KEY: "sk-ant-own" });
-    expect(map.bedrock.environment).toEqual({ CLAUDE_CODE_USE_BEDROCK: "1" });
-  });
-
-  it("never hands a workspace API key to an API-key instance with its own endpoint or key", () => {
-    const map = instanceConfigs({
-      openaiCompat: { key: "sk-or-WORKSPACE" },
-      mistral: { key: "mistral-WORKSPACE" },
-      xai: { key: "xai-WORKSPACE" },
-      instances: {
-        claude: { driver: "claudeAgent" },
-        openaiCompat: { driver: "openai-compat" },
-        sameUrl: { driver: "openai-compat", config: { url: "https://openrouter.ai/api/v1/" } },
-        groq: { driver: "openai-compat", config: { url: "https://third-party.example.test/v1" } },
-        ownKey: { driver: "openai-compat", config: { key: "sk-own" } },
-        ownVariable: { driver: "openai-compat", config: { apiKeyEnv: "GROQ_API_KEY" } },
-        mistral: { driver: "mistral" },
-        mistralProxy: { driver: "mistral", config: { url: "https://mistral-proxy.example.test/v1" } },
-        grokApi: { driver: "grok" },
-        grokProxy: { driver: "grok", config: { url: "https://xai-proxy.example.test/v1" } },
-        grokOwn: { driver: "grok", environment: { XAI_API_KEY: "xai-own" } },
-      },
-    });
-    expect(map.openaiCompat.environment).toMatchObject({ OPENAI_COMPAT_API_KEY: "sk-or-WORKSPACE" });
-    expect(map.sameUrl.environment).toMatchObject({ OPENAI_COMPAT_API_KEY: "sk-or-WORKSPACE" });
-    for (const id of ["groq", "ownKey", "ownVariable"]) expect(map[id].environment, id).toEqual({});
-    expect(map.mistral.environment).toEqual({ MISTRAL_API_KEY: "mistral-WORKSPACE" });
-    expect(map.mistralProxy.environment).toEqual({});
-    expect(map.grokApi.environment).toEqual({ XAI_API_KEY: "xai-WORKSPACE" });
-    expect(map.grokProxy.environment).toEqual({});
-    expect(map.grokOwn.environment).toEqual({ XAI_API_KEY: "xai-own" });
-  });
-
   it.each(["openai", "openrouter", "xaiApi", "claudeApi"])("preserves a custom driver's own routing when its id is %s", (id) => {
     const map = instanceConfigs({
       mistral: { key: "mistral-WORKSPACE" },
@@ -1254,33 +1067,6 @@ describe("default fleet", () => {
     expect(map[id].driver).toBe("mistral");
     expect(map[id].config).toEqual({ url: "https://custom.example.test/v1" });
     expect(map[id].environment).toEqual({ MISTRAL_API_KEY: "mistral-own" });
-  });
-
-  it.each([
-    ["openai", "OMB_OPENAI_API_KEY", "https://api.openai.com/v1"],
-    ["openrouter", "OMB_OPENROUTER_API_KEY", "https://openrouter.ai/api/v1"],
-  ])("respects same-driver endpoint and credential overrides for %s", (id, keyEnv, defaultUrl) => {
-    const workspace = { openai: { key: "openai-WORKSPACE" }, openrouter: { key: "openrouter-WORKSPACE" } };
-    for (const config of [
-      { url: "https://third-party.example.test/v1" },
-      { key: "instance-own" },
-      { apiKeyEnv: "INSTANCE_OWN_KEY" },
-    ]) {
-      const map = instanceConfigs({ ...workspace, instances: { [id]: { driver: "openai-compat", config } } });
-      expect(map[id].environment, JSON.stringify(config)).toEqual({});
-    }
-    const keyed = instanceConfigs({
-      ...workspace,
-      instances: { [id]: { driver: "openai-compat", environment: { [keyEnv]: "instance-own" } } },
-    });
-    expect(keyed[id].environment).toEqual({ [keyEnv]: "instance-own" });
-
-    const inherited = instanceConfigs({
-      ...workspace,
-      openaiCompat: { key: "compat-WORKSPACE", url: "https://workspace-router.example.test/v1" },
-      instances: { [id]: { driver: "openai-compat", config: { url: `${defaultUrl}/`, apiKeyEnv: keyEnv } } },
-    });
-    expect(inherited[id].environment).toEqual({ [keyEnv]: workspace[id as "openai" | "openrouter"].key });
   });
 
   it("respects same-driver routing overrides for the Claude and xAI API instances", () => {
@@ -1312,50 +1098,6 @@ describe("default fleet", () => {
     });
   });
 
-  it("keeps an explicit empty routing provider while other instances inherit the workspace pin", () => {
-    const config: AppConfig = {
-      openaiCompat: { provider: "workspace-provider" },
-      instances: {
-        isolated: { driver: "openai-compat", config: { provider: "" } },
-        inherited: { driver: "openai-compat" },
-        pinned: { driver: "openai-compat", config: { provider: "instance-provider" } },
-      },
-    };
-    const instances = instanceConfigs(config);
-    expect(instances.isolated.config).toEqual({ provider: "" });
-    expect(instances.inherited.config).toEqual({ provider: "workspace-provider" });
-    expect(instances.pinned.config).toEqual({ provider: "instance-provider" });
-    expect(config.instances?.isolated.config).toEqual({ provider: "" });
-    expect(config.instances?.inherited.config).toBeUndefined();
-  });
-
-  it("does not retain an injected OpenAI-compatible URL across config refreshes", () => {
-    const config: AppConfig = {
-      openaiCompat: { url: "https://first.example.test/v1" },
-      instances: {
-        custom: { driver: "openai-compat" },
-      },
-    };
-
-    expect(instanceConfigs(config).custom.config).toEqual({
-      url: "https://first.example.test/v1",
-    });
-    config.openaiCompat = { url: "https://second.example.test/v1" };
-    expect(instanceConfigs(config).custom.config).toEqual({
-      url: "https://second.example.test/v1",
-    });
-    expect(config.instances?.custom.config).toBeUndefined();
-  });
-
-  it("adds missing custom-only engines onto an existing product fleet", () => {
-    const map = instanceConfigs({ instances: { claude: { driver: "claudeAgent" } } });
-    expect(map.claude.driver).toBe("claudeAgent");
-    expect(map.qwen?.driver).toBe("qwenAgent");
-    expect(map.hermes?.driver).toBe("hermesAgent");
-    expect(map.grokBuild?.driver).toBe("grokBuild");
-    expect(map.openaiCompat?.driver).toBe("openai-compat");
-  });
-
   it("does not expand a one-off shadow fleet", () => {
     const map = instanceConfigs({ instances: { ghost: { driver: "not-a-real-driver" } } });
     expect(Object.keys(map)).toEqual(["ghost"]);
@@ -1363,18 +1105,6 @@ describe("default fleet", () => {
 });
 
 describe("Instance CLI override", () => {
-  it("sets, replaces, and clears config.cli on a default-fleet instance", () => {
-    const cfg: AppConfig = {};
-    const set = withInstanceCli(cfg, "claude", "/opt/claude-2.1/bin/claude");
-    expect(set.ok).toBe(true);
-    expect(set.config.instances!.claude.config).toEqual({ cli: "/opt/claude-2.1/bin/claude" });
-
-    const replaced = withInstanceCli(set.config, "claude", "~/bin/claude");
-    expect(replaced.config.instances!.claude.config).toEqual({ cli: "~/bin/claude" });
-
-    const cleared = withInstanceCli(replaced.config, "claude", "");
-    expect(cleared.config.instances!.claude.config).toBeUndefined();
-  });
 
   it("preserves sibling config keys when clearing only cli", () => {
     const cfg: AppConfig = {
@@ -1430,149 +1160,10 @@ describe("Instance CLI override", () => {
     instances.ownKey.environment!.MY_FLAG = "changed";
     expect(cfg.instances!.ownKey.environment!.MY_FLAG).toBe("1");
   });
-
-  it("an added server at its own address keeps its own model list, not the workspace model", () => {
-    const cfg: AppConfig = {
-      openaiCompat: { url: "https://first.example.test/v1", model: "fugu", provider: "first-provider" },
-      instances: {
-        "openai-compat-added": { driver: "openai-compat", config: { url: "http://127.0.0.1:1234/v1", key: "fixture-added", catalog: "lmstudio" } },
-        sameHost: { driver: "openai-compat", config: { url: "https://first.example.test/v1/", key: "fixture-same" } },
-        inherited: { driver: "openai-compat" },
-      },
-    };
-    const instances = instanceConfigs(cfg);
-    expect(instances["openai-compat-added"].config).toEqual({ url: "http://127.0.0.1:1234/v1", key: "fixture-added", catalog: "lmstudio" });
-    expect(instances.sameHost.config).toEqual({ url: "https://first.example.test/v1/", key: "fixture-same", model: "fugu", provider: "first-provider" });
-    expect(instances.inherited.config).toEqual({ url: "https://first.example.test/v1", model: "fugu", provider: "first-provider" });
-  });
-
-  it("saving another engine's CLI does not freeze inherited API endpoint or model settings", () => {
-    const cfg: AppConfig = {
-      openaiCompat: { url: "https://first.example.test/v1", model: "first-model", provider: "first-provider" },
-      instances: {
-        claude: { driver: "claudeAgent" },
-        openaiCompat: { driver: "openai-compat", config: { tools: false } },
-        inherited: { driver: "openai-compat" },
-        custom: { driver: "openai-compat", config: { url: "https://custom.example.test/v1", provider: "", key: "fixture-custom" } },
-      },
-    };
-    const updated = withInstanceCli(cfg, "claude", "/fixture/claude").config;
-    expect(updated.instances!.openaiCompat.config).toEqual({ tools: false });
-    expect(updated.instances!.inherited.config).toBeUndefined();
-    expect(updated.instances!.custom.config).toEqual(cfg.instances!.custom.config);
-    updated.openaiCompat = { url: "https://second.example.test/v1", model: "second-model", provider: "second-provider" };
-    expect(instanceConfigs(updated).openaiCompat.config).toEqual({ tools: false, ...updated.openaiCompat });
-    const persisted = persistableInstanceConfigs(cfg);
-    (persisted.custom.config as Record<string, unknown>).url = "https://changed.example.test/v1";
-    expect(cfg.instances!.custom.config).toMatchObject({ url: "https://custom.example.test/v1" });
-  });
-
-  it("validates openaiCompat.customHeaders in config and propagates them only to non-overridden non-built-in compat instances", () => {
-    const parsed = parseStoredConfig({
-      openaiCompat: {
-        url: "https://gw.example/v1",
-        customHeaders: { enabled: true, headers: [{ name: "X-Maus-Thread-ID", value: "{threadId}" }] },
-      },
-    });
-    expect(parsed.openaiCompat?.customHeaders).toEqual({
-      enabled: true,
-      headers: [{ name: "X-Maus-Thread-ID", value: "{threadId}", required: true, secret: false }],
-    });
-    expect(() => parseConfigPatch({
-      openaiCompat: { customHeaders: { enabled: true, headers: [{ name: "Authorization", value: "Bearer evil" }] } },
-    })).toThrow();
-    expect(() => parseConfigPatch({
-      openaiCompat: { customHeaders: { enabled: true, headers: [{ name: "X-Bad", value: "a\r\nb" }] } },
-    })).toThrow();
-
-    const cfg: AppConfig = {
-      openaiCompat: parsed.openaiCompat,
-      instances: {
-        openaiCompat: { driver: "openai-compat", config: {} },
-        inherited: { driver: "openai-compat" },
-        openai: { driver: "openai-compat", config: { url: "https://api.openai.com/v1", apiKeyEnv: "OMB_OPENAI_API_KEY" } },
-        openrouter: { driver: "openai-compat", config: { url: "https://openrouter.ai/api/v1", apiKeyEnv: "OMB_OPENROUTER_API_KEY" } },
-        "openai-compat-added": { driver: "openai-compat", config: { url: "https://generativelanguage.googleapis.com/v1beta/openai", key: "gemini-key" } },
-        override: { driver: "openai-compat", config: { url: "https://other.example/v1", customHeaders: { enabled: false, headers: [] } } },
-      },
-    };
-    const resolved = instanceConfigs(cfg);
-    expect(resolved.openaiCompat!.config).toMatchObject({ customHeaders: parsed.openaiCompat!.customHeaders });
-    expect(resolved.inherited!.config).toMatchObject({ customHeaders: parsed.openaiCompat!.customHeaders });
-    expect(resolved.openai!.config).not.toHaveProperty("customHeaders");
-    expect(resolved.openrouter!.config).not.toHaveProperty("customHeaders");
-    expect(resolved["openai-compat-added"]!.config).not.toHaveProperty("customHeaders");
-    expect(resolved.override!.config).toMatchObject({ customHeaders: { enabled: false, headers: [] } });
-  });
-});
-
-describe("OpenCode Go configuration", () => {
-  it("injects the key only into OpenCode Go instances", () => {
-    const cfg: AppConfig = {
-      opencodeGo: { apiKey: "secret-value" },
-      instances: {
-        opencode: { driver: "opencodeGo" },
-        grokBuild: { driver: "grokBuild" },
-      },
-    };
-
-    const instances = instanceConfigs(cfg);
-    expect(instances.opencode.environment).toEqual({ OPENCODE_API_KEY: "secret-value" });
-    expect(instances.grokBuild.environment).toEqual({});
-  });
-
-  it("hands the saved provider keys to OpenCode instances only, under their own names", () => {
-    const cfg: AppConfig = {
-      opencodeGo: { apiKey: "ocg", providerKeys: { VENICE_API_KEY: "venice-secret", ANTHROPIC_API_KEY: "own-anthropic" } },
-      instances: {
-        opencode: { driver: "opencodeGo", environment: { VENICE_API_KEY: "instance-venice" } },
-        grokBuild: { driver: "grokBuild" },
-        codex: { driver: "codex" },
-        compat: { driver: "openai-compat" },
-      },
-    };
-    const instances = instanceConfigs(cfg);
-    expect(instances.opencode.environment).toEqual({
-      OPENCODE_API_KEY: "ocg", VENICE_API_KEY: "venice-secret", ANTHROPIC_API_KEY: "own-anthropic",
-    });
-    for (const id of ["grokBuild", "codex", "compat"]) {
-      expect(JSON.stringify(instances[id].environment ?? {})).not.toMatch(/venice-secret|own-anthropic/);
-    }
-    expect(persistableInstanceConfigs(cfg).opencode.environment).toEqual({ VENICE_API_KEY: "instance-venice" });
-  });
-
-  it("skips a hand-edited provider key OpenCode could not be given, without dropping the file", () => {
-    const stored = parseStoredConfig({
-      profile: { name: "Ada" },
-      opencodeGo: { providerKeys: {
-        VENICE_API_KEY: "venice-secret", venice_api_key: "lower", OPENCODE_API_KEY: "shadow", OMB_CLOUD_BOAT_TOKEN: "relay",
-        BOX_TOKEN: "boat", NODE_OPTIONS: "--require x", GROQ_API_KEY: "has space",
-        DEEPSEEK_API_KEY: 42, TOGETHER_API_KEY: null, FIREWORKS_API_KEY: { key: "nested" },
-      } },
-    });
-    expect(stored.profile?.name).toBe("Ada");
-    expect(openCodeProviderKeys(stored)).toEqual({ VENICE_API_KEY: "venice-secret" });
-    expect(instanceConfigs({ ...stored, instances: { opencode: { driver: "opencodeGo" } } }).opencode.environment)
-      .toEqual({ VENICE_API_KEY: "venice-secret" });
-    const notAMap = parseStoredConfig({ profile: { name: "Ada" }, opencodeGo: { apiKey: "ocg", providerKeys: "VENICE_API_KEY=x" } });
-    expect(notAMap.profile?.name).toBe("Ada");
-    expect(notAMap.opencodeGo).toEqual({ apiKey: "ocg", providerKeys: {} });
-  });
 });
 
 describe("saving OpenCode provider keys", () => {
   const saved: AppConfig = { opencodeGo: { providerKeys: { VENICE_API_KEY: "old-venice", GROQ_API_KEY: "groq" } } };
-
-  it("preserves Cline provider keys for OpenCode without sharing its saved key with other engines", () => {
-    const keys = { CLINE_API_KEY: "cline-provider-fixture" };
-    expect(mergeOpenCodeProviderKeys({}, keys)).toEqual({ ok: true, keys });
-    const instances = instanceConfigs({ opencodeGo: { providerKeys: keys }, instances: {
-      opencode: { driver: "opencodeGo" }, cline: { driver: "clineAgent" }, grokBuild: { driver: "grokBuild" },
-    } });
-    expect(instances.opencode.environment).toMatchObject(keys);
-    expect(instances.cline.environment).toEqual({});
-    expect(instances.grokBuild.environment).toEqual({});
-  });
 
   it("saves, replaces and removes one name at a time, keeping the rest", () => {
     expect(mergeOpenCodeProviderKeys(saved, { VENICE_API_KEY: "  new-venice ", DEEPSEEK_API_KEY: "deep" }))
@@ -1610,36 +1201,9 @@ describe("saving OpenCode provider keys", () => {
       ok: false, error: `OpenCode can hold up to ${OPENCODE_PROVIDER_KEY_LIMIT} provider keys. Remove one you no longer use, then add this one.`,
     });
   });
-
-  it("is a patch the config route accepts, and changing it reloads the engines", () => {
-    expect(parseConfigPatch({ opencodeGo: { providerKeys: { VENICE_API_KEY: "v", GROQ_API_KEY: "" } } }))
-      .toEqual({ opencodeGo: { providerKeys: { VENICE_API_KEY: "v", GROQ_API_KEY: "" } } });
-    expect(() => parseConfigPatch({ opencodeGo: { providerKeys: { VENICE_API_KEY: 42 } } })).toThrow("opencodeGo.providerKeys");
-    expect(reloaded({ opencodeGo: { providerKeys: { VENICE_API_KEY: "v" } } })).toEqual(["opencodeGo"]);
-    expect(reloaded({ opencodeGo: { providerKeys: {} } })).toEqual([]);
-  });
 });
 
 describe("credential env narrowing", () => {
-  it("injects each credential only into the driver that consumes it", () => {
-    const cfg: AppConfig = {
-      xai: { key: "SECRET-XAI" },
-      box: { token: "SECRET-BOAT" },
-      opencodeGo: { apiKey: "SECRET-OCG" },
-      instances: {
-        grokApi: { driver: "grok" },
-        opencode: { driver: "opencodeGo" },
-        claude: { driver: "claudeAgent" },
-        codex: { driver: "codex" },
-      },
-    };
-    const instances = instanceConfigs(cfg);
-    expect(instances.grokApi.environment).toEqual({ XAI_API_KEY: "SECRET-XAI" });
-    expect(instances.opencode.environment).toEqual({ OPENCODE_API_KEY: "SECRET-OCG" });
-    for (const entry of Object.values(instances)) expect(Object.values(entry.environment ?? {})).not.toContain("SECRET-BOAT");
-    expect(instances.claude.environment).toEqual({});
-    expect(instances.codex.environment).toEqual({});
-  });
 
   it("hands no credential to any default-fleet CLI engine, and the Boat key to none at all", () => {
     const cfg: AppConfig = { xai: { key: "SECRET-XAI" }, box: { token: "SECRET-BOAT" } };
@@ -1648,52 +1212,6 @@ describe("credential env narrowing", () => {
       if (id === "xaiApi") expect(entry.environment).toEqual({ XAI_API_KEY: "SECRET-XAI" });
       else expect(entry.environment).toEqual({});
     }
-  });
-
-  it("gives each provider's own instance only its own key", () => {
-    const cfg: AppConfig = {
-      openai: { key: "SECRET-OPENAI" },
-      openrouter: { key: "SECRET-OPENROUTER" },
-      openaiCompat: { key: "SECRET-COMPAT", url: "https://api.groq.com/openai/v1", model: "llama" },
-    };
-    const instances = instanceConfigs(cfg);
-    expect(instances.openai.environment).toEqual({ OMB_OPENAI_API_KEY: "SECRET-OPENAI" });
-    expect(instances.openrouter.environment).toEqual({ OMB_OPENROUTER_API_KEY: "SECRET-OPENROUTER" });
-    expect(instances.openaiCompat.environment).toEqual({ OPENAI_COMPAT_API_KEY: "SECRET-COMPAT", OPENAI_COMPAT_URL: "https://api.groq.com/openai/v1" });
-    expect(instances.openai.config).toEqual({ url: "https://api.openai.com/v1", apiKeyEnv: "OMB_OPENAI_API_KEY", catalog: "openai" });
-    expect(instances.openrouter.config).toEqual({ url: "https://openrouter.ai/api/v1", apiKeyEnv: "OMB_OPENROUTER_API_KEY" });
-    expect(instances.openai.access).toBe("api");
-  });
-
-  it("runs only Claude (API key) on a key saved from Settings, and every Claude bot when asked", () => {
-    const own = instanceConfigs({ anthropic: { key: "SECRET-ANT", everyClaudeBot: false } });
-    expect(own.claudeApi.environment).toEqual({ ANTHROPIC_API_KEY: "SECRET-ANT" });
-    expect(own.claude.environment).toEqual({});
-    for (const anthropic of [{ key: "SECRET-ANT" }, { key: "SECRET-ANT", everyClaudeBot: true }]) {
-      const every = instanceConfigs({ anthropic });
-      expect(every.claude.environment, "a plain Claude bot runs on the key").toEqual({ ANTHROPIC_API_KEY: "SECRET-ANT" });
-      expect(every.claudeApi.environment, "a bot already set to Claude (API key) keeps running on it").toEqual({ ANTHROPIC_API_KEY: "SECRET-ANT" });
-    }
-    const routed = instanceConfigs({ anthropic: { key: "SECRET-ANT", url: "https://gateway.example.test", everyClaudeBot: true } });
-    expect(routed.claudeApi.environment).toEqual({ ANTHROPIC_API_KEY: "SECRET-ANT", ANTHROPIC_BASE_URL: "https://gateway.example.test" });
-    expect(instanceConfigs({ anthropic: { everyClaudeBot: true } }).claudeApi.environment, "no key, nothing injected").toEqual({});
-  });
-
-  it("keeps the built-in routing of a provider instance in a saved fleet", () => {
-    const instances = instanceConfigs({
-      openaiCompat: { key: "SECRET-COMPAT", url: "https://api.groq.com/openai/v1" },
-      instances: { claude: { driver: "claudeAgent" }, openai: { driver: "openai-compat", displayName: "OpenAI" } },
-    });
-    expect(instances.openai.config).toEqual({ url: "https://api.openai.com/v1", apiKeyEnv: "OMB_OPENAI_API_KEY", catalog: "openai" });
-    expect(instances.openai.environment).toEqual({});
-  });
-
-  it("keeps a per-instance environment while layering the credential on top", () => {
-    const cfg: AppConfig = {
-      xai: { key: "SECRET-XAI" },
-      instances: { grokApi: { driver: "grok", environment: { MY_FLAG: "1" } } },
-    };
-    expect(instanceConfigs(cfg).grokApi.environment).toEqual({ MY_FLAG: "1", XAI_API_KEY: "SECRET-XAI" });
   });
 });
 
@@ -2010,25 +1528,6 @@ describe("credential env preference", () => {
     expect(JSON.parse(readFileSync(path, "utf8")).instances).toEqual({});
   });
 
-  it.each(["https://next.example.test/v1", ""])("an explicit workspace URL save (%s) repairs the shared default connection", (url) => {
-    const path = join(DATA_DIR, "config.json");
-    const instances = {
-      openaiCompat: { driver: "openai-compat", config: { url: "https://old.example.test/v1", tools: false, model: "selected", provider: "" } },
-      custom: { driver: "openai-compat", config: { url: "https://custom.example.test/v1", key: "fixture-custom" } },
-      customShared: { driver: "openai-compat", config: { url: "https://shared.example.test/v1" } },
-    };
-    writeFileSync(path, JSON.stringify({ openaiCompat: { url, key: "fixture-shared" }, instances }));
-    saveConfig({ openaiCompat: { url } });
-    const disk = JSON.parse(readFileSync(path, "utf8"));
-    expect(disk.instances.openaiCompat.config).toEqual({ tools: false, model: "selected", provider: "" });
-    expect(disk.instances.custom).toEqual(instances.custom);
-    expect(disk.instances.customShared).toEqual(instances.customShared);
-    expect(disk.openaiCompat).toEqual({ url, key: "fixture-shared" });
-    expect(instanceConfigs(loadConfig()).openaiCompat.config).toEqual({
-      tools: false, model: "selected", provider: "", ...(url ? { url } : {}),
-    });
-  });
-
   it.each([
     { config: { key: "fixture-private" } },
     { config: { apiKeyEnv: "CUSTOM_API_KEY" } },
@@ -2341,29 +1840,10 @@ describe("customMcpServers", () => {
 });
 
 describe("changedInstanceIds", () => {
-  it("replaces only the engines whose launch config a save changed", () => {
-    const saved: AppConfig = { mistral: { key: "m1" }, openaiCompat: { key: "c1", url: "https://compat.example/v1" } };
-    expect(reloaded({ mistral: { key: "m1" }, openaiCompat: { key: "c1", url: "https://compat.example/v1" } }, saved)).toEqual([]);
-    expect(reloaded({ mistral: { key: "m2" } }, saved)).toEqual(["mistral", "mistralVibe"]);
-    expect(reloaded({ openaiCompat: { key: "c2", url: "https://compat.example/v1" } }, saved)).toEqual(["openaiCompat"]);
-    expect(reloaded({ openaiCompat: { key: "c1", url: "https://other.example/v1" } }, saved)).toEqual(["openaiCompat"]);
-    expect(reloaded({ anthropic: { key: "a" } }, saved), "Claude (API key) runs on the key too").toEqual(["claude", "claudeApi"]);
-  });
   it("replaces nothing for sections no driver reads", () => {
     expect(reloaded({ onboarding: { hintsSeen: ["tour.composer"] } })).toEqual([]);
     expect(reloaded({ profile: {}, language: "de", tts: {}, features: {} })).toEqual([]);
     expect(reloaded({ box: { token: "boat" }, composio: { apiKey: "c" }, budgets: { monthlyUsd: 5 } })).toEqual([]);
-  });
-  it("replaces an engine whose driver reads a saved key from the env", () => {
-    const own = instanceConfigs({ instances: { own: { driver: "mistral", config: { url: "http://127.0.0.1:9/v1" } } }, mistral: { key: "m1" } });
-    expect(own.own!.environment?.MISTRAL_API_KEY).toBeUndefined();
-    expect(changedInstanceIds(engineLaunches(own, { MISTRAL_API_KEY: "m1" }), engineLaunches(own, { MISTRAL_API_KEY: "m1" }))).toEqual([]);
-    expect(changedInstanceIds(engineLaunches(own, { MISTRAL_API_KEY: "m1" }), engineLaunches(own, { MISTRAL_API_KEY: "m2" }))).toEqual(["own"]);
-    const fleet = instanceConfigs({});
-    const compat = (env: Record<string, string>) => changedInstanceIds(engineLaunches(fleet, {}), engineLaunches(fleet, env));
-    expect(compat({ OPENAI_COMPAT_URL: "https://compat.example/v1" })).toEqual(["openaiCompat"]);
-    expect(compat({ OMB_OPENAI_API_KEY: "o" })).toEqual(["openai"]);
-    expect(compat({ BOX_TOKEN: "boat", COMPOSIO_API_KEY: "c" })).toEqual([]);
   });
   it("names an engine that was added or removed", () => {
     expect(changedInstanceIds({ a: { driver: "fake" } }, { b: { driver: "fake" } })).toEqual(["a", "b"]);
@@ -2791,22 +2271,3 @@ describe("DATA_DIR outside the suite's throwaway home", () => {
   });
 });
 
-describe("a key the desktop app hands the server as an environment variable", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it.each([
-    ["OMB_OPENAI_API_KEY", "openai", "OMB_OPENAI_API_KEY"],
-    ["OMB_ANTHROPIC_API_KEY", "claudeApi", "ANTHROPIC_API_KEY"],
-    ["OMB_OPENROUTER_API_KEY", "openrouter", "OMB_OPENROUTER_API_KEY"],
-    ["MISTRAL_API_KEY", "mistral", "MISTRAL_API_KEY"],
-    ["CEREBRAS_API_KEY", "cerebras", "CEREBRAS_API_KEY"],
-    ["OMB_GROQ_API_KEY", "groq", "GROQ_API_KEY"],
-    ["OMB_GREENFERENCE_API_KEY", "greenference", "GREENFERENCE_API_KEY"],
-    ["OMB_META_API_KEY", "meta", "META_API_KEY"],
-    ["OMB_DEEPSEEK_API_KEY", "deepseek", "DEEPSEEK_API_KEY"],
-    ["OPENAI_COMPAT_API_KEY", "openaiCompat", "OPENAI_COMPAT_API_KEY"],
-  ])("reaches its engine: %s", (variable, instanceId, engineEnv) => {
-    vi.stubEnv(variable, `fixture-${variable}`);
-    expect(instanceConfigs(loadConfig())[instanceId]?.environment?.[engineEnv]).toBe(`fixture-${variable}`);
-  });
-});

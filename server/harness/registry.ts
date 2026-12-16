@@ -7,8 +7,6 @@ import { holdUntilStartupRead } from "../first-engine-read.ts";
 import { withBotMemoryCap } from "../bot-memory-cap.ts";
 import { engineMemory as memoryGate, withEngineMemory } from "../engine-memory.ts";
 import { withEngineHomes } from "../engine-homes/engine-homes.ts";
-import { withOwnSignIns } from "../engine-homes/own-claude.ts";
-import { withLocalContext } from "../drivers/local-inject.ts";
 import { engineStatusFile, snapshotFrom } from "./engine-status-file.ts";
 import {
   CALM_FAILURES_BELIEVED, cliPresent, heldSnapshot, inconclusiveFailure, PERSON_CHECK_MS, PROBE_QUEUE_WAIT_MS, PROBE_RETRY_MS, PROMPT_RETRIES, PROMPT_RETRY_MS,
@@ -19,7 +17,6 @@ import { withUnaskedStops } from "./unasked-stop.ts";
 import { withTurnScope } from "../crash-guard.ts";
 import { withEngineGate } from "../engine-gate.ts";
 import { withWslNotice } from "./wsl-launch.ts";
-import { modelManifest, startModelManifestRefresh } from "../model-manifest/manifest.ts";
 import { machinePressure } from "../machine-pressure.ts";
 import { signInMethodOf } from "../sign-in-trace.ts";
 export { engineMemory } from "../engine-memory.ts";
@@ -135,12 +132,44 @@ export function enginesByUse(selections: ReadonlyArray<{ instanceId: InstanceId 
 
 type SharedRead = { generation: number; settledAt?: number; read: Promise<ProviderSnapshot> };
 
-/** Engines that rebuild their model list from the manifest without starting a CLI, so a downloaded change applies at once. */
-const MANIFEST_REBUILT_DRIVERS = new Set(["claudeAgent", "grokAgent", "kimiAgent"]);
+const RETIRED_REASON = "Only GitHub Copilot CLI is enabled in this build.";
+const retired = (name: string) => ({ name, reason: RETIRED_REASON });
 
-/** Engines this version no longer has: an instance saved with one stays listed, unavailable, saying what took its place. */
+/** Engines this build does not have: an instance saved with one stays listed, unavailable, saying why. */
 const RETIRED_DRIVERS: Readonly<Record<string, { name: string; reason: string }>> = {
-  cursorAgent: { name: "Cursor", reason: "Cursor is now part of Grok Build. Set up Grok Build in Settings → AI, then choose it for this bot." },
+  grokBuild: retired("Grok Build"),
+  grokAgent: retired("Grok"),
+  grok: retired("xAI API"),
+  kimiAgent: retired("Kimi"),
+  droidAgent: retired("Droid"),
+  commandCodeAgent: retired("Command Code"),
+  minimaxCodeAgent: retired("MiniMax Code"),
+  qoderAgent: retired("Qoder"),
+  kiroAgent: retired("Kiro"),
+  devinAgent: retired("Devin"),
+  claudeAgent: retired("Claude"),
+  codex: retired("Codex"),
+  antigravityAgent: retired("Antigravity"),
+  opencodeGo: retired("OpenCode"),
+  "openai-compat": retired("OpenAI-compatible"),
+  mistral: retired("Mistral"),
+  minimax: retired("MiniMax"),
+  cerebras: retired("Cerebras"),
+  groq: retired("Groq"),
+  greenference: retired("Greenference"),
+  modelgo: retired("ModelGo"),
+  meta: retired("Meta"),
+  museCode: retired("Muse Code"),
+  deepseekAgent: retired("DeepSeek"),
+  qwenAgent: retired("Qwen"),
+  hermesAgent: retired("Hermes"),
+  clineAgent: retired("Cline"),
+  piAgent: retired("Pi"),
+  ompAgent: retired("Oh My Pi"),
+  mistralVibeAgent: retired("Mistral Vibe"),
+  geminiAgent: retired("Gemini"),
+  customAcp: retired("Custom ACP agent"),
+  cursorAgent: retired("Cursor"),
 };
 
 export class ProviderRegistry {
@@ -152,7 +181,6 @@ export class ProviderRegistry {
   /** Engines the start-up read has not probed yet; null outside that read. */
   private unread: Set<InstanceId> | null = null;
   private snapshotGeneration = 0;
-  private manifestWatched = false;
   private readonly signedInListeners = new Set<(instanceId: InstanceId) => void>();
   /** The newest read that said plainly whether each engine is signed in, by the order reads began: a read that does not
    * say, or began before the one kept, keeps it. */
@@ -202,19 +230,7 @@ export class ProviderRegistry {
     this.driversByKind = new Map(drivers.map((d) => [d.driverKind, d]));
   }
 
-  private watchModelManifest(): void {
-    if (this.manifestWatched) return;
-    this.manifestWatched = true;
-    modelManifest().onChange(() => {
-      for (const instance of this.instances()) {
-        if (MANIFEST_REBUILT_DRIVERS.has(instance.driverKind)) void this.refreshModels(instance.instanceId).catch(() => {});
-      }
-    });
-    startModelManifestRefresh();
-  }
-
   async load(configs: InstanceConfigMap, decorate?: (instance: ProviderInstance) => ProviderInstance) {
-    this.watchModelManifest();
     const slots = [...this.byId.keys()];
     const loaded = await Promise.all(
       Object.entries(configs).map(async ([instanceId, entry]) => {
@@ -258,13 +274,13 @@ export class ProviderRegistry {
       // The RAW config: decodeConfig fills in the driver default, which would flag every instance as overridden.
       const rawCli = cliOfRaw(entry.config);
       if (rawCli) this.cliByInstance.set(instanceId, rawCli);
-      const live = withLocalContext(withUnaskedStops(withOwnSignIns(withEngineHomes(withBotMemoryCap(withEngineMemory(withEngineGate(withTurnScope(await driver.create({
+      const live = withUnaskedStops(withEngineHomes(withBotMemoryCap(withEngineMemory(withEngineGate(withTurnScope(await driver.create({
         instanceId,
         displayName: entry.displayName ?? driver.metadata.displayName,
         environment: entry.environment ?? {},
         enabled: entry.enabled ?? true,
         config,
-      })))))), { entry, config })));
+      })))))));
       this.shareSnapshot(live);
       this.watchTurns(instanceId, live);
       return { instanceId, live: decorate ? decorate(live) : live };

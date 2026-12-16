@@ -14,19 +14,11 @@ import { finishEngineFocus, useEngineFocus } from "@/lib/engine-focus";
 export function engineReady(instance: InstanceInfo): boolean {
   // Only found installed while its checks could not finish: its sign-in is not known yet.
   if (instance.snapshot.unverified === true) return false;
-  if (instance.driverKind === "clineAgent") {
-    return instance.snapshot.state === "available" && instance.snapshot.authenticated === true;
-  }
   return instance.snapshot.state === "available" &&
     ((instance.access === "custom" && !keyOnlyEngine(instance)) || instance.snapshot.authenticated !== false);
 }
 
-const providers: Record<string, string> = {
-  claudeAgent: "Anthropic", codex: "OpenAI", grok: "xAI", grokBuild: "xAI", grokAgent: "xAI",
-  kimiAgent: "Moonshot AI", droidAgent: "Factory",
-  antigravityAgent: "Google", opencodeGo: "OpenCode", qwenAgent: "Qwen",
-  hermesAgent: "Nous Research", clineAgent: "Cline", copilotAgent: "GitHub", commandCodeAgent: "Command Code", minimaxCodeAgent: "MiniMax", qoderAgent: "Qoder", kiroAgent: "Amazon Web Services", devinAgent: "Cognition", piAgent: "pi.dev", mistral: "Mistral AI", mistralVibeAgent: "Mistral AI", minimax: "MiniMax", cerebras: "Cerebras", groq: "Groq", greenference: "Greenference", modelgo: "ModelGo", meta: "Meta", museCode: "Meta", deepseekAgent: "DeepSeek",
-};
+const providers: Record<string, string> = { copilotAgent: "GitHub" };
 
 export function providerName(instance: InstanceInfo): string {
   return providers[instance.driverKind] ?? instance.driverKind;

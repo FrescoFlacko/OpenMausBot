@@ -9,7 +9,7 @@ import { createOwnThreads } from "./own-threads.ts";
 
 const claude = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 const codex: ModelSelection = { instanceId: "codex", model: "gpt-5" };
-const drivers: Record<string, string> = { claude: "claudeAgent", codex: "codex" };
+const drivers: Record<string, string> = { claude: "copilotAgent", codex: "copilotAgent" };
 const REQUEST = "123e4567-e89b-42d3-a456-426614174000";
 
 /** The host's wiring (index.ts): a turn's level has its floors applied, and only the owner may raise one. */
@@ -112,7 +112,7 @@ describe("a thread a bot opens from a conversation takes that conversation's lev
     expect(h.own.levelFor(h.store.bot(lower.id)!, undefined, { botId: opener.id, threadId: chatAt(h.store, opener, "full") })).toBeUndefined();
   });
 
-  it("carries Approve for me and Auto-accept edits, and caps a level at what the thread's engine runs", () => {
+  it("carries Approve for me, and caps Auto-accept edits at what the thread's engine runs", () => {
     const h = host();
     const opener = botAt(h.store, "ask");
     const onCodex = h.store.createBot();
@@ -121,17 +121,16 @@ describe("a thread a bot opens from a conversation takes that conversation's lev
     expect(h.store.taskByThread(opener.id, h.store.createTask(opener.id, "Auto", false, undefined, undefined, h.own.inherited(opener.id, auto).approvalMode)!.threadId))
       .toMatchObject({ approvalMode: "auto", autoApprove: true });
 
-    // Auto-accept edits does not exist on Codex: the teammate's new thread there starts at Ask, as an engine switch would.
+    // GitHub Copilot CLI has no Auto-accept edits: the teammate's new thread there starts at Ask, as an engine switch would.
     const edits = chatAt(h.store, opener, "edits");
     expect(h.own.levelFor(h.store.bot(onCodex.id)!, undefined, { botId: opener.id, threadId: edits })).toBe("ask");
     expect(h.own.approvalFor(h.store.bot(opener.id)!, codex, edits)).toBe("ask");
-    expect(h.own.approvalFor(h.store.bot(opener.id)!, claude(), edits)).toEqual({ from: "edits" });
   });
 
   it("keeps the bot's level when the chat has none of its own, the same, a routine run's, or one still being confirmed", () => {
     const h = host();
     const opener = botAt(h.store, "ask");
-    const teammate = botAt(h.store, "edits", "Helper");
+    const teammate = botAt(h.store, "auto", "Helper");
     const chat = h.store.createTask(opener.id, "No level", false)!.threadId;
     const record = h.store.taskByThread(opener.id, chat)!;
     delete record.approvalMode;
@@ -152,22 +151,6 @@ describe("a thread a bot opens from a conversation takes that conversation's lev
     const confirming = chatAt(h.store, opener, "full");
     h.store.patchBot(opener.id, { approvalGrant: { requestId: REQUEST, mode: "full", phase: "prepared", threadId: confirming, threadOnly: true } });
     expect(h.own.levelFor(h.store.bot(teammate.id)!, undefined, { botId: opener.id, threadId: confirming })).toBeUndefined();
-  });
-
-  it("never copies Custom, and never replaces it: a Custom chat opens Ask threads, a Custom bot's threads keep Custom", () => {
-    const h = host();
-    const opener = h.store.createBot();
-    h.store.patchBot(opener.id, { name: "Codex bot", modelSelection: codex, approvalMode: "full" });
-    const custom = chatAt(h.store, h.store.bot(opener.id)!, "custom");
-    expect(h.own.inherited(opener.id, custom).approvalMode).toEqual({ from: "ask" });
-    h.store.patchBot(opener.id, { approvalMode: "custom" });
-    expect(h.own.inherited(opener.id, custom).approvalMode).toBeUndefined();
-
-    // A teammate on Custom keeps its own configuration whatever the chat handing it work is set to.
-    const sender = botAt(h.store, "ask", "Sender");
-    for (const mode of ["full", "auto", "ask"] as const) {
-      expect(h.own.levelFor(h.store.bot(opener.id)!, undefined, { botId: sender.id, threadId: chatAt(h.store, sender, mode) })).toBeUndefined();
-    }
   });
 
   it("lets no guest or non-owner raise a level: a guest-driven chat opens Ask threads, and anyone else's at most the bot's", () => {

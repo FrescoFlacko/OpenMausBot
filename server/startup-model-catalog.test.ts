@@ -1,16 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
 import type { ModelCatalog, ProviderDriver, ProviderInstance, SendTurnInput } from "./contracts.ts";
 import { createAcpDriver, type AcpSupport } from "./drivers/acp/core.ts";
-import { createOpenCodeDriver } from "./drivers/acp/opencode-go.ts";
 import { ProviderRegistry } from "./harness/registry.ts";
 import * as procs from "./procs.ts";
 import { holdUntilFirstEngineRead, holdUntilStartupRead } from "./first-engine-read.ts";
-import { CodexDriver } from "./drivers/codex.ts";
 import { openStartupModelCatalog, readStartupModelCache, startupRefreshNow, startupRefreshTurn, readStartupModelCacheEntry, STARTUP_MODEL_CACHE_FRESH_MS, unconfirmedModelCatalog, writeStartupModelCache } from "./startup-model-catalog.ts";
 
 /** A box above the small line, whatever machine runs the tests: the small box's own paths are tested with explicit sizes. */
@@ -258,81 +255,6 @@ describe("startup model catalogs", () => {
     const saved = readStartupModelCacheEntry("observed-at");
     expect(saved?.catalog).toEqual(FRESH);
     expect(saved?.checkedAt).toBeLessThanOrEqual(refreshStartedAt);
-  });
-
-  it("a later start of Codex on a fresh list starts no app-server; on an older one it does, once the first engine is read", async () => {
-    seedBots();
-    const appServers = () => spawn.mock.calls.filter(([, args]) => (args as string[] | undefined)?.[0] === "app-server").length;
-    const spawn = vi.spyOn(procs, "spawnCli").mockImplementation(() => { throw new Error("spawned"); });
-    const start = () => CodexDriver.create({ instanceId: "codex-later", displayName: "Codex", environment: {}, enabled: true, config: CodexDriver.defaultConfig() });
-    writeStartupModelCache("codex-later", CACHED);
-    const fresh = await start();
-    expect(fresh.models).toEqual(CACHED);
-    expect(fresh.startupModelRefresh).toBeUndefined();
-    expect(appServers()).toBe(0);
-    await fresh.dispose();
-    writeStartupModelCache("codex-later", CACHED, STALE);
-    const stale = await start();
-    await stale.startupModelRefresh;
-    expect(appServers()).toBe(1);
-    await stale.dispose();
-  });
-
-  it.each([
-    { configAge: "newer", offsetSeconds: 1, refresh: true },
-    { configAge: "equal", offsetSeconds: 0, refresh: false },
-    { configAge: "older", offsetSeconds: -1, refresh: false },
-    { configAge: "missing", offsetSeconds: undefined, refresh: false },
-  ])("refreshes OpenCode on restart only when its global config is newer ($configAge)", async ({ configAge, offsetSeconds, refresh }) => {
-    seedBots();
-    const instanceId = `opencode-restart-${configAge}`;
-    const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
-    const modelId = "studio-local/qwen3.5:9b";
-    const loadCatalog = vi.fn(async () => ({
-      ...CACHED,
-      options: [...CACHED.options, { id: modelId, label: "Qwen3.5 9B" }],
-    }));
-    const driver = createOpenCodeDriver(loadCatalog, { everyMs: Infinity, liveLists: [] });
-    const configHome = mkdtempSync(join(tmpdir(), "omb-opencode-restart-"));
-    const release = holdUntilFirstEngineRead();
-    let instance: ProviderInstance | undefined;
-    try {
-      if (offsetSeconds !== undefined) {
-        const configDir = join(configHome, "opencode");
-        const configPath = join(configDir, "opencode.json");
-        mkdirSync(configDir);
-        writeFileSync(configPath, JSON.stringify({
-          provider: { "studio-local": { models: { "qwen3.5:9b": { name: "Qwen3.5 9B" } } } },
-        }));
-        const mtimeSeconds = checkedAt / 1000 + offsetSeconds;
-        utimesSync(configPath, mtimeSeconds, mtimeSeconds);
-      }
-      instance = await driver.create({
-        instanceId,
-        displayName: "OpenCode",
-        environment: { XDG_CONFIG_HOME: configHome },
-        enabled: true,
-        config: driver.defaultConfig(),
-      });
-      expect(instance.models).toEqual(CACHED);
-      expect(loadCatalog).toHaveBeenCalledTimes(0);
-      if (refresh) {
-        expect(instance.startupModelRefresh).toEqual(expect.any(Promise));
-        release();
-        await instance.startupModelRefresh;
-        expect(loadCatalog).toHaveBeenCalledTimes(1);
-        expect(instance.models.options.map(({ id }) => id)).toContain(modelId);
-        expect(readStartupModelCache(instanceId)?.options.map(({ id }) => id)).toContain(modelId);
-      } else {
-        expect(instance.startupModelRefresh).toBeUndefined();
-        expect(readStartupModelCacheEntry(instanceId)).toMatchObject({ catalog: CACHED, checkedAt });
-      }
-    } finally {
-      release();
-      await instance?.dispose();
-      rmSync(configHome, { recursive: true, force: true });
-    }
   });
 
   it("still waits for discovery on the first run, when nothing is cached", async () => {

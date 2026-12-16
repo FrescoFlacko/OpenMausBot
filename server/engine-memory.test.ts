@@ -1,12 +1,9 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TurnNotStartedError, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener, type SendTurnInput } from "./contracts.ts";
 import {
-  BOT_TURN_GIVES_WAY_MS, BROWSER_BYTES, CHAT_RUNTIME_KINDS, EngineMemory, memoryStallText, memoryStillWaitingText, memoryStopped, memoryStopText, memoryWaitText, PressureLedger, processGroupBytes, readHostMemory,
+  BOT_TURN_GIVES_WAY_MS, BROWSER_BYTES, EngineMemory, memoryStallText, memoryStillWaitingText, memoryStopped, memoryStopText, memoryWaitText, PressureLedger, processGroupBytes, readHostMemory,
   withEngineMemory, type HostMemory,
 } from "./engine-memory.ts";
 import { OOM_SCORE, protectSupervisor, spawnBotWork, spawnWithOomScore } from "./oom-score.ts";
@@ -389,7 +386,7 @@ describe("running short", () => {
     expect(h.memory.stopText("e")).toBe(memoryStopText(false));
     expect(memoryStopText(false)).toBe("Ran out of room, so I stopped this task to keep everything else running.");
     expect(memoryStopText(true)).toBe("Ran out of room, so I closed the browser to keep everything else running.");
-    expect([memoryStopped(`${memoryStopText(true)} (opencodeGo exited null)`), memoryStopped(memoryStopText(false)), memoryStopped("the run ended without a result")]).toEqual([true, true, false]);
+    expect([memoryStopped(`${memoryStopText(true)} (copilotAgent exited null)`), memoryStopped(memoryStopText(false)), memoryStopped("the run ended without a result")]).toEqual([true, true, false]);
     // Within the cooldown, the next tick stops nothing more.
     h.memory.tick();
     await settle();
@@ -777,7 +774,7 @@ describe("bots' browsers", () => {
   });
 });
 
-function fakeInstance(driverKind = "opencodeGo") {
+function fakeInstance(driverKind = "copilotAgent") {
   const listeners = new Set<RuntimeEventListener>();
   const sent: string[] = [];
   let modelsRead = 0;
@@ -812,7 +809,7 @@ describe("an engine's adapter on a Cloud home", () => {
     decorated.adapter.onEvent((event) => seen.push(event));
     const turn = decorated.adapter.sendTurn({ threadId: "t1", text: "hi" } as SendTurnInput);
     await settle();
-    expect(seen).toEqual([expect.objectContaining({ type: "runtime.notice", threadId: "t1", provider: "opencodeGo", message: memoryWaitText(1) })]);
+    expect(seen).toEqual([expect.objectContaining({ type: "runtime.notice", threadId: "t1", provider: "copilotAgent", message: memoryWaitText(1) })]);
     await decorated.adapter.interruptTurn("t1");
     await expect(turn).rejects.toBeInstanceOf(TurnNotStartedError);
     expect(sent).toEqual([]);
@@ -842,12 +839,12 @@ describe("an engine's adapter on a Cloud home", () => {
     h.state.available = 50 * MB;
     h.memory.tick();
     await settle();
-    fake.emit({ threadId: "b", turnId: "turn-b", type: "runtime.error", message: "opencodeGo exited null before the prompt result" });
+    fake.emit({ threadId: "b", turnId: "turn-b", type: "runtime.error", message: "copilotAgent exited null before the prompt result" });
     fake.emit({ threadId: "b", turnId: "turn-b", type: "turn.completed", ok: false, stopReason: "exit_before_result" });
     await settle();
     expect(seen.map((event) => event.type === "runtime.error" ? event.message : event.type)).toEqual([
-      `${memoryStopText(false)} (opencodeGo exited null before the prompt result)`, "turn.completed"]);
-    expect(seen[0]).toMatchObject({ text: { key: "chat.notice.memoryReclaimedTaskDetail", params: { detail: "opencodeGo exited null before the prompt result" } } });
+      `${memoryStopText(false)} (copilotAgent exited null before the prompt result)`, "turn.completed"]);
+    expect(seen[0]).toMatchObject({ text: { key: "chat.notice.memoryReclaimedTaskDetail", params: { detail: "copilotAgent exited null before the prompt result" } } });
     expect(h.memory.stopText("b")).toBeNull();
     // An engine that ends its turn without an error of its own: the reason comes first.
     h.oomKill();
@@ -887,33 +884,6 @@ describe("an engine's adapter on a Cloud home", () => {
       fake.emit({ threadId: "b", turnId: "turn-b", type: "turn.completed", ok: true, stopReason: null });
       fake.emit({ threadId: "a", turnId: "turn-a", type: "turn.completed", ok: true, stopReason: null });
     }
-  });
-
-  it("makes a chat-runtime turn wait for memory, as its MCP servers need it", async () => {
-    const h = host({ available: 300 * MB });
-    h.memory.turnStarted("busy"); h.spawn("busy");
-    const { instance, sent } = fakeInstance("openai-compat");
-    const decorated = withEngineMemory(instance, h.memory);
-    const seen: RuntimeEvent[] = [];
-    decorated.adapter.onEvent((event) => seen.push(event));
-    const turn = decorated.adapter.sendTurn({ threadId: "t1", text: "hi" } as SendTurnInput);
-    await settle();
-    expect(seen).toEqual([expect.objectContaining({ type: "runtime.notice", threadId: "t1", provider: "openai-compat", message: memoryWaitText(1) })]);
-    expect(sent).toEqual([]);
-    await decorated.adapter.interruptTurn("t1");
-    await expect(turn).rejects.toBeInstanceOf(TurnNotStartedError);
-  });
-
-  it("gates every engine built on the chat runtime", () => {
-    const drivers = join(dirname(fileURLToPath(import.meta.url)), "drivers");
-    const kinds = readdirSync(drivers).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts")).flatMap((file) => {
-      const source = readFileSync(join(drivers, file), "utf8");
-      if (!source.includes("createOpenAIChatRuntime(")) return [];
-      const kind = /driverKind: "([^"]+)"/.exec(source)?.[1] ?? /DRIVER_KIND = "([^"]+)"/.exec(source)?.[1];
-      return kind ? [kind] : [`no kind found in ${file}`];
-    });
-    expect(kinds.length).toBeGreaterThanOrEqual(8);
-    expect(kinds.filter((kind) => !CHAT_RUNTIME_KINDS.has(kind))).toEqual([]);
   });
 
   it("leaves engines that start no process of their own, and every engine where the gate is off, as they are", () => {

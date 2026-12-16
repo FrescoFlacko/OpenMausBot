@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { expect, it } from "vitest";
 import { waitForExit } from "./cleanup.ts";
 
-it.each(["fake-acp-cli.ts", "fake-claude-cli.ts", "fake-codex-app-server.ts"])(
+it.each(["fake-acp-cli.ts"])(
   "%s exits when its parent dies even if ppid stays unchanged",
   async (file) => {
     const childCode = [
@@ -12,14 +12,12 @@ it.each(["fake-acp-cli.ts", "fake-claude-cli.ts", "fake-codex-app-server.ts"])(
       "await import(" + JSON.stringify(new URL(file, import.meta.url).href) + ");",
       'setTimeout(() => console.log("FAKE_READY"), 750);',
     ].join("\n");
-    const prompt = file === "fake-acp-cli.ts"
-      ? { jsonrpc: "2.0", id: 1, method: "session/prompt", params: { sessionId: "fixture", prompt: [] } }
-      : { type: "user", message: { role: "user", content: "Hold this fixture turn." } };
+    const prompt = { jsonrpc: "2.0", id: 1, method: "session/prompt", params: { sessionId: "fixture", prompt: [] } };
     const parent = spawn(process.execPath, ["--input-type=module", "-e", [
       'import { spawn } from "node:child_process";',
       'const child = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", ' + JSON.stringify(childCode) + '], {',
       '  stdio: ["pipe", "inherit", "inherit"],',
-      '  env: { ...process.env, FAKE_ACP_MODE: "hang", FAKE_CLAUDE_MODE: "hang", FAKE_CODEX_MODE: "happy" },',
+      '  env: { ...process.env, FAKE_ACP_MODE: "hang" },',
       '});',
       'console.log("FAKE_PID:" + child.pid);',
       "child.stdin.write(" + JSON.stringify(JSON.stringify(prompt) + "\n") + ");",

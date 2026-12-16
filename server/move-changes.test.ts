@@ -27,8 +27,6 @@ describe("the places a skill reads that lending never opens", () => {
 describe("a model engine on this computer", () => {
   it("is one at a loopback or private address, named as the app names it", () => {
     expect(localEngine({ displayName: "Ollama", config: { url: "http://127.0.0.1:11434/v1" } }, "openai-compat-1")).toBe("Ollama");
-    expect(localEngine({ config: { url: "http://192.168.1.20:1234/v1", catalog: "lmstudio" } }, "openai-compat-2")).toBe("LM Studio");
-    expect(localEngine({ config: { url: "http://localhost:11434/v1", catalog: "ollama" } }, "x")).toBe("Ollama");
     expect(localEngine({ displayName: "Tailnet box", config: { url: "http://gpu.tail1234.ts.net:8080/v1" } }, "x")).toBe("Tailnet box");
   });
   it("is none at a public address, or without one", () => {

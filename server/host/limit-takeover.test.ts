@@ -7,9 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
-import { LimitFailovers } from "../limit-failover.ts";
 import { LimitResetClock, UNNAMED_LIMIT_MS } from "../limit-resets.ts";
-import { parseCodexUsage, parseOpenCodeUsage } from "../plan-usage.ts";
 import { MODEL_HOLD_MS, SIGNED_OUT_RECHECK_MS, SIGNED_OUT_REPEAT_MS, createLimitTakeover, signedOutStop, type LimitTakeoverDeps, type TakeoverEngine } from "./limit-takeover.ts";
 
 const NOW = Date.parse("2026-10-27T10:00:00Z");
@@ -101,35 +99,7 @@ describe("which AI carries on while one is limited", () => {
     ]);
   });
 
-  it("keeps a bot on OpenCode Zen's free models while only the Go subscription's meter is full", () => {
-    const openCode = engine("opencode", "opencode", ["opencode-go/kimi-k2", "opencode/big-pickle"]);
-    const clock = new LimitResetClock({ accounts: () => [{ id: "opencode", name: "OpenCode", driver: "opencode", environment: {} }], now: () => NOW });
-    clock.noteUsage({ fetchedAt: new Date(NOW).toISOString(), providers: [{ id: "opencode", name: "OpenCode", driver: "opencode", ok: true, error: null,
-      ...parseOpenCodeUsage({ usage: { rolling: { percent: 100, resetsAt: new Date(NOW + HOUR).toISOString() }, weekly: { percent: 50, resetsAt: new Date(NOW + 48 * HOUR).toISOString() } } }) }] });
-    const { instance } = takeover({ engines: () => [openCode, CLAUDE, CODEX], blockedUntil: (id, model) => clock.blockedUntil(id, model), resetAt: (id, model) => clock.resetAt(id, model),
-      holdScope: (id, model) => clock.holdScope(id, model), chosen: () => [on("claude", "claude-opus-5-5")] });
-    expect(instance.heldAtStart(KAI, on("opencode", "opencode/big-pickle")), "a free model has its own allowance").toBeNull();
-    // The Go subscription's meter holds the Go models only: model scope, so the instance's other providers still serve.
-    expect(instance.heldAtStart(KAI, on("opencode", "opencode-go/kimi-k2"))).toEqual({ scope: "model", resetsAt: NOW + HOUR });
-    const chosen = takeover({ engines: () => [openCode, CLAUDE, CODEX], blockedUntil: (id, model) => clock.blockedUntil(id, model), chosen: () => [on("opencode", "opencode/big-pickle")] }).instance;
-    expect(chosen.backups("kai", on("claude", "claude-opus-5-5"))[0], "a free model the person chose still carries on for another AI").toEqual(on("opencode", "opencode/big-pickle"));
-    clock.noteRefusal("opencode", NOW + HOUR / 2);
-    const free = instance.heldAtStart(KAI, on("opencode", "opencode/big-pickle"));
-    expect(free?.resetsAt, "a refused free model waits for the refusal's reset, not the Go meter's later one").toBe(clock.blockedUntil("opencode", "opencode/big-pickle"));
-    expect(free?.resetsAt).toBeLessThan(NOW + HOUR);
-    expect(instance.heldAtStart(KAI, on("opencode", "opencode-go/kimi-k2"))?.scope, "an engine-wide refusal still holds the account").toBe("engine");
-  });
 
-  it("carries a full Go meter over to a Zen model of the same OpenCode instance", () => {
-    const openCode = engine("opencode", "opencode", ["opencode-go/kimi-k2", "opencode/big-pickle"]);
-    const clock = new LimitResetClock({ accounts: () => [{ id: "opencode", name: "OpenCode", driver: "opencode", environment: {} }], now: () => NOW });
-    clock.noteUsage({ fetchedAt: new Date(NOW).toISOString(), providers: [{ id: "opencode", name: "OpenCode", driver: "opencode", ok: true, error: null,
-      ...parseOpenCodeUsage({ usage: { rolling: { percent: 100, resetsAt: new Date(NOW + HOUR).toISOString() }, weekly: { percent: 50, resetsAt: new Date(NOW + 48 * HOUR).toISOString() } } }) }] });
-    const taken = takeover({ engines: () => [openCode, CLAUDE, CODEX], blockedUntil: (id, model) => clock.blockedUntil(id, model), resetAt: (id, model) => clock.resetAt(id, model),
-      holdScope: (id, model) => clock.holdScope(id, model), chosen: () => [] }).instance
-      .takeoverAtStart(KAI, on("opencode", "opencode-go/kimi-k2"), [on("opencode", "opencode/big-pickle")]);
-    expect(taken).toEqual({ to: on("opencode", "opencode/big-pickle"), scope: "model", resetsAt: NOW + HOUR });
-  });
 
   it("carries on only with a backup the person chose, one that bills each use included", () => {
     const apiClaude = engine("claude-api", "claudeAgent", ["claude-opus-5-5"], { access: "api" });
@@ -181,15 +151,12 @@ describe("which AI carries on while one is limited", () => {
       .toEqual([on("opencode", "go-default")]);
     const fewerTools = engine("claude", "claudeAgent", ["claude-opus-5-5"], { capabilities: { agentsMcp: true } as unknown as TakeoverEngine["capabilities"] });
     expect(takeover({ engines: () => [fewerTools, CODEX], ...claudeChosen }).instance.backups("kai", on("codex", "gpt-6"))).toEqual([]);
-    const secondCodex = engine("codex-2", "codex", ["gpt-6"]);
-    expect(takeover({ engines: () => [CODEX, secondCodex], chosen: () => [on("codex-2", "gpt-6")] }).instance.backups("kai", on("codex", "gpt-6")),
+    const copilot = engine("copilot", "copilotAgent", ["gpt-6"]), secondCopilot = engine("copilot-2", "copilotAgent", ["gpt-6"]);
+    expect(takeover({ engines: () => [copilot, secondCopilot], chosen: () => [on("copilot-2", "gpt-6")] }).instance.backups("kai", on("copilot", "gpt-6")),
       "never another sign-in to the same plan").toEqual([]);
-    const keyed = { "codex-2": { environment: { OPENAI_API_KEY: "sk-test" } } } as unknown as InstanceConfigMap;
-    expect(takeover({ engines: () => [CODEX, secondCodex], configs: () => keyed, chosen: () => [on("codex-2", "gpt-6")] }).instance.backups("kai", on("codex", "gpt-6")),
-      "a pay-per-use key on the same AI is fine as a backup the person chose").toEqual([on("codex-2", "gpt-6")]);
-    const mainKeyed = { codex: { environment: { OPENAI_API_KEY: "sk-test" } } } as unknown as InstanceConfigMap;
-    expect(takeover({ engines: () => [CODEX, secondCodex], configs: () => mainKeyed, chosen: () => [on("codex-2", "gpt-6")] }).instance.backups("kai", on("codex", "gpt-6")),
-      "a subscription sign-in may take over from a pay-per-use key on the same AI").toEqual([on("codex-2", "gpt-6")]);
+    const keyed = { "copilot-2": { access: "api" } } as unknown as InstanceConfigMap;
+    expect(takeover({ engines: () => [copilot, secondCopilot], configs: () => keyed, chosen: () => [on("copilot-2", "gpt-6")] }).instance.backups("kai", on("copilot", "gpt-6")),
+      "GitHub Copilot signs in only with an account, so a key does not make it another plan").toEqual([]);
   });
 
   it("has none for an AI it doesn't know", () => {
@@ -199,10 +166,9 @@ describe("which AI carries on while one is limited", () => {
   it("says why it left out each backup the person chose, and leaves the choice as it was", () => {
     const unread = engine("kimi", "kimiAgent", ["auto"], { snapshot: { state: "unavailable", reason: "not read yet" } });
     const fewerTools = engine("claude", "claudeAgent", ["claude-opus-5-5"], { capabilities: { agentsMcp: true } as unknown as TakeoverEngine["capabilities"] });
-    const secondCodex = engine("codex-2", "codex", ["gpt-6"]);
-    const chosen = [on("codex", "gpt-6-mini"), on("gone", "m"), on("kimi", "auto"), on("codex-2", "gpt-6"), on("claude", "claude-opus-5-5"),
+    const chosen = [on("codex", "gpt-6-mini"), on("gone", "m"), on("kimi", "auto"), on("claude", "claude-opus-5-5"),
       on("opencode", "go-gone"), on("opencode", "go-default"), on("kimi", "auto")];
-    const { instance } = takeover({ engines: () => [CODEX, unread, secondCodex, fewerTools, GO], chosen: () => chosen });
+    const { instance } = takeover({ engines: () => [CODEX, unread, fewerTools, GO], chosen: () => chosen });
     const weighed = instance.weighBackups("kai", on("codex", "gpt-6"));
     expect(weighed.backups).toEqual([on("opencode", "go-default")]);
     expect(weighed.backups).toEqual(instance.backups("kai", on("codex", "gpt-6")));
@@ -210,7 +176,6 @@ describe("which AI carries on while one is limited", () => {
       { selection: on("codex", "gpt-6-mini"), why: "limited" },
       { selection: on("gone", "m"), why: "not-configured" },
       { selection: on("kimi", "auto"), why: "not-ready", detail: "not read yet" },
-      { selection: on("codex-2", "gpt-6"), why: "same-plan" },
       { selection: on("claude", "claude-opus-5-5"), why: "missing-capability", detail: "This backup can't continue work: it lacks this AI's tools or attachments." },
       { selection: on("opencode", "go-gone"), why: "unknown-model" },
     ]);
@@ -622,43 +587,4 @@ it("sends a signed-out AI's turns only to the backups a turn its AI never starte
   expect(instance.backups("kai", on("codex", "gpt-6")), "a usage limit's backups stay its own").toEqual([on("opencode", "go-default")]);
   startup = [on("codex", "gpt-6")];
   expect(instance.heldAtStart(KAI, on("claude", "claude-opus-5-5"))).toEqual({ scope: "signed-out" });
-});
-
-describe("a conversation moved off Codex while its window was full", () => {
-  const rolling = (credits?: unknown) => ({ fetchedAt: new Date(NOW).toISOString(), providers: [{ id: "codex", name: "Codex", driver: "codex", ok: true, error: null, ...parseCodexUsage({
-    rate_limit: { secondary_window: { used_percent: 100, limit_window_seconds: 7 * 86400, reset_at: Math.floor((NOW + 90 * HOUR) / 1000) } },
-    ...(credits ? { credits } : {}),
-  }) }] });
-
-  function moved(refused = false) {
-    const dir = freshDir();
-    const now = { at: NOW };
-    const clock = new LimitResetClock({ accounts: () => [{ id: "codex", name: "Codex", driver: "codex", environment: {} }], now: () => now.at });
-    clock.noteUsage(rolling());
-    if (refused) clock.noteLimit("codex", NOW + 2 * HOUR);
-    let current = on("claude", "claude-sonnet-5");
-    const failovers = new LimitFailovers({ file: join(dir, "limit-failovers.json"), now: () => now.at, blockedUntil: (id, model) => clock.blockedUntil(id, model),
-      threadModel: () => current, switchBack: (row) => { current = row.from; return true; }, note: () => {}, engineName: (id) => NAMES[id] ?? id });
-    const { instance } = takeover({ chosen: () => [on("claude", "claude-sonnet-5")], blockedUntil: (id, model) => clock.blockedUntil(id, model),
-      resetAt: (id, model) => clock.resetAt(id, model), meterOnly: (id, model) => clock.meterOnly(id, model), record: (row) => failovers.record(row), now: () => now.at }, dir);
-    const codexOn = on("codex", "gpt-6");
-    const held = instance.heldAtStart(KAI, codexOn);
-    expect(held).toMatchObject({ scope: "engine" });
-    instance.carriedOn(KAI, "t1", codexOn, on("claude", "claude-sonnet-5"), held!);
-    current = on("claude", "claude-sonnet-5");
-    return { clock, failovers, instance, now, codexOn, held: held! };
-  }
-
-  it("goes back at its next turn once credits appear, though the window is still full", () => {
-    const { clock, failovers } = moved();
-    expect(failovers.restore("kai", "t1"), "the meter still holds Codex").toBe(false);
-    clock.noteUsage(rolling({ has_credits: true, unlimited: false, balance: "12.50" }));
-    expect(failovers.restore("kai", "t1")).toBe(true);
-  });
-
-  it("stays on the backup after a refusal from Codex itself, credits or not", () => {
-    const { clock, failovers } = moved(true);
-    clock.noteUsage(rolling({ has_credits: true, unlimited: false, balance: "12.50" }));
-    expect(failovers.restore("kai", "t1")).toBe(false);
-  });
 });

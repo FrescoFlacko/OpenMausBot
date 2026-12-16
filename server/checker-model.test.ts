@@ -6,22 +6,27 @@ import type { SelectableInstance } from "./default-model-selection.ts";
 const ai = (instanceId: string, driverKind: string, model: string, extra: Partial<SelectableInstance> = {}): SelectableInstance => ({
   instanceId, driverKind, snapshot: { state: "available", authenticated: true }, models: { default: model, options: [{ id: model, label: model }] }, ...extra,
 });
-const claude = ai("claude", "claudeAgent", "claude-default");
-const work = ai("claude-work", "claudeAgent", "claude-work-default");
-const codex = ai("codex", "codex", "codex-default");
+const copilot = ai("githubCopilot", "copilotAgent", "auto");
+const other = ai("other", "otherAgent", "other-default");
 
 describe("otherProviderSelection", () => {
-  it("picks another provider's model, never a second account of the same provider", () => {
-    expect(otherProviderSelection([claude, work, codex], { instanceId: "claude", model: "claude-default" })).toEqual({ instanceId: "codex", model: "codex-default" });
-    expect(otherProviderSelection([codex, claude], { instanceId: "codex", model: "codex-default" })).toEqual({ instanceId: "claude", model: "claude-default" });
+  it("picks another provider's model when one is ready", () => {
+    expect(otherProviderSelection([copilot, other], { instanceId: "githubCopilot", model: "auto" })).toEqual({ instanceId: "other", model: "other-default" });
   });
 
-  it("is null with only one provider ready: signed out, turned off, refused or OpenCode's free backup do not count", () => {
-    const signedOut = { ...codex, snapshot: { state: "available" as const, authenticated: false } };
-    const off = { ...codex, enabled: false };
-    const free = ai("opencodeGo", "opencodeGo", "free-model", { snapshot: { state: "available", authenticated: true, freeFallback: true } });
-    expect(otherProviderSelection([claude, work], { instanceId: "claude", model: "claude-default" })).toBeNull();
-    for (const other of [signedOut, off, free]) expect(otherProviderSelection([claude, other], { instanceId: "claude", model: "claude-default" })).toBeNull();
-    expect(otherProviderSelection([claude, codex], { instanceId: "claude", model: "claude-default" }, { refusal: (instance) => instance.instanceId === "codex" ? "blocked" : undefined })).toBeNull();
+  it("falls back to the same provider when no other is ready: signed out, turned off, refused or free backup do not count", () => {
+    const signedOut = { ...other, snapshot: { state: "available" as const, authenticated: false } };
+    const off = { ...other, enabled: false };
+    const free = ai("free", "freeAgent", "free-model", { snapshot: { state: "available", authenticated: true, freeFallback: true } });
+    for (const candidate of [signedOut, off, free]) {
+      expect(otherProviderSelection([copilot, candidate], { instanceId: "githubCopilot", model: "auto" })).toEqual({ instanceId: "githubCopilot", model: "auto" });
+    }
+    expect(otherProviderSelection([copilot, other], { instanceId: "githubCopilot", model: "auto" }, { refusal: (instance) => instance.instanceId === "other" ? "blocked" : undefined }))
+      .toEqual({ instanceId: "githubCopilot", model: "auto" });
+  });
+
+  it("is null when nothing is ready", () => {
+    const signedOut = { ...copilot, snapshot: { state: "available" as const, authenticated: false } };
+    expect(otherProviderSelection([signedOut], { instanceId: "githubCopilot", model: "auto" })).toBeNull();
   });
 });

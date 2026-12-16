@@ -174,7 +174,7 @@ describe("the bars", () => {
   });
 
   it("ring the plain header button: light green while every window has room, amber when any is low, red at the limit", () => {
-    const active = { instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", access: "subscription", snapshot: { state: "available", authenticated: true },
+    const active = { instanceId: "claude", driverKind: "copilotAgent", displayName: "Claude", access: "subscription", snapshot: { state: "available", authenticated: true },
       models: { default: "sonnet", options: [{ id: "sonnet", label: "Claude Sonnet 5" }] }, capabilities: { effortLevels: ["low", "high"] } } as InstanceInfo;
     const ringed = (limit: EngineLimit | null, effort?: "high") => {
       serve(limit ? [limit] : []);

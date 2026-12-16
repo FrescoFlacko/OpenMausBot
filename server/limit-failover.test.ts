@@ -5,39 +5,27 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { failoverLine, LimitFailovers, limitBackupAllowed, type LimitFailover } from "./limit-failover.ts";
 
-const claude = { instanceId: "claude", driverKind: "claudeAgent" };
 const NOW = Date.parse("2026-10-19T10:00:00Z");
 const HOUR = 3_600_000;
 
 describe("limitBackupAllowed", () => {
-  it("never rotates to another sign-in of the same subscription engine", () => {
-    expect(limitBackupAllowed(claude, claude)).toBe(false);
-    expect(limitBackupAllowed(claude, { instanceId: "claude-work", driverKind: "claudeAgent" }, {})).toBe(false);
-    expect(limitBackupAllowed({ instanceId: "codex", driverKind: "codex" }, { instanceId: "codex-2", driverKind: "codex" })).toBe(false);
+  const copilot = { instanceId: "githubCopilot", driverKind: "copilotAgent" };
+  const work = { instanceId: "githubCopilot-work", driverKind: "copilotAgent" };
+
+  it("never rotates to another sign-in of GitHub Copilot, whatever either side's access says", () => {
+    expect(limitBackupAllowed(copilot, copilot)).toBe(false);
+    expect(limitBackupAllowed(copilot, work, {})).toBe(false);
+    expect(limitBackupAllowed(copilot, work, { access: "api" })).toBe(false);
+    expect(limitBackupAllowed(copilot, work, {}, { access: "api" })).toBe(false);
   });
 
-  it("never moves an Antigravity account's turn to another Google account at its limit, whatever that account's environment holds", () => {
-    const google = { instanceId: "antigravity", driverKind: "antigravityAgent" };
-    const other = { instanceId: "antigravity-work", driverKind: "antigravityAgent" };
-    expect(limitBackupAllowed(google, other, {})).toBe(false);
-    expect(limitBackupAllowed(google, other, { environment: { ANTHROPIC_API_KEY: "sk-test", OPENAI_API_KEY: "sk-test" } })).toBe(false);
-    expect(limitBackupAllowed(google, other, { access: "api" })).toBe(false);
-    expect(limitBackupAllowed(google, claude)).toBe(true);
+  it("allows another engine", () => {
+    expect(limitBackupAllowed(copilot, { instanceId: "other", driverKind: "otherAgent" })).toBe(true);
   });
 
-  it("allows another engine, or the same engine on a pay-per-use key", () => {
-    expect(limitBackupAllowed(claude, { instanceId: "codex", driverKind: "codex" })).toBe(true);
-    expect(limitBackupAllowed(claude, { instanceId: "claude-api", driverKind: "claudeAgent" }, { environment: { ANTHROPIC_API_KEY: "sk-test" } })).toBe(true);
-    expect(limitBackupAllowed(claude, { instanceId: "claude-api", driverKind: "claudeAgent" }, { access: "api" })).toBe(true);
-    expect(limitBackupAllowed(claude, { instanceId: "claude-api", driverKind: "claudeAgent" }, { environment: { ANTHROPIC_API_KEY: " " } })).toBe(false);
-  });
-
-  it("lets a subscription sign-in take over when the engine at its limit is a pay-per-use key", () => {
-    const subscription = { instanceId: "claude-plan", driverKind: "claudeAgent" };
-    expect(limitBackupAllowed(claude, subscription, {}, { environment: { ANTHROPIC_API_KEY: "sk-test" } })).toBe(true);
-    expect(limitBackupAllowed(claude, subscription, {}, { access: "api" })).toBe(true);
-    expect(limitBackupAllowed(claude, subscription, {}, { environment: { ANTHROPIC_API_KEY: " " } })).toBe(false);
-    expect(limitBackupAllowed(claude, subscription, {}, {})).toBe(false);
+  it("lets a pay-per-use key of an engine without subscription sign-ins take over", () => {
+    const keyed = { instanceId: "keyed", driverKind: "otherAgent" };
+    expect(limitBackupAllowed({ instanceId: "keyed-2", driverKind: "otherAgent" }, keyed, { access: "api" })).toBe(true);
   });
 });
 

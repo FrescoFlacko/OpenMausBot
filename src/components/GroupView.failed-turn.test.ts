@@ -26,10 +26,9 @@ const { RoomToolChip } = await import("./GroupView");
 const { FailedTurnRow } = await import("./ChatView");
 
 const claude = {
-  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude",
+  instanceId: "claude", driverKind: "copilotAgent", displayName: "Claude",
   snapshot: { state: "available", authenticated: false },
-  install: { command: { darwin: "npm i -g x", linux: "npm i -g x", win32: "npm i -g x" }, signInCommand: "claude /login", server: { package: "@anthropic-ai/claude-code" } },
-  authentication: { method: "paste-code" },
+  install: { command: { darwin: "npm i -g x", linux: "npm i -g x", win32: "npm i -g x" }, signInCommand: "copilot login", server: { package: "@github/copilot" } },
   models: { default: "sonnet", options: [] },
 } as InstanceInfo;
 fixture.instances = [claude];
@@ -50,7 +49,7 @@ describe("a member's failed turn in a room", () => {
     expect(markup).toContain("Claude isn&#x27;t signed in yet. Sign in below, then send your message again.");
     expect(markup).toContain("Sign in to Claude");
     expect(markup).not.toContain('data-testid="tool-activity"');
-    expect(markup).not.toContain("truncate font-mono");
+    expect(markup).not.toMatch(/font-mono[^>]*>[^<]*Not logged in/);
     const details = markup.indexOf("<details");
     expect(details).toBeGreaterThan(-1);
     expect(markup.indexOf("Not logged in")).toBeGreaterThan(details);

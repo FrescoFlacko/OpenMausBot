@@ -14,16 +14,10 @@ import { productName } from "../../brand.ts";
 import { publishedMessages } from "../../harness/text-items.testkit.ts";
 import { promptSplitFingerprints, writePromptSplitReceipt } from "../prompt-split.ts";
 import { classifyError } from "../retry.ts";
-import { createAcpDriver, skipSubscriptionAuthForLocalInject, type AcpSupport } from "./core.ts";
-import { CustomAcpDriver } from "./custom.ts";
+import { createAcpDriver, type AcpSupport } from "./core.ts";
+import { CopilotAgentDriver } from "./copilot.ts";
 import { acpMediaUri } from "./media-links.ts";
 import { DEFAULT_ACP_PROMPT_IDLE_MS } from "./quiet-status.ts";
-import { openCodePromptUnreachedModel } from "./opencode-go.ts";
-import { GeminiAgentDriver } from "./gemini.ts";
-import { KimiAgentDriver } from "./kimi.ts";
-import { DroidAgentDriver } from "./droid.ts";
-import { QwenAgentDriver } from "./qwen.ts";
-import { antigravityUpdateFilter } from "../antigravity.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { forgetTextOnlyTools } from "../../mcp-text-only.ts";
 import { TurnWatchdog } from "../../turn-watchdog.ts";
@@ -112,26 +106,12 @@ const ClassifiedErrorDriver = createAcpDriver({
       : undefined,
 });
 
-const TextStartDriver = createAcpDriver({
-  ...SELECT_MODEL_SUPPORT,
-  driverKind: "textStartTest",
-  selectModel: undefined,
-  updateFilter: antigravityUpdateFilter,
-});
 
 const CONTROL_PLANE_FIXTURE = {
   OMB_CLOUD_READY_TOKEN: "ready-should-not-leak", OMB_CLOUD_BOOTSTRAP: "bootstrap-should-not-leak",
   OMB_LICENSE_KEY: "license-should-not-leak", OMB_INSTALLATION_CREDENTIAL: "fleet-should-not-leak",
 };
 
-describe("skipSubscriptionAuthForLocalInject", () => {
-  it("is true only for a host:: inject id", () => {
-    expect(skipSubscriptionAuthForLocalInject("omlx::MiniMax-M3-4bit")).toBe(true);
-    expect(skipSubscriptionAuthForLocalInject("unsloth::orcarouter/Qwen3.8-27B-Uncensored-GGUF")).toBe(true);
-    expect(skipSubscriptionAuthForLocalInject("grok-4.6")).toBe(false);
-    expect(skipSubscriptionAuthForLocalInject(undefined)).toBe(false);
-  });
-});
 
 describe("ACP decodeConfig", () => {
   it("resolves a dynamic model catalog when a support provides one", async () => {
@@ -209,27 +189,6 @@ describe("ACP decodeConfig", () => {
     } finally {
       await instance.dispose();
     }
-  });
-  it("gemini defaults to the gemini binary", () => {
-    expect(GeminiAgentDriver.decodeConfig(undefined)).toEqual({ cli: "gemini", fullAuto: false, workspace: undefined });
-  });
-  it("kimi defaults to the kimi binary and declares cross-platform setup", () => {
-    expect(KimiAgentDriver.decodeConfig(undefined)).toEqual({ cli: "kimi", fullAuto: false, workspace: undefined });
-    expect(KimiAgentDriver.install?.command).toMatchObject({
-      darwin: expect.stringContaining("install.sh"),
-      linux: expect.stringContaining("install.sh"),
-      win32: expect.stringContaining("install.ps1"),
-    });
-    expect(KimiAgentDriver.install?.signInCommand).toBe("kimi login");
-  });
-  it("droid defaults to the droid binary and declares cross-platform setup", () => {
-    expect(DroidAgentDriver.decodeConfig(undefined)).toEqual({ cli: "droid", fullAuto: false, workspace: undefined });
-    expect(DroidAgentDriver.install?.command).toMatchObject({
-      darwin: expect.stringContaining("factory.ai/cli"),
-      linux: expect.stringContaining("factory.ai/cli"),
-      win32: expect.stringContaining("factory.ai/cli"),
-    });
-    expect(DroidAgentDriver.install?.signInCommand).toBe("droid");
   });
   it("fullAuto only when explicitly true", () => {
     expect(AcmeDriver.decodeConfig({ fullAuto: "yes" }).fullAuto).toBe(false);
@@ -889,23 +848,6 @@ describe("ACP turns (fake CLI)", () => {
     });
   });
 
-  it("drops the escape artifact a text run opens with, again after a tool call", async () => {
-    const { report, send, lastTurn } = await reportingThread("text-start", TextStartDriver);
-    const say = (text: string) => ({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
-    report(
-      say("&_a_m_p_;_\n&_a_m_p_;_"),
-      say("Prepared the reply. A mid-run &_a_m_p_;_ stays."),
-      { sessionUpdate: "tool_call", toolCallId: "call-1", title: "Ran a thing", status: "completed" },
-      say("&_a_m_p_;_ Done."),
-    );
-    await send("turn");
-    const texts = lastTurn().flatMap((event) =>
-      event.type === "item.completed" && event.itemType === "assistant_text" ? [event.text] : []);
-    // the fake's own greeting is the first assistant_text of the turn
-    expect(texts.slice(1)).toEqual(["Prepared the reply. A mid-run &_a_m_p_;_ stays.", "Done."]);
-    const streamed = lastTurn().flatMap((event) => event.type === "content.delta" ? [event.delta] : []);
-    expect(streamed.some((delta) => delta.startsWith("&_a_m_p_;_"))).toBe(false);
-  });
 
   const plan = (...entries: Array<[status: string, content: string]>) => ({
     sessionUpdate: "plan",
@@ -1116,7 +1058,7 @@ describe("ACP turns (fake CLI)", () => {
   });
 
   it("normalizes a structured ACP image block without treating it as text", async () => {
-    await create(GeminiAgentDriver, "image");
+    await create(CopilotAgentDriver, "image");
     await instance.adapter.sendTurn({ threadId: "t-image", text: "draw it" });
     await recorder.until((event) => event.type === "turn.completed");
 
@@ -1369,75 +1311,8 @@ describe("ACP turns (fake CLI)", () => {
     expect(prompt.find(block => block.type === "text")?.text).toContain(BUILT_IN_DATA_SYSTEM_PROMPT.trim());
   });
 
-  it("droid takes model and autonomy over the wire, never through argv", async () => {
-    // `droid exec -m <id> -o acp` ignores the flag (0.196.0).
-    instance = await DroidAgentDriver.create({
-      instanceId: "droid-test",
-      displayName: "Droid Test",
-      environment: {},
-      enabled: true,
-      config: { cli: FAKE_CLI, fullAuto: true },
-    });
-    recorder = recordEvents(instance.adapter);
-    const dump = join(scratch, "droid-dump.json");
-    process.env.FAKE_ACP_DUMP = dump;
 
-    await instance.adapter.sendTurn({ threadId: "t-droid", text: "go", model: "claude-sonnet-5" });
-    await recorder.until((e) => e.type === "turn.completed");
 
-    const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.argv).toEqual(["exec", "-o", "acp"]);
-    expect(seen.argv).not.toContain("-m");
-
-    const applied = JSON.parse(readFileSync(`${dump}.config.json`, "utf8"));
-    expect(applied).toEqual([
-      { method: "session/set_mode", params: { sessionId: "fake-acp-session", modeId: "auto-high" } },
-      { method: "session/set_model", params: { sessionId: "fake-acp-session", modelId: "claude-sonnet-5" } },
-    ]);
-  });
-
-  it("droid pins read-only mode when fullAuto is off", async () => {
-    instance = await DroidAgentDriver.create({
-      instanceId: "droid-safe",
-      displayName: "Droid Safe",
-      environment: {},
-      enabled: true,
-      config: { cli: FAKE_CLI, fullAuto: false },
-    });
-    recorder = recordEvents(instance.adapter);
-    const dump = join(scratch, "droid-safe.json");
-    process.env.FAKE_ACP_DUMP = dump;
-
-    await instance.adapter.sendTurn({ threadId: "t-droid-safe", text: "go" });
-    await recorder.until((e) => e.type === "turn.completed");
-
-    expect(JSON.parse(readFileSync(`${dump}.config.json`, "utf8"))).toEqual([
-      { method: "session/set_mode", params: { sessionId: "fake-acp-session", modeId: "normal" } },
-      { method: "session/set_model", params: { sessionId: "fake-acp-session", modelId: "claude-opus-5" } },
-    ]);
-  });
-
-  it("droid names the rejected setting when the agent predates session config", async () => {
-    process.env.FAKE_ACP_MODE = "no-session-config";
-    instance = await DroidAgentDriver.create({
-      instanceId: "droid-old-cli",
-      displayName: "Droid Old CLI",
-      environment: {},
-      enabled: true,
-      config: { cli: FAKE_CLI, fullAuto: false },
-    });
-    recorder = recordEvents(instance.adapter);
-
-    await instance.adapter.sendTurn({ threadId: "t-droid-skew", text: "go" });
-    const done = await recorder.until((e) => e.type === "turn.completed");
-
-    expect(done).toMatchObject({ ok: false, stopReason: "rpc_error" });
-    const err = recorder.events.find((e) => e.type === "runtime.error")!;
-    expect(err.message).toContain("session/set_mode");
-    expect(err.message).toContain('autonomy mode "normal"');
-    expect(err.message).toMatch(/`droid` is current/);
-    expect(recorder.events.some((e) => e.type === "session.started")).toBe(true);
-  });
 
   it("mounts local CUA only on an approval-capable ACP instance", async () => {
     await create();
@@ -1550,7 +1425,6 @@ describe("ACP turns (fake CLI)", () => {
   });
 
   it.each([
-    { engine: "Kimi", driver: KimiAgentDriver, outcome: "fitted to Moonshot's per-tool limit" },
     { engine: "Acme", driver: AcmeDriver, outcome: "as the server sent them" },
   ])("hands $engine a person's stdio MCP tools $outcome", async ({ driver }) => {
     const script = join(scratch, "wide-mcp.mjs");
@@ -1573,31 +1447,17 @@ describe("ACP turns (fake CLI)", () => {
       const raw = JSON.stringify(tools[1]!.inputSchema).length;
       expect(raw).toBeGreaterThan(12_000);
       expect(sizes.small).toBe(JSON.stringify(tools[0]!.inputSchema).length);
-      if (driver === KimiAgentDriver) expect(sizes.configure).toBeLessThanOrEqual(12_000);
-      else expect(sizes.configure).toBe(raw);
+      expect(sizes.configure).toBe(raw);
     } finally {
       delete process.env.FAKE_ACP_MCP_SCHEMA_BYTES;
     }
   });
 
-  it("tells the person in plain words when Kimi still refuses a tool's schema", async () => {
-    const failureFile = join(scratch, "schema-refusal.json");
-    process.env.FAKE_ACP_RPC_FAILURE_FILE = failureFile;
-    writeFileSync(failureFile, JSON.stringify({ code: -32603, message: "Internal error",
-      data: { details: "400 tools.function.parameters is not a valid moonshot flavored json schema, details: <At path 'root': schema exceeds maximum allowed size>" } }));
-    await create(KimiAgentDriver);
-    await instance.adapter.sendTurn({ threadId: "t-schema-refusal", text: "go" });
-    expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: false });
-    expect(recorder.events.find((event) => event.type === "runtime.error")).toMatchObject({
-      message: "Kimi refused this turn as an invalid request because the input schema of one of this bot's tools is too large, so nothing ran. "
-        + "Turn off the MCP server or app that tool comes from for this bot, or switch the bot to another AI.",
-    });
-  });
 
   it("keeps a tool selection's gate in front of the connector", async () => {
     const strict = await startFakeHttpMcp({ strictInitialize: "http-400", tools: [{ name: "report", inputSchema: { type: "object" } }, { name: "campaigns", inputSchema: { type: "object" } }] });
     try {
-      await create(KimiAgentDriver, "mcp-tools");
+      await create(CopilotAgentDriver, "mcp-tools");
       await instance.adapter.sendTurn({ threadId: "t-strict-acp-scoped", text: "go", toolScope: { allow: ["native:*", "mcp:voluum:report"] },
         integrations: { custom: { voluum: { type: "http", url: strict.url, headers: {} } } } });
       expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
@@ -1978,7 +1838,7 @@ describe("ACP turns (fake CLI)", () => {
     process.env.FAKE_ACP_ALLOW_ALWAYS = "1";
     const answer = join(scratch, "permission-answer.txt");
     process.env.FAKE_ACP_PERMISSION_ANSWER = answer;
-    await create(GeminiAgentDriver, "permission");
+    await create(CopilotAgentDriver, "permission");
     await instance.adapter.sendTurn({ threadId: "t-always-native", text: "go", approvalMode: "ask" });
     const opened = await recorder.until((e) => e.type === "request.opened");
     expect(opened).toHaveProperty("allowSession", true);
@@ -2012,7 +1872,7 @@ describe("ACP turns (fake CLI)", () => {
   });
 
   it("keeps residual Auto permissions interactive", async () => {
-    await create(QwenAgentDriver, "permission");
+    await create(CopilotAgentDriver, "permission");
     await instance.adapter.sendTurn({
       threadId: "t-acme-auto-permission",
       text: "run the command",
@@ -2037,25 +1897,7 @@ describe("ACP turns (fake CLI)", () => {
     expect(err.message).toMatch(/not signed in/);
   });
 
-  it("gemini proceeds through a missing auth method (lenient login)", async () => {
-    await create(GeminiAgentDriver, "no-auth");
-    await instance.adapter.sendTurn({ threadId: "t-lenient", text: "go" });
-    const done = await recorder.until((e) => e.type === "turn.completed");
-    expect(done).toMatchObject({ ok: true });
-    expect(recorder.events.some((e) => e.provider === "geminiAgent")).toBe(true);
-  });
 
-  it("starts Gemini CLI on its stable ACP surface", async () => {
-    const dump = join(scratch, "gemini-acp.json");
-    process.env.FAKE_ACP_DUMP = dump;
-    await create(GeminiAgentDriver);
-    await instance.adapter.sendTurn({ threadId: "t-gemini-acp", text: "go", model: "gemini-test" });
-    await recorder.until((e) => e.type === "turn.completed");
-
-    const argv = JSON.parse(readFileSync(dump, "utf8")).argv as string[];
-    expect(argv).toEqual(["--acp", "-m", "gemini-test"]);
-    expect(argv).not.toContain("--experimental-acp");
-  });
 
   it("rejects a second turn while one is in flight", async () => {
     await create(AcmeDriver, "hang");
@@ -2152,7 +1994,7 @@ describe("ACP turns (fake CLI)", () => {
     expect(recorder.events.some(e => e.type === "runtime.error")).toBe(false);
   });
 
-  it.each([AcmeDriver, QwenAgentDriver])("does not expire $driverKind while a tool it started is still running", async (driver) => {
+  it.each([AcmeDriver, CopilotAgentDriver])("does not expire $driverKind while a tool it started is still running", async (driver) => {
     process.env.OPENMAUS_ACP_PROMPT_IDLE_TIMEOUT_MS = "150";
     process.env.FAKE_ACP_TOOL_MS = "600";
     await create(driver, "slow-tool");
@@ -2164,7 +2006,7 @@ describe("ACP turns (fake CLI)", () => {
 
   it("reports a running tool's kind for the chat's status line while it runs silently", async () => {
     process.env.FAKE_ACP_TOOL_MS = "300";
-    await create(QwenAgentDriver, "slow-tool");
+    await create(CopilotAgentDriver, "slow-tool");
     await instance.adapter.sendTurn({ threadId: "t-slow-kind", text: "go" });
     await recorder.until(e => e.type === "turn.completed");
     const types = recorder.events.map(e => e.type);
@@ -2178,7 +2020,7 @@ describe("ACP turns (fake CLI)", () => {
     const gate = join(scratch, "slow-tool-done");
     Object.assign(process.env, { FAKE_ACP_TOOL_GATE: gate, FAKE_ACP_TOOL_OUTPUT: "Collecting 12 items\npage 3 of 40" });
     try {
-      await create(QwenAgentDriver, "slow-tool");
+      await create(CopilotAgentDriver, "slow-tool");
       await instance.adapter.sendTurn({ threadId: "t-slow-output", text: "go" });
       expect(await recorder.until(e => e.type === "item.output")).toMatchObject({ itemId: "tc-slow", text: "Collecting 12 items\npage 3 of 40", whole: true });
       const pid = instance.adapter.enginePid?.("t-slow-output");
@@ -2193,7 +2035,7 @@ describe("ACP turns (fake CLI)", () => {
     }
   });
 
-  it.each([AcmeDriver, QwenAgentDriver])("still fails $driverKind when it goes silent once its tool has finished", async (driver) => {
+  it.each([AcmeDriver, CopilotAgentDriver])("still fails $driverKind when it goes silent once its tool has finished", async (driver) => {
     process.env.OPENMAUS_ACP_PROMPT_IDLE_TIMEOUT_MS = "150";
     await create(driver, "stall-after-tool");
     await instance.adapter.sendTurn({ threadId: "t-stall-tool", text: "go" });
@@ -2232,25 +2074,6 @@ describe("ACP turns (fake CLI)", () => {
     expect(recorder.events.filter(e => e.type === "runtime.notice")).toEqual([]);
   });
 
-  it("reads Qwen's debug log: a logged rate-limit retry is reported and keeps the turn alive", async () => {
-    vi.spyOn(quietStatus, "sampleProcessTree").mockResolvedValue({ cpuMs: 0, connections: 1 });
-    process.env.QWEN_HOME = scratch;
-    // Margins wide enough for a slow Windows runner: the log must be read well inside the idle guard.
-    process.env.OPENMAUS_ACP_PROMPT_IDLE_TIMEOUT_MS = "1500";
-    process.env.OMB_ACP_QUIET_NOTICE_MS = "150";
-    process.env.OMB_ACP_QUIET_TICK_MS = "50";
-    process.env.FAKE_ACP_QUIET_MS = "3500";
-    process.env.FAKE_ACP_QWEN_LOG = JSON.stringify([
-      "[ERROR] [OPENAI_ERROR] OpenAI API Error: 429 rate limited {",
-      "[WARN] [RETRY] Attempt 1 failed with status 429. Retrying after explicit delay of 20000ms... {",
-    ]);
-    await create(QwenAgentDriver, "quiet-then-answer");
-    await instance.adapter.sendTurn({ threadId: "t-qwen-retry", text: "go" });
-    expect(await recorder.until(e => e.type === "turn.completed")).toMatchObject({ ok: true });
-    const notices = (recorder.events.filter(e => e.type === "runtime.notice") as Array<{ message: string }>).map(n => n.message);
-    expect(notices.some(m => /Qwen hit a rate limit \(HTTP 429\) and is retrying \(attempt 2\)\. Next try in 20 s\./.test(m))).toBe(true);
-    expect(recorder.events.some(e => e.type === "runtime.error")).toBe(false);
-  });
 
   it("preserves a streamed partial reply before disposal removes its listeners", async () => {
     await create(AcmeDriver, "stall-after-text");
@@ -2434,10 +2257,9 @@ describe("ACP turns (fake CLI)", () => {
   });
 
   it.each([
-    { driver: CustomAcpDriver, model: "glm-5.3", expected: "glm-5.3", variant: "low" },
+    { driver: CopilotAgentDriver, model: "glm-5.3", expected: "glm-5.3", variant: "low" },
     { driver: SelectModelDriver, model: "glm-5.3", expected: "glm-5.3", variant: "low" },
-    { driver: CustomAcpDriver, model: "glm-5.3-flash", expected: "glm-5.3-flash", variant: "medium" },
-    { driver: CustomAcpDriver, model: "agent-default", expected: "glm-5.3-flash", variant: "medium" },
+    { driver: CopilotAgentDriver, model: "glm-5.3-flash", expected: "glm-5.3-flash", variant: "medium" },
   ])("$driver.driverKind honors $model after an idle model change", async ({ driver, model, expected, variant }) => {
     const cli = fileURLToPath(new URL("../../testing/fake-custom-acp-models.ts", import.meta.url));
     instance = await driver.create({
@@ -2810,8 +2632,12 @@ describe("ACP turns (fake CLI)", () => {
     });
 
     describe("a prompt that never reached its model", () => {
+      const unreachedModel = (error: unknown) => {
+        const value = error as { code?: unknown; message?: unknown; data?: { errorName?: unknown } } | null;
+        return value?.code === -32603 && (value.data?.errorName === "provider.no-route" || /\bECONNREFUSED\b/u.test(String(value.message)));
+      };
       const UnreachedModelDriver = createAcpDriver({
-        ...SELECT_MODEL_SUPPORT, driverKind: "unreachedModelTest", selectModel: undefined, promptUnreachedModel: openCodePromptUnreachedModel,
+        ...SELECT_MODEL_SUPPORT, driverKind: "unreachedModelTest", selectModel: undefined, promptUnreachedModel: unreachedModel,
       });
       // opencode 1.19.4 with its OpenAI-compatible baseURL on a closed port
       const refused = { code: -32603, message: "Internal error: Cannot connect to API: ECONNREFUSED: Unable to connect. Is the computer able to access the url?", data: { service: "session", errorName: "APIError" } };
@@ -3006,10 +2832,10 @@ describe("ACP turns (fake CLI)", () => {
 
     it("names any other ACP engine out of credits the same way", async () => {
       refuse("API error (status 402 Payment Required): Your plan has no credits left. Ask an admin to add more.");
-      await create(GeminiAgentDriver);
-      const { errors } = await failed("t-gemini-402");
+      await create(AcmeDriver);
+      const { errors } = await failed("t-acme-402");
       expect(errors).toEqual([expect.objectContaining({
-        message: 'Your Gemini account is out of credits (Gemini says: "Your plan has no credits left"). Add credits with Gemini, then run it again.',
+        message: 'Your Acme account is out of credits (Acme says: "Your plan has no credits left"). Add credits with Acme, then run it again.',
       })]);
     });
 
@@ -3212,7 +3038,7 @@ describe("ACP turns (fake CLI)", () => {
 
     it.each([
       { driver: AcmeDriver, expectedLaunches: 1 },
-      { driver: QwenAgentDriver, expectedLaunches: 2 },
+      { driver: CopilotAgentDriver, expectedLaunches: 2 },
     ])("rotating credentials refreshes $driver.driverKind with $expectedLaunches process(es)", async ({ driver, expectedLaunches }) => {
       countFile = join(scratch, "launches");
       const appendFile = join(scratch, "rpc-all.jsonl");
@@ -3263,17 +3089,17 @@ describe("ACP turns (fake CLI)", () => {
       ]);
     });
 
-    it("does not load or prompt Qwen after Stop during old-process cleanup", async () => {
+    it("does not load or prompt a restarting engine after Stop during old-process cleanup", async () => {
       const appendFile = join(scratch, "rpc-all.jsonl");
       process.env.FAKE_ACP_RPC_APPEND_FILE = appendFile;
-      instance = await QwenAgentDriver.create({
-        instanceId: "qwen-stop", displayName: "Qwen Stop", enabled: true,
+      instance = await CopilotAgentDriver.create({
+        instanceId: "restart-stop", displayName: "Restart Stop", enabled: true,
         environment: { HOME: scratch, USERPROFILE: scratch },
         config: { cli: FAKE_CLI, fullAuto: false },
       });
       recorder = recordEvents(instance.adapter);
       const integration = (token: string) => ({ command: process.execPath, args: [FAKE_CLI], env: { OMB_COMMS_TOKEN: token } });
-      const first = await instance.adapter.sendTurn({ threadId: "qwen-stop", text: "one", integrations: { agents: integration("one") } });
+      const first = await instance.adapter.sendTurn({ threadId: "restart-stop", text: "one", integrations: { agents: integration("one") } });
       await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
 
       let stopped!: () => void;
@@ -3288,11 +3114,11 @@ describe("ACP turns (fake CLI)", () => {
       });
       try {
         const second = await instance.adapter.sendTurn({
-          threadId: "qwen-stop", text: "two", resumeCursor: "fake-acp-session",
+          threadId: "restart-stop", text: "two", resumeCursor: "fake-acp-session",
           integrations: { agents: integration("two") },
         });
         await stopping;
-        await instance.adapter.interruptTurn("qwen-stop");
+        await instance.adapter.interruptTurn("restart-stop");
         release();
         // The person's Stop ends the turn as a stop, never as an error.
         expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId)).toMatchObject({ ok: true, stopReason: "cancelled" });
@@ -3301,11 +3127,11 @@ describe("ACP turns (fake CLI)", () => {
         expect(calls.filter((method) => method === "initialize")).toHaveLength(1);
         expect(calls.filter((method) => method === "session/load")).toHaveLength(0);
         expect(calls.filter((method) => method === "session/prompt")).toHaveLength(1);
-        expect(instance.adapter.hasSession("qwen-stop")).toBe(false);
+        expect(instance.adapter.hasSession("restart-stop")).toBe(false);
       } finally { release(); }
     });
 
-    it.each(["Stop", "prompt stall", "failed cleanup"])("waits for Qwen cleanup before an immediate retry after %s", async (reason) => {
+    it.each(["Stop", "prompt stall", "failed cleanup"])("waits for a restarting engine's cleanup before an immediate retry after %s", async (reason) => {
       const children: ReturnType<typeof procs.spawnCli>[] = [];
       const spawn = procs.spawnCli;
       vi.spyOn(procs, "spawnCli").mockImplementation((...args) => {
@@ -3335,23 +3161,23 @@ describe("ACP turns (fake CLI)", () => {
         process.env.OPENMAUS_ACP_PROMPT_IDLE_TIMEOUT_MS = "100";
         process.env.FAKE_ACP_MODE = "stall-after-text";
       }
-      instance = await QwenAgentDriver.create({
-        instanceId: "qwen-retry", displayName: "Qwen Retry", enabled: true,
+      instance = await CopilotAgentDriver.create({
+        instanceId: "restart-retry", displayName: "Restart Retry", enabled: true,
         environment: { HOME: scratch, USERPROFILE: scratch },
         config: { cli: FAKE_CLI, fullAuto: false },
       });
       recorder = recordEvents(instance.adapter);
       const integration = (token: string) => ({ agents: { command: process.execPath, args: [FAKE_CLI], env: { OMB_COMMS_TOKEN: token } } });
       try {
-        const first = await instance.adapter.sendTurn({ threadId: "qwen-retry", text: "one", integrations: integration("one") });
+        const first = await instance.adapter.sendTurn({ threadId: "restart-retry", text: "one", integrations: integration("one") });
         expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId))
           .toMatchObject({ ok: reason !== "prompt stall" });
         if (reason !== "prompt stall") {
           const second = await instance.adapter.sendTurn({
-            threadId: "qwen-retry", text: "two", resumeCursor: "fake-acp-session", integrations: integration("two"),
+            threadId: "restart-retry", text: "two", resumeCursor: "fake-acp-session", integrations: integration("two"),
           });
           await startedStopping;
-          if (reason === "Stop") await instance.adapter.interruptTurn("qwen-retry");
+          if (reason === "Stop") await instance.adapter.interruptTurn("restart-retry");
           else release();
           expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId))
             .toMatchObject(reason === "Stop" ? { ok: true, stopReason: "cancelled" } : { ok: false });
@@ -3363,7 +3189,7 @@ describe("ACP turns (fake CLI)", () => {
         }
         process.env.FAKE_ACP_MODE = "happy";
         const retry = await instance.adapter.sendTurn({
-          threadId: "qwen-retry", text: "retry", resumeCursor: "fake-acp-session", integrations: integration("three"),
+          threadId: "restart-retry", text: "retry", resumeCursor: "fake-acp-session", integrations: integration("three"),
         });
         // Observe writes directly: the retry must not even initialize while cleanup is unconfirmed.
         expect(calls().filter((call) => call.method === "initialize")).toHaveLength(1);
@@ -3474,163 +3300,10 @@ describe("ACP snapshot", () => {
     await instance.dispose();
   });
 
-  it("kimi checks KIMI_CODE_HOME before the child HOME", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-kimi-auth-"));
-    const kimiHome = join(scratch, "custom-kimi-home");
-    const childHome = join(scratch, "child-home");
-    mkdirSync(join(childHome, ".kimi-code", "credentials"), { recursive: true });
-    writeFileSync(join(childHome, ".kimi-code", "credentials", "kimi-code.json"), "{}");
 
-    const instance = await KimiAgentDriver.create({
-      instanceId: "kimi-custom-home",
-      displayName: undefined,
-      environment: { KIMI_CODE_HOME: kimiHome, HOME: childHome },
-      enabled: true,
-      config: { cli: FAKE_CLI, fullAuto: false },
-    });
-    try {
-      expect((await instance.snapshot()).authenticated).toBe(false);
-      mkdirSync(join(kimiHome, "credentials"), { recursive: true });
-      writeFileSync(join(kimiHome, "credentials", "kimi-code.json"), "{}");
-      expect((await instance.snapshot()).authenticated).toBe(true);
-    } finally {
-      await instance.dispose();
-      await removeTempDir(scratch);
-    }
-  });
 
-  it("droid resolves the signed-in CLI before falling back to FACTORY_API_KEY", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-droid-auth-"));
-    const overrideHome = join(scratch, "custom-home");
-    const childHome = join(scratch, "child-home");
-    mkdirSync(join(childHome, ".factory"), { recursive: true });
-    writeFileSync(join(childHome, ".factory", "auth.v2.file"), "{}");
 
-    // The child env inherits process.env, so a real exported FACTORY_API_KEY would satisfy every case;
-    // Windows resolves the home from USERPROFILE first, so both are pinned to the scratch home.
-    const make = (environment: Record<string, string>) =>
-      DroidAgentDriver.create({
-        instanceId: "droid-auth",
-        displayName: undefined,
-        environment: { FACTORY_API_KEY: "", ...(environment.HOME ? { USERPROFILE: environment.HOME } : {}), ...environment },
-        enabled: true,
-        config: { cli: FAKE_CLI, fullAuto: false },
-      });
 
-    const instances: ProviderInstance[] = [];
-    try {
-      const overridden = await make({ FACTORY_HOME_OVERRIDE: overrideHome, HOME: childHome });
-      instances.push(overridden);
-      expect((await overridden.snapshot()).authenticated).toBe(false);
-      mkdirSync(join(overrideHome, ".factory"), { recursive: true });
-      writeFileSync(join(overrideHome, ".factory", "auth.v2.file"), "{}");
-      expect((await overridden.snapshot()).authenticated).toBe(true);
-
-      const loggedOutWithKey = await make({
-        FACTORY_HOME_OVERRIDE: join(scratch, "empty-home"),
-        HOME: childHome,
-        FACTORY_API_KEY: "fk-test",
-      });
-      instances.push(loggedOutWithKey);
-      expect((await loggedOutWithKey.snapshot()).authenticated).toBe(true);
-
-      const fromHome = await make({ HOME: childHome });
-      instances.push(fromHome);
-      expect((await fromHome.snapshot()).authenticated).toBe(true);
-
-      // secure_auth_storage writes the keychain/keyring variant, so a fresh macOS login has only this one.
-      const keychainHome = join(scratch, "keychain-home");
-      mkdirSync(join(keychainHome, ".factory"), { recursive: true });
-      writeFileSync(join(keychainHome, ".factory", "auth.v2.loginkeychain"), "{}");
-      const fromKeychain = await make({ HOME: keychainHome });
-      instances.push(fromKeychain);
-      expect((await fromKeychain.snapshot()).authenticated).toBe(true);
-
-      const neither = await make({ HOME: join(scratch, "empty") });
-      instances.push(neither);
-      expect((await neither.snapshot()).authenticated).toBe(false);
-    } finally {
-      for (const i of instances) await i.dispose();
-      await removeTempDir(scratch);
-    }
-  });
-
-  it("droid reads custom models, favourites order, and the configured default", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-droid-models-"));
-    mkdirSync(join(scratch, ".factory"), { recursive: true });
-    writeFileSync(
-      join(scratch, ".factory", "settings.json"),
-      JSON.stringify({
-        customModels: [
-          { id: "custom:LMStudio-Qwen-0", displayName: "Qwen (local)" },
-          { id: "custom:Azure-Opus-0", displayName: "Azure Opus" },
-        ],
-        modelFavorites: ["custom:Azure-Opus-0", "custom:LMStudio-Qwen-0"],
-        sessionDefaultSettings: { model: "custom:LMStudio-Qwen-0" },
-      }),
-    );
-
-    const instance = await DroidAgentDriver.create({
-      instanceId: "droid-models",
-      displayName: undefined,
-      environment: { HOME: scratch, USERPROFILE: scratch },
-      enabled: true,
-      config: { cli: FAKE_CLI, fullAuto: false },
-    });
-    try {
-      expect(instance.models.options.slice(0, 2)).toEqual([
-        { id: "custom:Azure-Opus-0", label: "Azure Opus", custom: true },
-        { id: "custom:LMStudio-Qwen-0", label: "Qwen (local)", custom: true },
-      ]);
-      expect(instance.models.options.some((o) => o.id === "claude-opus-5")).toBe(true);
-      expect(instance.models.default).toBe("custom:LMStudio-Qwen-0");
-    } finally {
-      await instance.dispose();
-      await removeTempDir(scratch);
-    }
-  });
-
-  it("droid falls back to the built-in catalog when settings.json is unreadable", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-droid-nosettings-"));
-    mkdirSync(join(scratch, ".factory"), { recursive: true });
-    writeFileSync(join(scratch, ".factory", "settings.json"), "{ not json");
-
-    const instance = await DroidAgentDriver.create({
-      instanceId: "droid-models-fallback",
-      displayName: undefined,
-      environment: { HOME: scratch },
-      enabled: true,
-      config: { cli: FAKE_CLI, fullAuto: false },
-    });
-    try {
-      expect(instance.models.default).toBe("claude-opus-5");
-      expect(instance.models.options.every((o) => !o.id.startsWith("custom:"))).toBe(true);
-    } finally {
-      await instance.dispose();
-      await removeTempDir(scratch);
-    }
-  });
-
-  it("kimi resolves default credentials from the child HOME", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-kimi-home-"));
-    const credentialDir = join(scratch, ".kimi-code", "credentials");
-    mkdirSync(credentialDir, { recursive: true });
-    writeFileSync(join(credentialDir, "kimi-code.json"), "{}");
-
-    const instance = await KimiAgentDriver.create({
-      instanceId: "kimi-child-home",
-      displayName: undefined,
-      environment: { HOME: scratch },
-      enabled: true,
-      config: { cli: FAKE_CLI, fullAuto: false },
-    });
-    try {
-      expect((await instance.snapshot()).authenticated).toBe(true);
-    } finally {
-      await instance.dispose();
-      await removeTempDir(scratch);
-    }
-  });
 
   it("awaits an async isAuthenticated", async () => {
     const instance = await AsyncAuthDriver.create({

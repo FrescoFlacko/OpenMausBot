@@ -75,7 +75,7 @@ describe("reloadConfig", () => {
       everyBotRules: "Be kind.",
       signIn: { admins: ["boss@example.test"] },
       features: { browser: false },
-      instances: { claude: { driver: "claude", enabled: true } },
+      instances: { githubCopilot: { driver: "copilotAgent", enabled: true } },
     });
     expect(reload(cfg)).toEqual({ ok: true, applied: ["everyBotRules"], restart: ["features", "instances", "signIn"] });
     expect(cfg.signIn).toEqual(before.signIn);
@@ -127,7 +127,7 @@ describe("installConfigReloadSignal and formatConfigReloadLog", () => {
     expect(formatConfigReloadLog({ ok: false, code: "json", error: "config.json line 2, column 3: unexpected quote" })).toBe(
       "config: reload ignored (json: config.json line 2, column 3: unexpected quote); keeping the last working settings",
     );
-    const schemaLog = formatConfigReloadLog({ ok: false, code: "schema", error: `openaiCompat.headers.Authorization: invalid placeholder {${SECRET}}` });
+    const schemaLog = formatConfigReloadLog({ ok: false, code: "schema", error: `rooms.turnTimeoutMinutes: invalid value {${SECRET}}` });
     expect(schemaLog).toBe("config: reload ignored (schema: config.json schema validation failed); keeping the last working settings");
     expect(schemaLog).not.toContain(SECRET);
     expect(formatConfigReloadLog({ ok: false, code: "missing", error: "There is no config.json on this computer yet." })).toBe(
@@ -169,13 +169,13 @@ describe("installConfigReloadSignal and formatConfigReloadLog", () => {
     expect(logs.at(-1)).toBe("config: reload found no changes");
 
     // Restart-only section changes log what needs a restart without calling changed().
-    write({ everyBotRules: "Be concise.", rooms: { turnTimeoutMinutes: 15 }, instances: { claude: { driver: "claude", enabled: true } } });
+    write({ everyBotRules: "Be concise.", rooms: { turnTimeoutMinutes: 15 }, instances: { githubCopilot: { driver: "copilotAgent", enabled: true } } });
     signals.emit("SIGHUP");
     expect(changedCalls).toBe(1);
     expect(logs.at(-1)).toBe("config: reloaded (restart required for instances)");
 
     // Schema validation error uses fixed safe text without leaking credential-bearing values (e.g. header placeholders).
-    write({ everyBotRules: "Be concise.", rooms: { turnTimeoutMinutes: 15 }, openaiCompat: { customHeaders: { Authorization: `{${SECRET}}` } } });
+    write({ everyBotRules: "Be concise.", rooms: { turnTimeoutMinutes: `{${SECRET}}` } });
     signals.emit("SIGHUP");
     expect(changedCalls).toBe(1);
     expect(logs.at(-1)).toBe("config: reload ignored (schema: config.json schema validation failed); keeping the last working settings");

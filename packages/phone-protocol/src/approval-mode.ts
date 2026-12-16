@@ -10,18 +10,18 @@ export type ApprovalMode = (typeof APPROVAL_MODES)[number];
 export const levelWithin = (level: ApprovalMode, limit: ApprovalMode): boolean =>
   level === limit || (level !== "custom" && limit !== "custom" && APPROVAL_MODES.indexOf(level) < APPROVAL_MODES.indexOf(limit));
 
-/** Only providers with an implemented permission mapping may expose a level.
- * `edits` (auto-accept edits) exists where the engine has such a mode:
- * Claude and Grok (SuperGrok) `acceptEdits`, Antigravity `auto_edit`, Qwen `auto-edit`,
- * Gemini `auto_edit`, and Hermes `accept_edits`. Codex's Ask already runs
- * `workspace-write`, so an edits level would change nothing there. Full
- * access, the default level, runs on every engine: in the engine's own most
- * permissive mode, or, where it has none, with the harness answering the
- * permission requests it leaves (the chat-completions family, ACP agents such
- * as Kimi, Pi's computer confirms). */
+/** Engines with an auto-accept-edits mode of their own, with custom per-tool rules, and whose Auto is a reviewer rather
+ * than a rubber stamp. GitHub Copilot CLI (1.0.106) has none of the three. */
+const EDITS_DRIVERS: ReadonlySet<string> = new Set();
+const CUSTOM_DRIVERS: ReadonlySet<string> = new Set();
+const NATIVE_REVIEW_DRIVERS: ReadonlySet<string> = new Set();
+
+/** Only providers with an implemented permission mapping may expose a level. Full access, the default level, runs on
+ * every engine: in the engine's own most permissive mode, or, where it has none, with the harness answering the
+ * permission requests it leaves. */
 export function supportsApprovalMode(driverKind: string | undefined, mode: ApprovalMode): boolean {
-  if (mode === "custom") return driverKind === "codex";
-  if (mode === "edits") return ["claudeAgent", "grokAgent", "antigravityAgent", "qwenAgent", "geminiAgent", "hermesAgent"].includes(driverKind ?? "");
+  if (mode === "custom") return CUSTOM_DRIVERS.has(driverKind ?? "");
+  if (mode === "edits") return EDITS_DRIVERS.has(driverKind ?? "");
   return true;
 }
 
@@ -39,10 +39,7 @@ export function modelSwitchNeedsAsk(
 }
 
 export function hasNativeAutoReview(driverKind: string | undefined): boolean {
-  // Qwen Code's `--approval-mode auto` is an LLM classifier that approves
-  // safe actions and blocks risky ones — a reviewer, not a rubber stamp.
-  // dsh's session model reviews requests to leave workspace-write and sends denials to the user.
-  return ["codex", "claudeAgent", "grokAgent", "grokBuild", "qwenAgent", "deepseekAgent"].includes(driverKind ?? "");
+  return NATIVE_REVIEW_DRIVERS.has(driverKind ?? "");
 }
 
 const APPROVAL_RANK: Record<ApprovalMode, number> = { ask: 0, edits: 1, auto: 2, full: 3, custom: 4 };

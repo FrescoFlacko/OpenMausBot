@@ -228,6 +228,8 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
         {searching ? <SearchResults ctx={ctx} place={place} hits={hits} keyHits={keyHits} onKey={onKey} query={query} onHit={onHit} /> : OWNERS.map((owner, index) => {
           const group = pages.filter((page) => page.owner === owner && page.id !== lines[owner].page);
           const identity = lines[owner];
+          const identityShown = pages.some((page) => page.id === identity.page);
+          if (!identityShown && !group.length) return null;
           return (
             <div key={owner} role="group" aria-label={identity.name} data-settings-group={owner} className={cn("flex flex-col gap-0.5", index > 0 && "mt-4")}>
               {owner === "place" && !ctx.client ? (
@@ -237,7 +239,7 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
                   </div>
                   <PlaceSwitch page={current} />
                 </div>
-              ) : <IdentityRow page={identity.page} current={current === identity.page} badge={identity.badge} name={identity.name} line={identity.line} narrow={narrow} onOpen={() => onOpen(identity.page)} />}
+              ) : identityShown && <IdentityRow page={identity.page} current={current === identity.page} badge={identity.badge} name={identity.name} line={identity.line} narrow={narrow} onOpen={() => onOpen(identity.page)} />}
               <div className="mt-0.5 flex flex-col gap-0.5">
                 {group.map((page) => narrow ? (
                   <button key={page.id} type="button" data-settings-page={page.id} data-settings-section={page.id} onClick={() => onOpen(page.id)}

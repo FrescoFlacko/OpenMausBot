@@ -73,8 +73,8 @@ export function openrouterAccount(cfg: AppConfig, draft?: string): HelperAccount
   return key ? { provider: "openrouter", token: key.token, api: cfg.decider?.openrouterBaseUrl?.trim() || OPENROUTER_DEFAULT_BASE_URL, included: false, keySource: key.source } : null;
 }
 
-/** On and usable: the helper models' one switch. An included relay is on unless switched off; an own key once switched on. */
+/** On and usable: the helper models' one switch. Only an own key, once switched on; the included relay never answers. */
 export function helpersOn(cfg: AppConfig, account: HelperAccount | null): boolean {
-  if (!account || cfg.decider?.provider === "off") return false;
-  return account.included ? cfg.decider?.enabled !== false : cfg.decider?.enabled === true;
+  if (!account || account.included || cfg.decider?.provider === "off") return false;
+  return cfg.decider?.enabled === true;
 }

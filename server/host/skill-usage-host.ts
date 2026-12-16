@@ -1,6 +1,5 @@
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { AppConfig } from "../config.ts";
-import { stagedSkillSources } from "../drivers/antigravity-skills.ts";
 import { readSkillLibraryIndex, skillsLibraryEnabled, skillsLibraryRoot } from "../skill-library.ts";
 import { recordSkillUses, skillsUsedByTools } from "../skill-usage.ts";
 import type { Store } from "../store.ts";
@@ -43,7 +42,7 @@ export function startSkillUsageHost(deps: {
       }
       recordSkillUses([...byBot].flatMap(([botId, tools]) => {
         const already = counted(botId);
-        return skillsUsedByTools(tools, known, skillsLibraryRoot(), stagedSkillSources()).filter((name) => !already.has(name)).map((name) => ({ name, botId }));
+        return skillsUsedByTools(tools, known, skillsLibraryRoot()).filter((name) => !already.has(name)).map((name) => ({ name, botId }));
       }));
       if (threadBot) counted(threadBot.id);
     } catch (error) {

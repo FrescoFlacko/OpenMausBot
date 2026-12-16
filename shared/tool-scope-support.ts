@@ -1,17 +1,18 @@
 import { narrowsNativeTools, parseToolScope, type ToolScope } from "./tool-scope.ts";
 
+/** How an engine narrows tools: its built-in tools and app-supplied MCP gates (`native-and-mcp`), built-in tools by name
+ * only (`native-deny-and-mcp`), MCP gates only (`mcp`), or not at all (`none`). */
+export type ToolScopeSupport = "native-and-mcp" | "native-deny-and-mcp" | "mcp" | "none";
+
 /** Native contracts and app-supplied MCP gates are separate capabilities. */
-export const TOOL_SCOPE_SUPPORT = {
-  grok: "native-and-mcp", grokBuild: "native-and-mcp", grokAgent: "native-and-mcp", piAgent: "native-and-mcp",
-  "openai-compat": "native-and-mcp", mistral: "native-and-mcp", minimax: "native-and-mcp", cerebras: "native-and-mcp", groq: "native-and-mcp", greenference: "native-and-mcp", modelgo: "native-and-mcp", meta: "native-and-mcp",
-  // Claude Code 2.1.336 removes the built-in tools --disallowedTools names; it cannot list the ones a turn keeps.
-  claudeAgent: "native-deny-and-mcp", codex: "mcp", geminiAgent: "mcp", kimiAgent: "mcp", droidAgent: "mcp",
-  // mcode also loads its own mcp.json and .mcp.json servers, which a scope cannot filter.
-  minimaxCodeAgent: "none",
-  // Qoder also loads MCP servers from its own settings, which a scope cannot filter.
-  qoderAgent: "none",
-  opencodeGo: "mcp", qwenAgent: "mcp", hermesAgent: "mcp", clineAgent: "mcp", copilotAgent: "mcp", commandCodeAgent: "mcp", kiroAgent: "mcp", devinAgent: "mcp", ompAgent: "mcp", mistralVibeAgent: "mcp", deepseekAgent: "mcp", customAcp: "mcp", antigravityAgent: "mcp", museCode: "mcp",
-} as const;
+export const TOOL_SCOPE_SUPPORT: Readonly<Record<string, ToolScopeSupport>> = {
+  copilotAgent: "mcp",
+};
+
+/** The engine's support, or undefined for an engine this build does not have. */
+export function toolScopeSupport(engine: string): ToolScopeSupport | undefined {
+  return Object.hasOwn(TOOL_SCOPE_SUPPORT, engine) ? TOOL_SCOPE_SUPPORT[engine] : undefined;
+}
 
 function namesNativeDenies(scope: ToolScope): boolean {
   return (scope.allow === undefined || scope.allow.includes("native:*")) && !scope.deny?.includes("native:*");
@@ -35,8 +36,7 @@ export function toolScopeRefusal(engine: string, value: unknown): "engine" | "na
   if (!parsed.ok) return "engine";
   const scope = parsed.scope;
   if (scope === undefined) return undefined;
-  const support: (typeof TOOL_SCOPE_SUPPORT)[keyof typeof TOOL_SCOPE_SUPPORT] | undefined =
-    TOOL_SCOPE_SUPPORT[engine as keyof typeof TOOL_SCOPE_SUPPORT];
+  const support = toolScopeSupport(engine);
   if (support === "native-and-mcp") return undefined;
   if (support === undefined || support === "none") return scope.allow !== undefined || scope.deny?.length ? "engine" : undefined;
   if (!narrowsNativeTools(scope)) return undefined;

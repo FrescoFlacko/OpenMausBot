@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { modelSwitchNeedsAsk, type ApprovalMode } from "../shared/approval-mode.ts";
+import type { ApprovalMode } from "../shared/approval-mode.ts";
 import type { ModelSelection } from "../shared/wire.ts";
 import { ROUTINE_MODEL_PERMISSIONS, routineModelRefusal, routineThreadModel, type RoutineModelChecks } from "./routine-input.ts";
 import { RoutineManager, type RoutineManagerOptions } from "./routines.ts";
@@ -63,7 +63,10 @@ describe("a routine's own model", () => {
 });
 
 describe("a routine's model and its bot's permissions", () => {
-  const DRIVERS: Record<string, string> = { claude: "claudeAgent", codex: "codex", gemini: "geminiAgent", pi: "pi" };
+  /** Stand-in engines, each with the approval levels beyond Ask, Auto and Full it offers. */
+  const EXTRA_LEVELS: Record<string, readonly ApprovalMode[]> = { claude: ["edits"], codex: ["custom"], gemini: ["edits"], pi: [] };
+  const switchNeedsAsk = (mode: ApprovalMode, from: string, to: string) =>
+    ((mode === "edits" || mode === "custom") && !EXTRA_LEVELS[to]?.includes(mode)) || (mode === "custom" && from !== to);
   const CODEX = { instanceId: "codex", model: "gpt-5-codex" };
   const bots: Record<string, { modelSelection: ModelSelection; approvalMode: ApprovalMode; threadId?: string; approvalGrant?: object }> = {
     custom: { modelSelection: CODEX, approvalMode: "custom" },
@@ -75,7 +78,7 @@ describe("a routine's model and its bot's permissions", () => {
   const checks: RoutineModelChecks = {
     check: (raw) => ({ ok: true, selection: raw as ModelSelection }),
     bot: (botId) => bots[botId],
-    engineSwitchNeedsAsk: (mode, from, to) => modelSwitchNeedsAsk(mode, DRIVERS[from.instanceId], DRIVERS[to.instanceId]),
+    engineSwitchNeedsAsk: (mode, from, to) => switchNeedsAsk(mode, from.instanceId, to.instanceId),
   };
   const refusal = { status: 400, error: ROUTINE_MODEL_PERMISSIONS };
 

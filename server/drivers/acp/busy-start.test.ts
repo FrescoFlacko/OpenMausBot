@@ -7,14 +7,14 @@ import { acpRpcError } from "./rpc-error.ts";
 import { BUSY_RETRY_PAUSE_MS, busyStartFailure, sessionNewRetried, SLOW_FIRST_ANSWER_MS, startFailureClass, type BusyStartDeps } from "./busy-start.ts";
 import { takeStartFailure } from "../../engine-start-failures.ts";
 import { acpRuntimeFailure } from "./failure-words.ts";
-import { classifyOpenCodeError } from "./opencode-go.ts";
+import { classifyCopilotError } from "./copilot.ts";
 
-/** OpenCode's own refusal on the starved Cloud, as acpRpcError words it. */
+/** An engine's own refusal on the starved Cloud, as acpRpcError words it. */
 const refusal = () => acpRpcError({ code: -32603, message: "Internal error", data: { details: "Internal service failure", errorName: "ServiceUnavailableError" } }, "session/new");
 /** A provider outage: transient, and a backup AI may carry the turn. */
 const outage = () => acpRpcError({ code: -32603, message: "503 upstream overloaded" }, "session/new");
 const MEMORY = "memory stall 10%";
-const recoverable = (error: Error) => startupFailureRecoverable(error, error.message, classifyOpenCodeError(error), { approvalUnconfirmed: false, promptSent: false, promptUnreachedModel: false });
+const recoverable = (error: Error) => startupFailureRecoverable(error, error.message, classifyCopilotError(error), { approvalUnconfirmed: false, promptSent: false, promptUnreachedModel: false });
 
 function deps(over: Partial<BusyStartDeps> = {}) {
   let at = 0;

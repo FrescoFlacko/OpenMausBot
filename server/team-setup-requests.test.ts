@@ -101,8 +101,6 @@ describe("reviewed Chief team setup", () => {
     expect(card.detail).toContain("Default AI and model");
     expect(card.detail).toContain("Loses peer coordination and every team tool");
     expect(card.detail).toContain("coordinate_bots");
-    expect(card.detail).toContain("Loses approval levels: edits.");
-    expect(card.detail).toContain("Gains approval levels: custom.");
   });
   it("renders nothing extra for a model-only change on the same engine", () => {
     const h = harness({ claude: { driverKind: "claudeAgent", agentsMcp: true } });

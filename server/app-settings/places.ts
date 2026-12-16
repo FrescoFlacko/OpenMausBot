@@ -2,10 +2,12 @@
 // so a bot never sends someone to a menu that does not exist.
 import { SETTINGS_HOW_TO_OPEN, SETTINGS_PLACES, type SettingsPlace, type SettingsPlaceId } from "../../shared/settings-places.ts";
 
-const PLACES: readonly SettingsPlace[] = SETTINGS_PLACES;
-const byId = new Map(PLACES.map((place) => [place.id, place]));
+const ALL_PLACES: readonly SettingsPlace[] = SETTINGS_PLACES;
+const byId = new Map(ALL_PLACES.map((place) => [place.id, place]));
+const PLACES = ALL_PLACES.filter((place) => !place.hidden);
 
 function described(place: SettingsPlace): string {
+  if (place.hidden) return `${place.path} (not in this build of the app: no page shows it)`;
   const notes = [
     ...(place.advanced ? [place.simplePath ? `in Simple mode it is at ${place.simplePath}` : "shown in Advanced mode; the switch is at the bottom of Settings"] : []),
     ...(place.only ? [`only in ${place.only}`] : []),

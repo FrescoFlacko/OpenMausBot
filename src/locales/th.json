@@ -250,8 +250,6 @@
   "server.runs.state.deferred": "เลื่อนออกไป: เป้าหมายไม่ว่าง",
   "server.runs.state.queued": "อยู่ในคิว",
   "server.runs.state.running": "กำลังทำงาน",
-  "server.model.orgBlockedAnswered": "องค์กรของคุณปิดใช้ {picked} จึงให้ {answered} ตอบแทน เลือกโมเดลอื่นเพื่อไม่ให้เห็นข้อความนี้อีก",
-  "server.model.otherAnswered": "คุณเลือก {picked} แต่ {answered} เป็นผู้ตอบแทน",
   "server.incidents.where.room": "ในห้อง \"{room}\"",
   "server.problem.failed": "{bot} พบปัญหา: รอบการทำงาน {where} ล้มเหลว",
   "server.problem.failedWhy": "{bot} พบปัญหา: รอบการทำงาน {where} ล้มเหลว: \"{detail}\"",

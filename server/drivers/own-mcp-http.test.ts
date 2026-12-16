@@ -1,12 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
-import { mountMcpServer } from "./codex-mcp-mount.ts";
 import { acpOwnMcpTransport, acpSessionMcpServers, claudeOwnMcpOverHttp, loopbackUnproxied, OWN_MCP_HTTP_ENV, ownMcpHttpEnabled, withLoopbackNoProxy } from "./own-mcp-http.ts";
 import type { AcpMcpServer } from "./turn-mcp.ts";
 
 const HARNESS = "http://127.0.0.1:8799";
-const agents = { command: process.execPath, args: [SPAWNED_PROXIES.agents], env: { OMB_HARNESS_URL: HARNESS, OMB_COMMS_TOKEN: "comms", OMB_BOT_ID: "b1", OMB_THREAD_ID: "t1", OMB_AGENTS_DEFER_TOOLS: "1", ELECTRON_RUN_AS_NODE: "1" } };
+const agents = { command: process.execPath, args: [SPAWNED_PROXIES.agents], env: { OMB_HARNESS_URL: HARNESS, OMB_COMMS_TOKEN: "comms", OMB_BOT_ID: "b1", OMB_THREAD_ID: "t1", ELECTRON_RUN_AS_NODE: "1" } };
 const browser = { command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "browser"], env: { OMB_HARNESS_URL: HARNESS, OMB_MCP_TOKEN_BROWSER: "browse", OMB_TOOL_LIMIT: "12" } };
 const ogb = { command: process.execPath, args: ["/app/some-other-proxy.js", "/tmp/perm.sock"], env: {}, alwaysLoad: true };
 const phone = { command: process.execPath, args: ["/app/phone-proxy.js"], env: { OMB_HARNESS_URL: HARNESS, OMB_PHONE_TOKEN: "p" } };
@@ -51,7 +50,7 @@ describe("Claude's --mcp-config", () => {
     expect(claudeOwnMcpOverHttp(servers, true)).toBe(true);
     expect(servers.agents).toEqual({ type: "http", url: `${HARNESS}/api/internal/mcp-http/agents`, alwaysLoad: true,
       headers: { authorization: "Bearer comms", "x-omb-agents-env": expect.any(String) } });
-    expect(settings((servers.agents as { headers: Record<string, string> }).headers["x-omb-agents-env"]!)).toEqual({ OMB_BOT_ID: "b1", OMB_THREAD_ID: "t1", OMB_AGENTS_DEFER_TOOLS: "1" });
+    expect(settings((servers.agents as { headers: Record<string, string> }).headers["x-omb-agents-env"]!)).toEqual({ OMB_BOT_ID: "b1", OMB_THREAD_ID: "t1" });
     expect(servers.browser).toEqual({ type: "http", url: `${HARNESS}/api/internal/mcp-http/browser`, headers: { authorization: "Bearer browse", "x-omb-tool-limit": "12" } });
     expect(servers.ogb).toBe(ogb);
     expect(servers.phone).toBe(phone);
@@ -63,33 +62,6 @@ describe("Claude's --mcp-config", () => {
     expect(claudeOwnMcpOverHttp(servers, false)).toBe(false);
     expect(servers).toEqual({ agents, browser });
     expect(claudeOwnMcpOverHttp({ phone }, true)).toBe(false);
-  });
-});
-
-describe("Codex's own servers", () => {
-  it("mount by URL with the token named, never written, in argv", () => {
-    vi.stubEnv(OWN_MCP_HTTP_ENV, "1");
-    try {
-      const args: string[] = [];
-      const env: Record<string, string | undefined> = { NO_PROXY: "corp.internal" };
-      mountMcpServer(args, env, "agents", agents, "approve");
-      const joined = args.join(" ");
-      expect(joined).toContain(`mcp_servers.agents.url="${HARNESS}/api/internal/mcp-http/agents"`);
-      expect(joined).toContain('mcp_servers.agents.bearer_token_env_var="OMB_COMMS_TOKEN"');
-      expect(joined).toContain('mcp_servers.agents.http_headers={ "x-omb-agents-env" = ');
-      expect(joined).toContain('mcp_servers.agents.default_tools_approval_mode="approve"');
-      expect(joined).not.toContain("comms");
-      expect(joined).not.toContain("command=");
-      expect(env.OMB_COMMS_TOKEN).toBe("comms");
-      expect([env.NO_PROXY, env.no_proxy]).toEqual(["corp.internal,127.0.0.1,localhost,::1", "corp.internal,127.0.0.1,localhost,::1"]);
-      const stdio: string[] = [];
-      const stdioEnv: Record<string, string | undefined> = {};
-      mountMcpServer(stdio, stdioEnv, "notes", { command: "npx", args: ["notes"], env: { KEY: "k" } });
-      expect(stdio.join(" ")).toContain('mcp_servers.notes.command="npx"');
-      expect(stdioEnv.NO_PROXY).toBeUndefined();
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 });
 

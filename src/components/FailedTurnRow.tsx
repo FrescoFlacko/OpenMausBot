@@ -4,12 +4,9 @@ import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import type { InstanceInfo, Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { EngineSetup } from "./EngineSetup";
-import { CHATGPT_USAGE_URL, ManageUsageLink } from "./ChatGptPlanStatus";
-import { CODEX_USAGE_URL, codexUsageLimitReached } from "../../shared/codex-usage-limit";
-import { ClaudeUpdatePrompt } from "./ClaudeUpdatePrompt";
 import { MacCuaRecoveryActions } from "./MacCuaRecoveryActions";
 import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua-permissions";
-import { claudeUpdateTarget, failedTurnCause, failedTurnNotice, signedOutEngine, usageLimitRow } from "@/lib/failed-turn";
+import { failedTurnCause, failedTurnNotice, signedOutEngine, usageLimitRow } from "@/lib/failed-turn";
 import { isPlaceId } from "@/lib/place-chat";
 import { cloudSignInRow } from "../../shared/sign-in-notice";
 import { CLOUD_PLACE, placeKeyOf } from "../../shared/place-ids";
@@ -25,7 +22,7 @@ import { PartlyDoneRow } from "./PartlyDoneRow";
 import type { LocaleKey } from "@/locales";
 import { isProviderSafetyBlock, PROVIDER_SAFETY_HELP_URL } from "../../shared/provider-safety";
 import { THIS_COMPUTER_NOT_READY } from "../../shared/your-computer";
-import { useLimitResetContinue, usePastLimitNotice } from "./EngineUsage";
+import { useLimitResetContinue } from "./EngineUsage";
 import { useFailedTurnFix } from "./FailedTurnFix";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -36,7 +33,6 @@ export function ErrorRow({
   onRetry,
   action, control, quiet, calm,
   setupInstance,
-  claudeUpdateInstance,
 }: {
   message: string;
   headline?: string;
@@ -45,7 +41,6 @@ export function ErrorRow({
   /** an AI's usage limit, which waiting or another AI gets past: it reads as a note while it is still the current failure */
   calm?: boolean;
   setupInstance?: InstanceInfo;
-  claudeUpdateInstance?: InstanceInfo;
 }) {
   const { capabilities, ready } = useDesktopCapabilities();
   const failedPermissions = missingMacCuaPermissions(message);
@@ -59,7 +54,6 @@ export function ErrorRow({
   const headline = macCuaReason ?? plainHeadline ?? message;
   const grey = quiet || calm;
   const button = cn("ui-button ui-button-md mt-1.5 rounded-full", !grey && "border-danger/30 bg-transparent text-danger hover:bg-danger/15");
-  const usageUrl = action ? null : message.includes("subscription_sharing_usage_limit_exceeded") ? CHATGPT_USAGE_URL : codexUsageLimitReached(message) ? CODEX_USAGE_URL : null;
   return (
     <div className="flex justify-start">
       <div data-error-row={quiet ? "past" : "current"} data-limit-row={calm ? "" : undefined} className={cn("w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-xl border px-3.5 py-2.5 text-[14px]", grey ? "border-hairline/40 bg-panel text-ink-secondary" : "border-danger/30 bg-danger/10 text-danger")}>
@@ -70,11 +64,7 @@ export function ErrorRow({
         {headline !== message && <details className="mt-2 text-[12px] text-ink-secondary"><summary className="cursor-pointer">{macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")}</summary><p className="mt-1 break-words">{message}</p></details>}
         {macCuaReason &&
           <MacCuaRecoveryActions reason={message} />}
-        {usageUrl ? (
-          <ManageUsageLink href={usageUrl} className="ui-button ui-button-md mt-2 border-transparent bg-ink text-app hover:brightness-110" />
-        ) : claudeUpdateInstance ? (
-          <ClaudeUpdatePrompt instance={claudeUpdateInstance} onRetry={onRetry} />
-        ) : isProviderSafetyBlock(message) ? (
+        {isProviderSafetyBlock(message) ? (
           <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
             {t("chat.providerSafety.guidance")}{" "}
             <a href={PROVIDER_SAFETY_HELP_URL} target="_blank" rel="noreferrer" className="underline">{t("chat.providerSafety.about")}</a>
@@ -150,15 +140,13 @@ function PlacedSignInRow({ tool, botId, text, quiet }: { tool: NonNullable<Messa
   return <ErrorRow message={text} headline={headline} quiet={quiet} action={{ label, onClick: () => openPlacedBotThere(botId) }} calm={usageLimitRow(tool)} />;
 }
 
-export function FailedTurnRow({ tool, engine, onRetry, botId, threadId, messageAt, quiet }: { tool: NonNullable<Message["tool"]>; engine: InstanceInfo | undefined; onRetry?: () => void; quiet?: boolean; botId?: string; threadId?: string; messageAt?: number }) {
+export function FailedTurnRow({ tool, engine, onRetry, botId, threadId, quiet }: { tool: NonNullable<Message["tool"]>; engine: InstanceInfo | undefined; onRetry?: () => void; quiet?: boolean; botId?: string; threadId?: string }) {
   const resume = useLimitResetContinue(botId, threadId, tool.limitResetsAt), fix = useFailedTurnFix(tool, botId, threadId);
-  const past = usePastLimitNotice(tool, messageAt);
   if (tool.place && botId) return <PlaceFailedRow place={tool.place} botId={botId} threadId={threadId} onRetry={onRetry} quiet={quiet} />;
   const credit = trialCreditKind(failedTurnCause(tool.name) ?? "");
   if (credit) return <TrialCreditFailedRow kind={credit} onRetry={onRetry} />;
   const { cause, notice } = failedTurnNotice(tool);
   if (tool.partial) return <PartlyDoneRow cause={notice ?? cause} onRetry={onRetry} />;
-  if (past) return past;
   if (botId && isPlaceId(botId) && tool.setup) return <PlacedSignInRow tool={tool} botId={botId} text={notice ?? cause} quiet={quiet} />;
   const cloud = cloudSignInRow(tool);
   if (cloud) return <CloudSignInRow tool={tool} kind={cloud} engine={engine} text={notice ?? cause} onRetry={onRetry} quiet={quiet} />;
@@ -170,7 +158,6 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId, messageA
       onRetry={onRetry} quiet={quiet} calm={usageLimitRow(tool)}
       action={resume ?? fix.action} control={fix.control}
       setupInstance={tool.setup ? engine : undefined}
-      claudeUpdateInstance={tool.claudeUpdate ? claudeUpdateTarget(engine) : undefined}
     />
   );
 }

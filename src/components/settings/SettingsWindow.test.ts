@@ -55,12 +55,11 @@ const render = (section: AppSettingsSection = fixture.section) => { fixture.sect
 const navPages = (html: string) => [...html.matchAll(/data-settings-page="([a-z]+)"/g)].map((match) => match[1]);
 
 describe("the Settings window", () => {
-  it("opens with the place, Your account and This app, each headed by an identity row", () => {
+  it("opens with the place and This app, each headed by an identity row", () => {
     fixture.advanced = true;
     const html = render();
-    expect(navPages(html)).toEqual(["overview", "devices", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "features", "account", "app", "general", "appearance", "privacy"]);
+    expect(navPages(html)).toEqual(["overview", "ai", "bots", "desktops", "usage", "transfer", "data", "features", "app", "general", "appearance", "privacy"]);
     expect(html).toContain("This computer");
-    expect(html).toContain("Your account");
     expect(html).toContain("This app");
     expect(html).toContain('aria-current="page"');
   });
@@ -72,22 +71,19 @@ describe("the Settings window", () => {
     expect(html).not.toMatch(/data-settings-scope[^>]*>[^<]*For /);
   });
 
-  it("says which place a place page changes, and that account and app pages stay the same, without “place” for a person with one place", () => {
-    expect(render("devices")).toContain("This computer");
-    const account = render("account");
-    expect(account).toContain("Your MausBot account");
-    expect(account).not.toContain("Same on every place");
+  it("says which place a place page changes, and that app pages stay the same, without “place” for a person with one place", () => {
+    expect(render("ai")).toContain("This computer");
     expect(render("appearance")).toContain("MausBot on this device");
   });
 
-  const SIMPLE_NAV = ["overview", "devices", "ai", "vault", "usage", "transfer", "features", "account", "plan", "app", "appearance", "privacy"];
+  const SIMPLE_NAV = ["overview", "ai", "usage", "transfer", "features", "app", "appearance", "privacy"];
   const SIMPLE_PEOPLE: Array<[string, () => void]> = [
     ["a person with only this computer", () => vi.stubGlobal("window", desktopHere({ cloudAccount: { state: () => new Promise(() => {}), onState: () => () => {} } }))],
     ["This computer's rail, with My Cloud", () => vi.stubGlobal("window", desktopHere({ cloudAccount: { state: () => new Promise(() => {}), onState: () => () => {} }, workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) } }))],
     ["My Cloud's rail in the desktop window", () => { vi.stubGlobal("window", { ogb: { platform: "darwin", cloudPlan: { state: () => new Promise(() => {}) }, workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) } } }); fixture.config = { cloudHome: true }; }],
     ["My Cloud in a browser", () => { vi.stubGlobal("window", {}); fixture.config = { cloudHome: true }; }],
   ];
-  it.each(SIMPLE_PEOPLE)("shows Simple's eleven entries for %s", (_who, set) => {
+  it.each(SIMPLE_PEOPLE)("shows Simple's eight entries for %s", (_who, set) => {
     set();
     fixture.advanced = false;
     expect(navPages(render("overview"))).toEqual(SIMPLE_NAV);
@@ -179,36 +175,10 @@ describe("the Settings window", () => {
   });
 
   it("keeps the Advanced mode switch in the nav footer on every page, and flips it from there", () => {
-    for (const page of ["overview", "devices", "appearance"] as const) expect(render(page)).toContain('id="settings-advanced-mode"');
+    for (const page of ["overview", "ai", "appearance"] as const) expect(render(page)).toContain('id="settings-advanced-mode"');
     const toggle = fixture.switches.find((props) => props["aria-labelledby"] === "settings-advanced-mode")!;
     toggle.onClick!({} as never);
     expect(fixture.setAdvancedMode).toHaveBeenCalledWith(true);
-  });
-
-  it("opens an old phone link on Devices, under its title, with the phones and how they reach this computer while they load", () => {
-    vi.stubGlobal("ogb", desktopHere().ogb);
-    const html = render("phone");
-    expect(html).toMatch(/data-settings-page-open="devices"/);
-    expect(html).toMatch(/<h2[^>]*>Devices<\/h2>/);
-    expect(html).toContain('data-settings-block="phones"');
-    const remoteHtml = render("remote");
-    expect(remoteHtml).toContain('data-settings-block="reach"');
-  });
-
-  it("on My Cloud's page in the window: Devices keeps its name and lists the Cloud's phones, and This app rows it can't reach say so", () => {
-    vi.stubGlobal("window", { ogb: { platform: "darwin", workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) } } });
-    fixture.config = { cloudHome: true };
-    const phone = render("phone");
-    expect(phone).toMatch(/<h2[^>]*>Devices<\/h2>/);
-    expect(phone).not.toContain("This server");
-    expect(phone).toContain("My Cloud");
-    expect(phone).toContain('data-settings-block="phones"');
-    expect(phone).not.toContain('data-settings-block="reach"');
-    expect(render("overview")).toContain("Always on");
-    fixture.advanced = true;
-    const app = render("general");
-    expect(app).toContain("Open at login");
-    expect(app).toContain('data-settings-inert=""');
   });
 
   it("decides This app's rows and the account's place from one home: a Cloud page that is the app's home has them live", () => {
@@ -222,7 +192,6 @@ describe("the Settings window", () => {
     expect(render("app")).toMatch(/Logs and diagnostics[\s\S]*data-settings-reason/);
     cloudPage(true);
     expect(render("general")).not.toContain('data-settings-inert=""');
-    expect(render("account")).not.toContain("On This computer");
   });
 
   it("in a browser: This browser, saved in this browser, with no startup or window rows", () => {
@@ -236,7 +205,7 @@ describe("the Settings window", () => {
     expect(render("appearance")).not.toContain("Window frame");
   });
 
-  it("offers a team's member no AI page (an old link lands on Overview and says so), and shows People to admins only", () => {
+  it("offers a team's member no AI page (an old link lands on Overview and says so), and People to nobody", () => {
     vi.stubGlobal("window", {});
     fixture.config = { cloudHome: true, team: { name: "Acme" } };
     fixture.admin = false;
@@ -244,13 +213,11 @@ describe("the Settings window", () => {
     expect(navPages(render("overview"))).not.toContain("ai");
     expect(navPages(render("overview"))).not.toContain("people");
     fixture.admin = true;
-    expect(navPages(render("overview"))).toContain("people");
+    expect(navPages(render("overview"))).not.toContain("people");
   });
 
   it("opens an old page's link on its new page", () => {
     expect(render("decisionModel")).toMatch(/data-settings-page-open="ai"/);
-    expect(render("companion")).toMatch(/data-settings-page-open="devices"/);
-    expect(render("logins")).toMatch(/data-settings-page-open="vault"/);
   });
 
   it("uses one switch and one button family: the window draws every row in the Settings look", () => {

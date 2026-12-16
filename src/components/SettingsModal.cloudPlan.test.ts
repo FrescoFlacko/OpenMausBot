@@ -27,27 +27,18 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
 
-describe.each(["Simple", "Advanced"] as const)("%s Settings → Plan & billing on a server open in the app's window", (mode) => {
+describe.each(["Simple", "Advanced"] as const)("%s Settings → Plan & billing", (mode) => {
   beforeEach(() => { fixture.advanced = mode === "Advanced"; });
-  const reachable = 'data-settings-page="plan"';
-  it("is not offered on a server that is not an OMB Cloud home", () => {
-    vi.stubGlobal("window", { ogb: { cloudPlan: plan } });
+  it.each([
+    ["a server that is not an OMB Cloud home", { ogb: { cloudPlan: plan } }, undefined],
+    ["the person's own Cloud", { ogb: { cloudPlan: plan } }, { cloudHome: true }],
+    ["the app on this computer", { ogb: { cloudAccount: {}, cloudPlan: plan } }, undefined],
+  ] as const)("is not offered on %s", (_where, window, config) => {
+    vi.stubGlobal("window", window);
+    fixture.config = config;
     const html = render();
-    expect(html).not.toContain("CLOUD_PLAN_MARKER"); expect(html).not.toContain(reachable);
-  });
-  it("shows the plan, read only, on the person's own Cloud", () => {
-    vi.stubGlobal("window", { ogb: { cloudPlan: plan } });
-    fixture.config = { cloudHome: true };
-    const html = render();
-    expect(html).toContain("CLOUD_PLAN_MARKER home"); expect(html).toContain(reachable);
-    expect(html).toContain('data-settings-page-open="plan"');
-  });
-  it("is the full plan page in the app on this computer, with the offer in both modes", () => {
-    vi.stubGlobal("window", { ogb: { cloudAccount: {}, cloudPlan: plan } });
-    const html = render();
-    expect(html).toContain("CLOUD_PLAN_MARKER offer");
-    expect(html).not.toContain("CLOUD_PLAN_MARKER home");
-    expect(html).toContain(reachable);
+    expect(html).not.toContain("CLOUD_PLAN_MARKER");
+    expect(html).not.toContain('data-settings-page="plan"');
   });
 });
 

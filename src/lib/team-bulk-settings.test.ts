@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { persistBotUpdate, type Bot, type InstanceInfo } from "@/state/store";
 import { EFFORT_LEVELS } from "../../shared/wire";
+import { supportsApprovalMode } from "../../shared/approval-mode";
 import {
   applyTeamPlan,
   planAccess,
@@ -28,8 +29,8 @@ const engine = (instanceId: string, driverKind: string, models: string[], extra:
 }) as unknown as InstanceInfo;
 
 const instances = [
-  engine("claude", "claudeAgent", ["opus", "sonnet"], { capabilities: { effortLevels: ["low", "medium", "high", "max"] } }),
-  engine("codex", "codex", ["gpt-5", "gpt-5-mini"], { capabilities: { effortLevels: ["low", "medium", "high", "xhigh"] } }),
+  engine("claude", "copilotAgent", ["opus", "sonnet"], { capabilities: { effortLevels: ["low", "medium", "high", "max"] } }),
+  engine("codex", "copilotAgent", ["gpt-5", "gpt-5-mini"], { capabilities: { effortLevels: ["low", "medium", "high", "xhigh"] } }),
   engine("pi", "pi", ["local"], { capabilities: { modelVariants: true } }),
 ];
 
@@ -50,16 +51,13 @@ describe("team-wide settings", () => {
       bot("ask", { approvalMode: "ask" }),
       bot("already", { approvalMode: "full" }),
       bot("working", { approvalMode: "ask", busy: true }),
-      bot("antigravity", { approvalMode: "ask", modelSelection: { instanceId: "ag", model: "x" } }),
     ];
-    const plan = planTeamChange(bots, [...instances, engine("ag", "antigravityAgent", ["x"])], { kind: "approval", mode: "full" });
-    expect(plan.map((row) => row.status)).toEqual(["apply", "unchanged", "apply", "apply"]);
+    const plan = planTeamChange(bots, instances, { kind: "approval", mode: "full" });
+    expect(plan.map((row) => row.status)).toEqual(["apply", "unchanged", "apply"]);
     expect(plan[0]).toMatchObject({ patch: { approvalMode: "full", applyToAllThreads: true } });
     expect(plan[2]).toMatchObject({ patch: { approvalMode: "full", applyToAllThreads: true } });
-    const auto = planTeamChange([bots[3]!], [engine("ag", "antigravityAgent", ["x"])], { kind: "approval", mode: "auto" });
-    expect(auto[0]).toMatchObject({ status: "skip", reason: "Ag does not offer this approval level" });
     expect(planTeamChange([bot("codex", { modelSelection: { instanceId: "codex", model: "gpt-5" } })], instances,
-      { kind: "approval", mode: "edits" })[0]).toMatchObject({ status: "skip" });
+      { kind: "approval", mode: "edits" })[0]).toMatchObject({ status: "skip", reason: "Codex does not offer this approval level" });
   });
 
   it("sends every level to each bot and every one of its threads, the same way, as the bot API receives it", async () => {
@@ -67,7 +65,7 @@ describe("team-wide settings", () => {
       { threadId: `${id}-t`, title: "Main", createdAt: 1 }, { threadId: `${id}-new`, title: "New thread", createdAt: 2, approvalMode: threadMode },
     ] });
     const bots = [withOpened("a", "ask", "full"), withOpened("b", "full", "ask")];
-    for (const mode of TEAM_APPROVAL_MODES) {
+    for (const mode of TEAM_APPROVAL_MODES.filter((level) => supportsApprovalMode("copilotAgent", level))) {
       const sent: unknown[] = [];
       const request = vi.fn(async (path: string, init?: RequestInit) => {
         sent.push([path, JSON.parse(String(init?.body))]);

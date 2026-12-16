@@ -1196,7 +1196,7 @@ function handle(msg: any) {
       sessionMcp = acceptedMcp(servers);
       holdSessionMcp();
       if (process.env.FAKE_ACP_DUMP) {
-        writeFileSync(`${process.env.FAKE_ACP_DUMP}.mcp.json`, JSON.stringify(servers, null, 2));
+        writeFileSync(`${process.env.FAKE_ACP_DUMP}.mcp.json`, JSON.stringify(acceptedMcp(servers), null, 2));
       }
       const opts = configOptions();
       const mdls = sessionModels();
@@ -1282,7 +1282,7 @@ function handle(msg: any) {
         agentsMcp ??= offeredAgents(msg.params?.mcpServers ?? []);
       }
       if (process.env.FAKE_ACP_DUMP) {
-        writeFileSync(`${process.env.FAKE_ACP_DUMP}.mcp.json`, JSON.stringify(msg.params?.mcpServers ?? []));
+        writeFileSync(`${process.env.FAKE_ACP_DUMP}.mcp.json`, JSON.stringify(acceptedMcp(msg.params?.mcpServers ?? [])));
       }
       if (!cachedLiveLoad) { sessionMcp = acceptedMcp(msg.params?.mcpServers ?? []); holdSessionMcp(); }
       const opts = configOptions();
@@ -1315,7 +1315,7 @@ function handle(msg: any) {
         break;
       }
       if (process.env.FAKE_ACP_DUMP) {
-        writeFileSync(`${process.env.FAKE_ACP_DUMP}.mcp.json`, JSON.stringify(msg.params?.mcpServers ?? []));
+        writeFileSync(`${process.env.FAKE_ACP_DUMP}.mcp.json`, JSON.stringify(acceptedMcp(msg.params?.mcpServers ?? [])));
       }
       const opts = configOptions();
       const mdls = sessionModels();

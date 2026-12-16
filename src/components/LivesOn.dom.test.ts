@@ -189,11 +189,11 @@ it("says what differs about My Cloud, and never an account's address", async () 
   await renderMenu();
   await choose();
   expect(q("[data-new-bot-place=cloud]")!.textContent).toBe("My CloudSigned in only there: Included AI. Signed in only here: Codex.");
-  choice = { home: "cloud", state: "ready", ais: [{ name: "Claude", kind: "claudeAgent" }, { name: "alice@example.com", kind: "codex" }] };
+  choice = { home: "cloud", state: "ready", ais: [{ name: "Claude", kind: "claudeAgent" }, { name: "alice@example.com", kind: "copilotAgent" }] };
   store.instances = [{ displayName: "Claude", driverKind: "claude", snapshot: { state: "available" } }, { displayName: "OpenCode", driverKind: "opencode", snapshot: { state: "available", freeFallback: true } }];
   await renderMenu();
   await choose();
-  expect(q("[data-new-bot-place=cloud]")!.textContent).toBe("My CloudSigned in only there: OpenAI.");
+  expect(q("[data-new-bot-place=cloud]")!.textContent).toBe("My CloudSigned in only there: GitHub.");
   choice = { home: "cloud", state: "asleep", ais: null };
   await renderMenu();
   await choose();

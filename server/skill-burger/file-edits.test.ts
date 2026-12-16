@@ -1,29 +1,21 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 
 import { workflowSchema } from "../../shared/skill-burger/format.ts";
 import type { RunMessage } from "../../shared/skill-burger/layers.ts";
-import { CodexDriver } from "../drivers/codex.ts";
 import type { Json } from "../drivers/agents-client.ts";
 import { runText } from "../drivers/agents-workflow-tool.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { dispatchRoutes } from "../routes/table.ts";
-import { recordEvents } from "../testing/events.ts";
 import { toolDetailPreview } from "../tool-summary.ts";
 import { createSkillBurgerRoutes } from "./routes.ts";
 import type { RunEnvelope } from "./runner.ts";
 import { createSkillBurgerRuns, RESUME_PATH, RUN_PATH } from "./runs.ts";
-
-vi.mock("../drivers/codex-release.ts", async (original) => ({
-  ...await original<typeof import("../drivers/codex-release.ts")>(),
-  readLatestCodexRelease: async () => "0.156.1",
-}));
 
 const roots: string[] = [];
 const servers: Server[] = [];
@@ -89,41 +81,6 @@ it.each([
   for (const value of text) expect(handed).toContain(value);
   expect(existsSync(join(h.root, "complete.txt"))).toBe(false);
   await h.resume();
-});
-
-it.each([80, 6_144])("hands a completed %i-byte Codex patch to AI, retaining its context when the preview is complete", async (bytes) => {
-  const root = folder();
-  const cli = fileURLToPath(new URL("../testing/fake-codex-app-server.ts", import.meta.url));
-  chmodSync(cli, 0o755);
-  const instance = await CodexDriver.create({
-    instanceId: "file-edit-context", displayName: "Fixture", enabled: true, config: { cli, fullAuto: false },
-    environment: { HOME: root, CODEX_HOME: join(root, ".codex"), FAKE_CODEX_PATCH_BYTES: String(bytes) },
-  });
-  const recorder = recordEvents(instance.adapter);
-  try {
-    await instance.adapter.sendTurn({ threadId: "file-edit-context", text: "build the page", cwd: root });
-    await recorder.until((event) => event.type === "turn.completed");
-    const start = recorder.events.find((event) => event.type === "item.started" && event.itemId === "p1");
-    const end = recorder.events.find((event) => event.type === "item.completed" && event.itemId === "p1");
-    if (start?.type !== "item.started" || end?.type !== "item.completed" || end.itemType !== "tool") throw new Error("missing patch events");
-    expect(start.title).toBe("edit");
-    expect(start.input).toBeUndefined();
-    expect(end.ok).toBe(true);
-    const h = await replay({ id: "patch", role: "bot", kind: "activity", tool: { name: start.title!, itemId: start.itemId, input: start.input, output: end.output, ok: end.ok } });
-    expect(h.result).toMatchObject({ status: "needs_input", requiresInput: { type: "ai_step" } });
-    if (bytes === 80) {
-      expect(runText(h.result)).toContain("web/index.html");
-      expect(runText(h.result)).toContain("+".repeat(bytes));
-    } else {
-      expect(end.output).toContain("[… preview shortened]");
-      expect(h.workflow.steps[0]).toMatchObject({ kind: "ai", prompt: "Do this step again: Edit files." });
-    }
-    expect(existsSync(join(h.root, "complete.txt"))).toBe(false);
-    await h.resume();
-  } finally {
-    recorder.stop();
-    await instance.dispose();
-  }
 });
 
 it("keeps secrets out of saved edit instructions", async () => {

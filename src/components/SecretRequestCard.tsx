@@ -170,7 +170,7 @@ export function SecretRequestCard({
         const store = desktopStore(desktopCredentialSlot(target));
         if (isConfigCredentialTarget(target)) {
           const status: ConfigStatus = store
-            ? await store(next, target === "anthropicApiKey" ? { everyClaudeBot: false } : undefined)
+            ? await store(next)
             : await api(request.path, { method: request.method, body: JSON.stringify(request.body) });
           dispatch({ type: "configStatus", config: status });
         } else await api(request.path, { method: request.method, body: JSON.stringify(request.body) });

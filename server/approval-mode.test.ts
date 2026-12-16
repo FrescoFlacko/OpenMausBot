@@ -16,30 +16,23 @@ import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { createApprovalModeSupport } from "./harness-capabilities.ts";
 
 describe("approval modes", () => {
-  it("carries Full silently to any engine that runs it; Custom never crosses engines", () => {
-    for (const driver of ["codex", "claudeAgent", "grokAgent", "grokBuild", "antigravityAgent", "piAgent", "customAcp"]) {
-      expect(modelSwitchNeedsAsk("ask", "codex", driver)).toBe(false);
-      expect(modelSwitchNeedsAsk("auto", "codex", driver)).toBe(false);
-      expect(modelSwitchNeedsAsk("full", "codex", driver)).toBe(false);
-      expect(modelSwitchNeedsAsk("custom", "codex", driver)).toBe(driver !== "codex");
+  it("carries Ask, Auto and Full silently to any engine; Edits and Custom stop at one without them", () => {
+    for (const driver of ["copilotAgent", "unknown", undefined]) {
+      expect(modelSwitchNeedsAsk("ask", "copilotAgent", driver)).toBe(false);
+      expect(modelSwitchNeedsAsk("auto", "copilotAgent", driver)).toBe(false);
+      expect(modelSwitchNeedsAsk("full", "copilotAgent", driver)).toBe(false);
+      expect(modelSwitchNeedsAsk("edits", "copilotAgent", driver)).toBe(true);
+      expect(modelSwitchNeedsAsk("custom", "copilotAgent", driver)).toBe(true);
     }
-    expect(modelSwitchNeedsAsk("full", "codex", "claudeAgent")).toBe(false);
-    expect(modelSwitchNeedsAsk("full", "claudeAgent", "openai-compat")).toBe(false);
-    expect(modelSwitchNeedsAsk("edits", "claudeAgent", "codex")).toBe(true);
-    expect(modelSwitchNeedsAsk("edits", "claudeAgent", "qwenAgent")).toBe(false);
-    expect(modelSwitchNeedsAsk("edits", "claudeAgent", "grokAgent")).toBe(false);
-    expect(modelSwitchNeedsAsk("edits", "claudeAgent", "grokBuild")).toBe(true);
-    expect(modelSwitchNeedsAsk("full", "claudeAgent", "claudeAgent")).toBe(false);
-    expect(modelSwitchNeedsAsk("full", "codex", undefined)).toBe(false);
   });
-  it("only exposes implemented provider capabilities", () => {
-    for (const driver of ["codex", "claudeAgent", "antigravityAgent", "grokAgent", "grokBuild", "opencodeGo", "qwenAgent", "geminiAgent", "hermesAgent", "deepseekAgent"]) {
-      expect(supportsApprovalMode(driver, "full")).toBe(true);
-      expect(supportsApprovalMode(driver, "custom")).toBe(driver === "codex");
-      // Qwen's `--approval-mode auto` is an LLM classifier; Gemini and Hermes have no reviewer
-      expect(hasNativeAutoReview(driver)).toBe(["codex", "claudeAgent", "grokAgent", "grokBuild", "qwenAgent", "deepseekAgent"].includes(driver));
-      expect(supportsApprovalMode(driver, "edits")).toBe(["claudeAgent", "grokAgent", "antigravityAgent", "qwenAgent", "geminiAgent", "hermesAgent"].includes(driver));
-    }
+
+  it("offers GitHub Copilot CLI Ask, Auto and Full, with no native reviewer, Edits or Custom", () => {
+    expect(supportsApprovalMode("copilotAgent", "ask")).toBe(true);
+    expect(supportsApprovalMode("copilotAgent", "auto")).toBe(true);
+    expect(supportsApprovalMode("copilotAgent", "full")).toBe(true);
+    expect(supportsApprovalMode("copilotAgent", "edits")).toBe(false);
+    expect(supportsApprovalMode("copilotAgent", "custom")).toBe(false);
+    expect(hasNativeAutoReview("copilotAgent")).toBe(false);
     expect(supportsApprovalMode(undefined, "full")).toBe(true);
     expect(supportsApprovalMode(undefined, "edits")).toBe(false);
   });
@@ -48,12 +41,7 @@ describe("approval modes", () => {
     for (const { driverKind } of BUILT_IN_DRIVERS) expect(supportsApprovalMode(driverKind, "full"), driverKind).toBe(true);
   });
 
-  // No permissive mode of their own: the harness answers the permission
-  // requests they leave, so Full runs there too.
-  it.each([
-    "kimiAgent", "droidAgent", "customAcp",
-    "piAgent", "unknown",
-  ])("runs Full on %s without claiming native Auto or Edits", (driver) => {
+  it.each(["copilotAgent", "unknown"])("runs Full on %s without claiming native Auto or Edits", (driver) => {
     expect(supportsApprovalMode(driver, "ask")).toBe(true);
     expect(supportsApprovalMode(driver, "auto")).toBe(true);
     expect(supportsApprovalMode(driver, "edits")).toBe(false);
@@ -62,16 +50,6 @@ describe("approval modes", () => {
     expect(hasNativeAutoReview(driver)).toBe(false);
   });
 
-  // The chat-completions family has no provider reviewer, so Auto behaves like Ask, but Full is implemented in the harness
-  // (createOpenAIChatRuntime answers its own gate), so it is offered.
-  it.each(["grok", "openai-compat", "minimax", "groq", "meta"])("offers harness-implemented Full on %s, but never native Auto", (driver) => {
-    expect(supportsApprovalMode(driver, "ask")).toBe(true);
-    expect(supportsApprovalMode(driver, "auto")).toBe(true);
-    expect(supportsApprovalMode(driver, "full")).toBe(true);
-    expect(supportsApprovalMode(driver, "edits")).toBe(false);
-    expect(supportsApprovalMode(driver, "custom")).toBe(false);
-    expect(hasNativeAutoReview(driver)).toBe(false);
-  });
   it("recognizes only the five durable values", () => {
     expect(APPROVAL_MODES).toEqual(["ask", "edits", "auto", "full", "custom"]);
     for (const mode of APPROVAL_MODES) expect(isApprovalMode(mode)).toBe(true);
@@ -141,17 +119,17 @@ describe("approval modes", () => {
 describe("approval support bound to a registry", () => {
   const registry = {
     cliTarget: (instanceId: string) =>
-      instanceId === "codex-fixture" ? { driverKind: "codex" }
+      instanceId === "copilot-fixture" ? { driverKind: "copilotAgent" }
         : instanceId === "pi-fixture" ? { driverKind: "piAgent" }
         : null,
   };
   const supports = createApprovalModeSupport(registry);
 
   it("resolves model selections through the registry", () => {
-    const codex = { instanceId: "codex-fixture", model: "fixture" };
+    const copilot = { instanceId: "copilot-fixture", model: "fixture" };
     const pi = { instanceId: "pi-fixture", model: "fixture" };
-    expect(supports(codex, "full")).toBe(true);
-    expect(supports(codex, "custom")).toBe(true);
+    expect(supports(copilot, "full")).toBe(true);
+    expect(supports(copilot, "custom")).toBe(false);
     expect(supports(pi, "ask")).toBe(true);
     expect(supports(pi, "auto")).toBe(true);
     expect(supports(pi, "full")).toBe(true);
@@ -168,14 +146,14 @@ describe("approval support bound to a registry", () => {
   });
 
   it("passes already-resolved driver views to the table unchanged", () => {
-    expect(supports({ driverKind: "codex" }, "custom")).toBe(true);
+    expect(supports({ driverKind: "copilotAgent" }, "custom")).toBe(false);
     expect(supports({ driverKind: "piAgent" }, "full")).toBe(true);
     expect(supports({ driverKind: undefined }, "ask")).toBe(true);
     expect(supports({ driverKind: undefined }, "full")).toBe(true);
   });
 
   it("agrees with the pure table across every mode", () => {
-    for (const driverKind of ["codex", "claudeAgent", "piAgent", undefined] as const) {
+    for (const driverKind of ["copilotAgent", "piAgent", undefined] as const) {
       for (const mode of APPROVAL_MODES) {
         expect(supports({ driverKind }, mode)).toBe(supportsApprovalMode(driverKind, mode));
       }
