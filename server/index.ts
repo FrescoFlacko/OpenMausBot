@@ -8709,6 +8709,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
         memoryUpkeep.forgetBot(bot.id);
         calendarCalls!.removeBot(bot.id);
         cacheKeepWarm.cancelBot(bot.id); warmSummaries.forgetBot(bot.id);
+        await Promise.all(registry.instances().map((instance) => instance.forgetBot?.(bot.id).catch((error) => console.warn(`${instance.instanceId}: could not stop ${bot.id}'s engine process`, error))));
         // The bot's own isolated COPILOT_HOME (sessions, config); a missing one is already gone, any other failure only warns.
         await removeCopilotBotHome(bot.id).catch((error) => console.warn(`copilot: could not delete ${bot.id}'s Copilot home`, error));
         return deletionResponse(200, { ok: true, ...(vpsLeftOn ? { notice: vpsLeftBehindNotice("Deleted", vpsLeftOn, vps.vpsContainerName(bot.id)) } : {}) });

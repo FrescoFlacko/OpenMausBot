@@ -533,6 +533,54 @@ describe("GitHub Copilot bots, each its own CLI", () => {
     expect(launch().argv).not.toContain("--disable-builtin-mcps");
   });
 
+  it("keeps the MCP warnings Copilot streams ahead of a reply out of the reply, and logs them instead", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const banner = "⚠ MCP server \"drawio\" failed to connect: fetch failed";
+    const prose = "MCP servers are small programs.\n\nFailed to connect to MCP server drawio is what your log said.";
+    const script = join(scratch, "script.json");
+    writeFileSync(script, JSON.stringify({
+      "one-chunk": [{ say: `${banner}\n\nHello from Copilot.` }],
+      "many-chunks": [{ say: banner }, { say: "\n\n" }, { say: "Hello " }, { say: "from Copilot." }],
+      "about-mcp": [{ say: prose }],
+    }));
+    await create({ FAKE_STREAM_SCRIPT: script, FAKE_STREAM_CADENCE: "1000:1" });
+    const reply = async (text: string) => {
+      const { turnId } = await instance!.adapter.sendTurn({ threadId: "room-banner", botId: "coder", text, model: "auto", approvalMode: "ask" });
+      expect(await recorder!.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+      const mine = recorder!.events.filter((event) => event.turnId === turnId);
+      return {
+        streamed: mine.flatMap((event) => event.type === "content.delta" && event.streamKind === "assistant_text" ? [event.delta] : []).join(""),
+        bubble: mine.flatMap((event) => event.type === "item.completed" && event.itemType === "assistant_text" ? [event.text] : []),
+      };
+    };
+    try {
+      expect(await reply("one-chunk")).toEqual({ streamed: "Hello from Copilot.", bubble: ["Hello from Copilot."] });
+      expect(await reply("many-chunks")).toEqual({ streamed: "Hello from Copilot.", bubble: ["Hello from Copilot."] });
+      expect(await reply("about-mcp")).toEqual({ streamed: prose, bubble: [prose] });
+      expect(warn.mock.calls.filter(([message]) => String(message).includes(banner))).toHaveLength(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("stops a deleted bot's warm process before its home goes, leaving other bots' running", async () => {
+    await create();
+    const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const coder = await turn("coder", "room-9");
+    const reviewer = await turn("reviewer", "room-10");
+    await instance!.forgetBot!("coder");
+    await vi.waitFor(() => expect(alive(coder.pid)).toBe(false), { timeout: 10_000 });
+    expect(alive(reviewer.pid)).toBe(true);
+    await removeCopilotBotHome("coder");
+    expect(existsSync(botHome("coder"))).toBe(false);
+    expect(existsSync(botHome("reviewer"))).toBe(true);
+    expect((await turn("reviewer", "room-10", "again")).pid).toBe(reviewer.pid);
+    expect(launches()).toBe(2);
+    await instance!.forgetBot!("never-ran");
+    expect((await turn("coder", "room-9", "back")).pid).not.toBe(coder.pid);
+    expect(launches()).toBe(3);
+  });
+
   it("stops and disposes every bot's process, and refuses turns afterwards", async () => {
     await create();
     await turn("coder", "room-8");

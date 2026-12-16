@@ -55,6 +55,7 @@ export interface AcpTurn {
   interruptTimer: ReturnType<typeof setTimeout> | null;
   stopQuietWatch: (() => void) | null;
   flushAssistantText: () => void;
+  receiveAssistantText: (delta: string, messageId: string | null) => void;
   receiveModelVariants: (result: any) => void;
   steering?: AcpTurnSteering;
 }

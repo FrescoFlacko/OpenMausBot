@@ -59,7 +59,7 @@ import { AcpToolTracker, acpToolEndEvents } from "./tool-items.ts"; import { isO
 import { AcpRetryPreparation, type AcpTurnOwner } from "./retry-preparation.ts";
 import { AcpHost } from "./host.ts"; import { ACP_CLIENT_INFO, LiveSwitchRefused, SignInRequests, type AcpDriverHooks } from "./driver-hooks.ts";
 import { exitBeforeResult } from "./exit-report.ts"; import { readNodeVersion } from "./node-version.ts";
-import { decodeAcpConfig } from "./config-decode.ts"; import { ToolCallDetails } from "./tool-call-details.ts";
+import { decodeAcpConfig } from "./config-decode.ts"; import { ToolCallDetails } from "./tool-call-details.ts"; import type { AcpLeadingText } from "./mcp-banner.ts";
 import { endTurn, receiveText, trackAssistantImage, trackAssistantWords, trackThoughtAfterTool, trackRunningTool, trackToolEndShown, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts";
 import { recoveryPromptFor } from "../../resume-recovery.ts";
 import { noticeFailure } from "../../chat-notices.ts";
@@ -201,6 +201,8 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
   clientReadRoots?(turn: SendTurnInput, where: { instanceId: string; sessionId: string | null }): readonly string[]; /** Images (base64) a finished call of the engine's own media tool made, which its update names but does not carry as an image block. */ toolMedia?(update: { rawOutput?: unknown; content?: unknown }, where: { env: Record<string, string | undefined>; cwd: string }): string[];
   /** Sent as `clientCapabilities._meta` on initialize, where agents read vendor capabilities. */
   clientCapabilitiesMeta?: Record<string, unknown>;
+  /** Made fresh for each turn and each one-shot: filters the reply text the agent streams before anyone reads it. */
+  leadingText?(): AcpLeadingText;
   /** Made once per process: rewrites a session/update before the turn reads it, or drops it by returning null; `calls` is this session's tool-call record, shared with permissionRequest. */
   updateFilter?(calls: Map<string, Record<string, any>>): (update: Record<string, any>) => Record<string, any> | null; /** Rewrites a session/request_permission's params (its options and tool call) before the card is built, with the tool calls this session's filter recorded. */ permissionRequest?(params: Record<string, any>, calls: ReadonlyMap<string, Record<string, any>>): Record<string, any>;
   /** OpenMausBot's own MCP servers as this server's endpoints, no process each: always, or in each session whose agent's `initialize` says it reaches MCP servers by URL. */
@@ -720,13 +722,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 if (support.resendsReasoningReply && messageId && messageId === current.state.textMessageId
                     && isHermesReasoningReplay(delta, current.state.text)) break;
                 current.state.textMessageId = messageId;
-                const streamed = receiveText(current.state, delta, support.replyFailure);
-                const trimmed = current.state.text.trimStart();
-                if (streamed && !trimmed.startsWith("<SYSTEM_MESSAGE") &&
-                    !trimmed.startsWith("The following is a <SYSTEM_MESSAGE") &&
-                    !trimmed.startsWith("<SYSTEM_NOTIFICATION")) {
-                  emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta: streamed });
-                }
+                current.receiveAssistantText(delta, messageId);
               }
               break;
             }
@@ -983,7 +979,20 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const receiveModelVariants = (result: any, replace = false) => { if (replace) session.appliedConfig.clear(); modelControls.receive(result, replace); };
         const requestedVariantOption = () => modelControls.variant(variant);
 
+        const leadingText = support.leadingText?.();
+        const streamAssistantText = (delta: string) => {
+          if (!delta) return;
+          const streamed = receiveText(state, delta, support.replyFailure);
+          const trimmed = state.text.trimStart();
+          if (streamed && !trimmed.startsWith("<SYSTEM_MESSAGE") &&
+              !trimmed.startsWith("The following is a <SYSTEM_MESSAGE") &&
+              !trimmed.startsWith("<SYSTEM_NOTIFICATION")) {
+            emit({ ...base(threadId, turnId), type: "content.delta", streamKind: "assistant_text", delta: streamed });
+          }
+        };
+        const settleLeadingText = () => { if (leadingText) streamAssistantText(leadingText.settle()); };
         const flushAssistantText = () => {
+          settleLeadingText();
           const raw = state.text;
           state.text = "";
           const text = stripLeakedSystemHarnessMessages(raw);
@@ -1005,6 +1014,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           interruptTimer: null,
           stopQuietWatch: null,
           flushAssistantText,
+          receiveAssistantText: (delta, messageId) => streamAssistantText(leadingText ? leadingText.receive(delta, messageId) : delta),
           receiveModelVariants,
           steering: support.steer && turnSteering(support.steer, {
             open: () => state.promptSent && !state.settled && !state.stopped && !session.closing,
@@ -1287,6 +1297,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   `${last ? ` (last seen: ${lastSeenPhrase(last, support.quietConnection)})` : ""}. Send the message again to retry.`;
               },
               );
+            settleLeadingText();
             const harnessFailed = stderrFailureOf(session.host); if (harnessFailed) throw harnessFailed;
             const steersOut = current.steering?.promptAnswered();
             if (steersOut && !state.stopped) { current.flushAssistantText(); await steersOut; }
@@ -1315,7 +1326,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               });
               settle(threadId, session, false, reason ?? "failed");
             }
-          } catch (raw) { const e = signIn.asked(raw) ?? support.reportedFailure?.(raw) ?? raw;
+          } catch (raw) { const e = signIn.asked(raw) ?? support.reportedFailure?.(raw) ?? raw; settleLeadingText();
             if (pendingSplitReceipt && state.promptSent && state.usageCompacted) deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
             if (!state.settled && !state.cancelling) {
               const untouched = retryOf === undefined && !state.producedItem && !state.text && !current.runningTools.size && !asks.size && !state.stopped && !session.closing;
@@ -1417,7 +1428,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             ...(support.authMeta && !support.skipsAuthenticate?.(instanceId) ? { authMeta: support.authMeta(spawnEnv, instanceId) } : {}),
             authRequired: !support.skipsAuthenticate?.(instanceId) && (support.authFailure === "fail-request" ? "if-requested" : support.authFailure === "fail"),
             loginNote: support.loginNote, signInRefused: support.skipsAuthenticate?.(instanceId) && support.signInRequest ? (error) => { const refused = support.signInRequest!.rpcError(error, instanceId); if (refused) support.signInRequest!.required(instanceId); return refused; } : undefined,
-            clientCapabilitiesMeta: support.clientCapabilitiesMeta,
+            clientCapabilitiesMeta: support.clientCapabilitiesMeta, ...(support.leadingText ? { leadingText: support.leadingText() } : {}),
             ...(support.configureSession ? {
               configure: ({ request, sessionId, session }) => support.configureSession!({
                 request,

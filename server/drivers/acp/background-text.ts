@@ -4,6 +4,7 @@ import type { ModelCatalog, TextGenerationOptions, TextGenerationUsage } from ".
 import type { BoxSpawnOptions, killCliTree, spawnCli } from "../../procs.ts";
 import { acpModelOption } from "./config-options.ts";
 import type { AcpSupport } from "./core.ts";
+import type { AcpLeadingText } from "./mcp-banner.ts";
 
 export const BACKGROUND_TEXT_TIMEOUT_MS = 120_000;
 export const BACKGROUND_TEXT_MAX_CHARS = 200_000;
@@ -88,6 +89,7 @@ export interface AcpOneShotInput {
   configure?: (ctx: { request: (method: string, params: unknown, timeoutMs?: number) => Promise<any>; sessionId: string; session: any }) => Promise<void>;
   options?: TextGenerationOptions;
   timeoutMs?: number;
+  leadingText?: AcpLeadingText;
 }
 
 const REFUSAL = "OpenMausBot background text allows no tools, files, terminals or approvals.";
@@ -124,6 +126,7 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
           error = new Error(`${name} usage callback failed`);
         }
       }
+      if (!error && input.leadingText) output += input.leadingText.settle();
       if (error) reject(error);
       else if (!output.trim()) reject(new Error(`${name} background call returned no text`));
       else resolve(output.trim());
@@ -172,7 +175,7 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
       if (kind === "agent_message_chunk") {
         const text = update?.content?.text;
         if (typeof text !== "string") return;
-        output += text;
+        output += input.leadingText ? input.leadingText.receive(text, typeof update?.messageId === "string" ? update.messageId : null) : text;
         if (output.length > BACKGROUND_TEXT_MAX_CHARS) finish(new Error(`${name} background answer exceeded its limit`));
       }
     };
