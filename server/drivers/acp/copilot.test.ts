@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ensureDirs, instanceConfigs } from "../../config.ts";
+import { DATA_DIR, ensureDirs, instanceConfigs } from "../../config.ts";
 import type { ProviderInstance } from "../../contracts.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
@@ -14,6 +15,7 @@ import { startFakeHttpMcp } from "../../testing/fake-http-mcp-server.ts";
 import {
   classifyCopilotError, CopilotAgentDriver, copilotModelLabel, copilotServerNames, copilotSignedIn, forgetCopilotDiscoverySession, resolveCopilotModels,
 } from "./copilot.ts";
+import { carriedFromHost, copilotHomeLinks, copilotHomesRoot, prepareCopilotHome, removeCopilotBotHome } from "./copilot-home.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
 // The session opens on the first model, as Copilot CLI opens on the person's last terminal pick, not on Auto.
@@ -252,6 +254,9 @@ describe("GitHub Copilot ACP driver", () => {
     expect(recorder.events.every((event) => event.provider === "copilotAgent")).toBe(true);
     const launch = JSON.parse(readFileSync(join(scratch, "launch.json"), "utf8"));
     expect(launch.argv.slice(-2)).toEqual(["--acp", "--stdio"]);
+    // An org that allowlists only its own MCP servers refuses any other, and the person's own ones stay on.
+    expect(launch.argv).not.toContain("--additional-mcp-config");
+    expect(launch.argv).not.toContain("--disable-builtin-mcps");
     expect(launch.env.COPILOT_ALLOW_ALL).toBeUndefined();
     expect(launch.env.GITHUB_TOKEN).toBeUndefined();
     expect(launch.env.GH_TOKEN).toBe("engine-fixture-token");
@@ -270,7 +275,7 @@ describe("GitHub Copilot ACP driver", () => {
   });
 
   it("connects the agents tools even when Copilot rejects ACP stdio servers", async () => {
-    const { instance, recorder } = await create({ FAKE_ACP_MODE: "mcp-tools" });
+    const { instance, recorder } = await create({ FAKE_ACP_MODE: "mcp-tools", OMB_COPILOT_CUSTOM_MCP: "1" });
     const browser = await startFakeHttpMcp({
       tools: [{ name: "agent_browser_open", inputSchema: { type: "object", properties: {} } }],
     });
@@ -305,7 +310,7 @@ describe("GitHub Copilot ACP driver", () => {
 
   it("isolates native MCP configuration by thread and refreshes scoped tools and credentials on resume", async () => {
     const launches = join(scratch, "launches.txt");
-    const { instance, recorder } = await create({ FAKE_ACP_MODE: "mcp-tools", FAKE_ACP_LAUNCH_COUNT_FILE: launches });
+    const { instance, recorder } = await create({ FAKE_ACP_MODE: "mcp-tools", FAKE_ACP_LAUNCH_COUNT_FILE: launches, OMB_COPILOT_CUSTOM_MCP: "1" });
     const agents = (token: string) => ({ agents: { command: process.execPath, args: [SPAWNED_PROXIES.agents],
       env: { OMB_HARNESS_URL: "http://127.0.0.1:1", OMB_COMMS_TOKEN: token, OMB_BOT_ID: "fixture" } } });
     const run = async (threadId: string, token: string, allow: string[], resumeCursor?: string) => {
@@ -346,7 +351,7 @@ describe("GitHub Copilot ACP driver", () => {
   });
 
   it("does not reuse a conversation's native MCP servers for memory upkeep", async () => {
-    const { instance, recorder } = await create({ FAKE_ACP_TEXT_REPLY: "memory fixture" });
+    const { instance, recorder } = await create({ FAKE_ACP_TEXT_REPLY: "memory fixture", OMB_COPILOT_CUSTOM_MCP: "1" });
     const { turnId } = await instance.adapter.sendTurn({
       threadId: "copilot-memory", text: "hello",
       integrations: { agents: { command: "must-not-run", args: [], env: { TOKEN: "conversation-token" } } },
@@ -391,5 +396,196 @@ describe("GitHub Copilot ACP driver", () => {
     const error = await recorder.until((event) => event.type === "runtime.error");
     expect(String((error as { message?: unknown }).message)).toContain("copilot login");
     expect(existsSync(join(scratch, "launch.json.prompts.jsonl"))).toBe(false);
+  });
+});
+
+describe("GitHub Copilot bots, each its own CLI", () => {
+  let scratch: string;
+  let instance: ProviderInstance | undefined;
+  let recorder: EventRecorder | undefined;
+  const host = () => join(homedir(), ".copilot");
+
+  beforeEach(() => {
+    ensureDirs();
+    scratch = mkdtempSync(join(tmpdir(), "omb-copilot-bots-"));
+  });
+  afterEach(async () => {
+    recorder?.stop();
+    await instance?.dispose();
+    instance = undefined;
+    recorder = undefined;
+    rmSync(host(), { recursive: true, force: true });
+    rmSync(copilotHomesRoot(), { recursive: true, force: true });
+    await removeTempDir(scratch);
+  });
+
+  async function create(environment: Record<string, string> = {}) {
+    instance = await CopilotAgentDriver.create({
+      instanceId: `copilot-bots-${Math.random().toString(36).slice(2)}`, displayName: "GitHub Copilot", enabled: true,
+      environment: { FAKE_ACP_MODELS: MODELS, FAKE_ACP_DUMP: join(scratch, "launch.json"),
+        FAKE_ACP_LAUNCH_COUNT_FILE: join(scratch, "launches.txt"), FAKE_ACP_RPC_APPEND_FILE: join(scratch, "rpc.jsonl"), ...NO_TOKENS, ...environment },
+      config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    return { instance, recorder };
+  }
+  const launch = () => JSON.parse(readFileSync(join(scratch, "launch.json"), "utf8")) as { argv: string[]; env: Record<string, string>; pid: number };
+  const launches = () => Number(readFileSync(join(scratch, "launches.txt"), "utf8"));
+  const turn = async (botId: string | undefined, threadId: string, text = "hello") => {
+    const { turnId } = await instance!.adapter.sendTurn({ threadId, ...(botId ? { botId } : {}), text, model: "auto", approvalMode: "ask" });
+    expect(await recorder!.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+    return launch();
+  };
+  const botHome = (botId: string) => join(copilotHomesRoot(), "local", botId);
+
+  it("runs each bot of a room in its own warm process and Copilot home, with no restart when the speaker changes", async () => {
+    await create();
+    const coder = await turn("coder", "room-1");
+    const reviewer = await turn("reviewer", "room-1");
+    expect(coder.env.COPILOT_HOME).toBe(botHome("coder"));
+    expect(reviewer.env.COPILOT_HOME).toBe(botHome("reviewer"));
+    expect(reviewer.pid).not.toBe(coder.pid);
+    if (process.platform !== "win32") expect(statSync(botHome("coder")).mode & 0o777).toBe(0o700);
+    await turn("coder", "room-1", "again");
+    await turn("reviewer", "room-1", "again");
+    expect(launches()).toBe(2);
+    const sessions = readFileSync(join(scratch, "rpc.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line))
+      .filter((entry) => entry.method === "session/new");
+    expect(new Set(sessions.map((entry) => entry.pid))).toEqual(new Set([coder.pid, reviewer.pid]));
+    expect(sessions).toHaveLength(2);
+  });
+
+  it("answers each permission card through the bot that asked, whichever bot used the room last", async () => {
+    const answer = join(scratch, "permission.txt");
+    await create({ FAKE_ACP_MODE: "permission", FAKE_ACP_PERMISSION_ANSWER: answer });
+    const ask = async (botId: string) => {
+      const { turnId } = await instance!.adapter.sendTurn({ threadId: "room-2", botId, text: "edit", model: "auto", approvalMode: "ask" });
+      const opened = await recorder!.until((event) => event.type === "request.opened" && event.turnId === turnId);
+      return { turnId, requestId: opened.requestId!, pid: launch().pid };
+    };
+    const coder = await ask("coder");
+    const reviewer = await ask("reviewer");
+    expect(reviewer.pid).not.toBe(coder.pid);
+    expect(instance!.adapter.enginePid?.("room-2")).toBe(reviewer.pid);
+    expect(await instance!.adapter.respondToRequest("room-2", "no-such-request", { behavior: "deny" })).toBe("unavailable");
+    expect(await instance!.adapter.respondToRequest("room-2", coder.requestId, { behavior: "deny" })).toBe("rejected");
+    await recorder!.until((event) => event.type === "turn.completed" && event.turnId === coder.turnId);
+    expect(instance!.adapter.hasSession("room-2")).toBe(true);
+    await instance!.adapter.interruptTurn("room-2", reviewer.turnId);
+    await recorder!.until((event) => event.type === "turn.completed" && event.turnId === reviewer.turnId);
+    expect(instance!.adapter.hasSession("room-2")).toBe(false);
+    expect(readFileSync(answer, "utf8")).toBe("reject");
+  });
+
+  it("gives every bot the terminal's sign-in and settings, never its sessions, logs or history", async () => {
+    mkdirSync(join(host(), "skills", "review"), { recursive: true });
+    mkdirSync(join(host(), "session-state", "person-session"), { recursive: true });
+    mkdirSync(join(host(), "logs"), { recursive: true });
+    for (const file of ["config.json", "mcp-config.json", "hosts.json", "apps.json", "lsp-config.json", "instructions.md", "history-session-state.json", "command-history-state.json", "process.lock"]) {
+      writeFileSync(join(host(), file), "{}");
+    }
+    await create();
+    const home = (await turn("coder", "room-4")).env.COPILOT_HOME;
+    const linked = (name: string) => { try { return lstatSync(join(home, name)).isSymbolicLink() ? readlinkSync(join(home, name)) : "copy"; } catch { return null; } };
+    for (const name of ["config.json", "mcp-config.json", "hosts.json", "apps.json", "lsp-config.json", "instructions.md", "skills"]) {
+      expect([join(host(), name), "copy"], name).toContain(linked(name));
+    }
+    for (const name of ["session-state", "logs", "history-session-state.json", "command-history-state.json", "process.lock"]) {
+      expect(lstatSync(join(home, name), { throwIfNoEntry: false })?.isSymbolicLink() ?? false, name).toBe(false);
+    }
+    expect(existsSync(join(home, "session-state", "person-session"))).toBe(false);
+    expect(copilotHomeLinks(home)).toContain(join(host(), "config.json"));
+  });
+
+  it("reads the catalog once in its own home and gives it to every bot without another discovery", async () => {
+    await create();
+    await instance!.refreshModels!();
+    expect(launch().env.COPILOT_HOME).toBe(join(copilotHomesRoot(), "local", "_catalog"));
+    expect(instance!.models.options.map((option) => option.id)).toEqual(["claude-haiku-4.5", "auto", "gpt-5.6-luna"]);
+    await turn("coder", "room-5");
+    await turn("reviewer", "room-5");
+    const initializes = readFileSync(join(scratch, "rpc.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line))
+      .filter((entry) => entry.method === "initialize");
+    expect(initializes).toHaveLength(3);
+    expect(launches()).toBe(3);
+  });
+
+  it("keeps a Copilot home the engine sets itself", async () => {
+    const own = join(scratch, "own-home");
+    await create({ COPILOT_HOME: own });
+    expect((await turn("coder", "room-6")).env.COPILOT_HOME).toBe(own);
+    expect(existsSync(botHome("coder"))).toBe(false);
+  });
+
+  it("mounts OpenMausBot's own MCP servers only on request, each bot of a room in its own config file", async () => {
+    const plain = await create();
+    expect(plain.instance.adapter.capabilities.agentsMcp).toBe(false);
+    expect(plain.instance.adapter.capabilities.browserMcp).toBe(false);
+    await plain.instance.dispose();
+    const { instance: opted } = await create({ OMB_COPILOT_CUSTOM_MCP: "1" });
+    expect(opted.adapter.capabilities.agentsMcp).toBe(true);
+    const config = (argv: string[]) => argv[argv.indexOf("--additional-mcp-config") + 1].slice(1);
+    const coder = config((await turn("coder", "room-7")).argv);
+    const reviewer = config((await turn("reviewer", "room-7")).argv);
+    expect(coder).not.toBe(reviewer);
+    expect(coder.endsWith(`${createHash("sha256").update("coder\0room-7").digest("hex")}.json`)).toBe(true);
+    expect(launch().env).not.toHaveProperty("OMB_COPILOT_CUSTOM_MCP");
+    expect(launch().argv).not.toContain("--disable-builtin-mcps");
+  });
+
+  it("stops and disposes every bot's process, and refuses turns afterwards", async () => {
+    await create();
+    await turn("coder", "room-8");
+    await turn("reviewer", "room-8");
+    await instance!.adapter.stopAll();
+    await instance!.dispose();
+    await expect(instance!.adapter.sendTurn({ threadId: "room-8", botId: "coder", text: "late" })).rejects.toThrow(/shutting down/);
+    instance = undefined;
+  });
+});
+
+describe("a bot's Copilot home", () => {
+  let scratch: string;
+  beforeEach(() => { scratch = mkdtempSync(join(tmpdir(), "omb-copilot-home-")); });
+  afterEach(async () => { await removeTempDir(scratch); });
+
+  it("carries the login and settings, not what each process keeps", () => {
+    for (const name of ["config.json", "mcp-config.json", "hosts.json", "apps.json", "skills", "agents", "instructions", "copilot-instructions.md"]) expect(carriedFromHost(name), name).toBe(true);
+    for (const name of ["session-state", "logs", "cache", "tmp", "history", "history-session-state.json", "command-history-state.json", "config.json.lock"]) expect(carriedFromHost(name), name).toBe(false);
+  });
+
+  it("drops a link to an entry the host no longer has and keeps a bot's newer copy of a setting", () => {
+    const host = join(scratch, "host"), home = join(scratch, "bot");
+    mkdirSync(host);
+    writeFileSync(join(host, "config.json"), "host");
+    writeFileSync(join(host, "apps.json"), "{}");
+    prepareCopilotHome(home, host);
+    expect(readFileSync(join(home, "apps.json"), "utf8")).toBe("{}");
+    rmSync(join(host, "apps.json"));
+    rmSync(join(home, "config.json"));
+    writeFileSync(join(home, "config.json"), "bot");
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(join(home, "config.json"), later, later);
+    prepareCopilotHome(home, host);
+    expect(lstatSync(join(home, "apps.json"), { throwIfNoEntry: false })).toBeUndefined();
+    expect(readFileSync(join(home, "config.json"), "utf8")).toBe("bot");
+    const earlier = new Date(Date.now() - 60_000);
+    utimesSync(join(home, "config.json"), earlier, earlier);
+    prepareCopilotHome(home, host);
+    expect(readFileSync(join(home, "config.json"), "utf8")).toBe("host");
+  });
+
+  it("is removed with its bot, in every audience, and the person's own files stay", async () => {
+    const host = join(scratch, "host");
+    mkdirSync(host);
+    writeFileSync(join(host, "config.json"), "host");
+    const root = copilotHomesRoot(scratch);
+    for (const audience of ["local", "team"]) prepareCopilotHome(join(root, audience, "coder"), host);
+    prepareCopilotHome(join(root, "local", "reviewer"), host);
+    await removeCopilotBotHome("coder", scratch);
+    expect([existsSync(join(root, "local", "coder")), existsSync(join(root, "team", "coder"))]).toEqual([false, false]);
+    expect(existsSync(join(root, "local", "reviewer", "config.json"))).toBe(true);
+    expect(readFileSync(join(host, "config.json"), "utf8")).toBe("host");
+    expect(copilotHomesRoot()).toBe(join(DATA_DIR, "engine-homes", "copilot"));
   });
 });

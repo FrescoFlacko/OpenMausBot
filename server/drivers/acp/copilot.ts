@@ -6,11 +6,12 @@
 // `allow_all` option stays at its `off` default: the ACP broker answers every permission request.
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import type { ModelCatalog, ProviderErrorCode } from "../../contracts.ts";
+import type { DriverCreateInput, ModelCatalog, ProviderAdapter, ProviderErrorCode, ProviderInstance, RuntimeEventListener } from "../../contracts.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpConfig, type AcpSupport } from "./core.ts";
+import { COPILOT_CATALOG_HOME, COPILOT_DEFAULT_BOT, copilotBotHome, copilotHome, copilotHomeLinks, prepareCopilotHome } from "./copilot-home.ts";
 import { AcpDiscoveryRpcError, discoverAcpModels, DISCOVERY_CLIENT_NAME, type AcpDiscoveryOptions } from "./custom-model-catalog.ts";
 import { offeredModels } from "./config-options.ts";
 import { writeFileAtomicIfChanged } from "../../atomic.ts";
@@ -46,10 +47,7 @@ export function copilotModelLabel(model: { id: string; label: string }, sessionN
   return typeof usage === "string" && /^\d+(?:\.\d+)?x$/.test(usage) ? `${model.label} · ${usage}` : model.label;
 }
 
-/** The folder that holds the CLI's account and session state. */
-export function copilotHome(env: Record<string, string | undefined>): string {
-  return env.COPILOT_HOME || join((process.platform === "win32" ? env.USERPROFILE : env.HOME) || homedir(), ".copilot");
-}
+export { copilotHome, removeCopilotBotHome } from "./copilot-home.ts";
 
 /** A workspace.yaml scalar: plain as Copilot CLI 1.0.105 writes it, or quoted. */
 function yamlScalar(value: string): string {
@@ -182,50 +180,6 @@ function deleteEnv(env: Record<string, string | undefined>, name: string): void 
   for (const key of Object.keys(env)) if (key.toUpperCase() === name) delete env[key];
 }
 
-const SUPPORT: AcpSupport = {
-  driverKind: "copilotAgent",
-  displayName: "GitHub Copilot",
-  models: MODELS,
-  defaultCli: "copilot",
-  nativeSource: "copilot.acp",
-  images: true,
-  loginNote: LOGIN_NOTE,
-  install: {
-    command: { darwin: "npm install -g @github/copilot", linux: "npm install -g @github/copilot", win32: "npm install -g @github/copilot" },
-    needsNode: true,
-    docsUrl: "https://docs.github.com/en/copilot/reference/acp-server",
-    signInCommand: SIGN_IN,
-  },
-  spawnArgs: () => SPAWN_ARGS,
-  transformEnv(env, _config, _instanceId, instanceEnvironment) {
-    // COPILOT_ALLOW_ALL would approve every tool without asking the broker.
-    deleteEnv(env, "COPILOT_ALLOW_ALL");
-    // A general GitHub token on the server would outrank the Copilot login; only one set on this engine counts.
-    const own = new Set(Object.keys(instanceEnvironment).map((key) => key.toUpperCase()));
-    for (const name of ["GH_TOKEN", "GITHUB_TOKEN"]) if (!own.has(name)) deleteEnv(env, name);
-  },
-  resolveModels: (env, config) => resolveCopilotModels(env, config),
-  // Every fleet has this instance, and any `copilot` on PATH (VS Code's shim included) would otherwise be started
-  // at launch: the catalog comes from the startup cache and refreshes when the engine is picked.
-  resolveModelsOnCreate: false,
-  selectModel: { configId: "model", unsetIds: [AUTO] },
-  modelVariants: true,
-  fallbackModel: (sessionConfig, catalogDefault) => {
-    const offered = offeredModels(sessionConfig, "model");
-    if (offered.includes(catalogDefault)) return catalogDefault;
-    return offered.includes(AUTO) ? AUTO : null;
-  },
-  restartOnMcpChange: true,
-  mcpServersFromLaunch: true,
-  pickAuthMethod: () => null,
-  authFailure: "continue",
-  isAuthenticated: (env, config) => copilotSignedIn(env, config),
-  classifyError: classifyCopilotError,
-  describeAccountError: describeCopilotAccountError,
-  accountErrorText: code => code === "invalid_credentials" ? undefined : { key: "chat.notice.copilotAccountRefused" },
-  buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
-};
-
 // Copilot refuses every function in the reserved `browser` and `computer` namespaces with an HTTP 400 on each turn,
 // and names an MCP server's namespace after its config key: only those two keys get a prefix, so other servers keep theirs.
 const COPILOT_RESERVED_SERVER_NAMES: ReadonlySet<string> = new Set(["browser", "computer"]);
@@ -242,41 +196,216 @@ export function copilotServerNames(names: readonly string[]): string[] {
   });
 }
 
+/** Opt-in for OpenMausBot's own MCP servers (agents, browser, data...) in Copilot turns. */
+export const COPILOT_CUSTOM_MCP_ENV = "OMB_COPILOT_CUSTOM_MCP";
+const optedIn = (value: string | undefined) => /^(?:1|true|yes|on)$/i.test(value?.trim() ?? "");
+
+interface CopilotSupportOptions {
+  /** The bot whose COPILOT_HOME the CLI runs in. */
+  botKey: string;
+  /** The folder of the launcher MCP configs; null mounts no MCP server of OpenMausBot's own. */
+  mcpDirectory: string | null;
+  /** The catalog this instance takes instead of starting a discovery of its own. */
+  sharedModels?: () => ModelCatalog;
+}
+
+function copilotSupport({ botKey, mcpDirectory, sharedModels }: CopilotSupportOptions): AcpSupport {
+  return {
+    driverKind: "copilotAgent",
+    displayName: "GitHub Copilot",
+    models: MODELS,
+    defaultCli: "copilot",
+    nativeSource: "copilot.acp",
+    images: true,
+    loginNote: LOGIN_NOTE,
+    install: {
+      command: { darwin: "npm install -g @github/copilot", linux: "npm install -g @github/copilot", win32: "npm install -g @github/copilot" },
+      needsNode: true,
+      docsUrl: "https://docs.github.com/en/copilot/reference/acp-server",
+      signInCommand: SIGN_IN,
+    },
+    spawnArgs: () => SPAWN_ARGS,
+    transformEnv(env, _config, _instanceId, instanceEnvironment) {
+      // COPILOT_ALLOW_ALL would approve every tool without asking the broker.
+      deleteEnv(env, "COPILOT_ALLOW_ALL");
+      deleteEnv(env, COPILOT_CUSTOM_MCP_ENV);
+      // A general GitHub token on the server would outrank the Copilot login; only one set on this engine counts.
+      const own = new Set(Object.keys(instanceEnvironment).map((key) => key.toUpperCase()));
+      for (const name of ["GH_TOKEN", "GITHUB_TOKEN"]) if (!own.has(name)) deleteEnv(env, name);
+      if (own.has("COPILOT_HOME")) return;
+      const host = copilotHome(env);
+      deleteEnv(env, "COPILOT_HOME");
+      env.COPILOT_HOME = prepareCopilotHome(copilotBotHome(botKey), host);
+    },
+    resolveModels: sharedModels ? () => sharedModels() : (env, config) => resolveCopilotModels(env, config),
+    // Every fleet has this instance, and any `copilot` on PATH (VS Code's shim included) would otherwise be started
+    // at launch: the catalog comes from the startup cache and refreshes when the engine is picked.
+    resolveModelsOnCreate: false,
+    selectModel: { configId: "model", unsetIds: [AUTO] },
+    modelVariants: true,
+    fallbackModel: (sessionConfig, catalogDefault) => {
+      const offered = offeredModels(sessionConfig, "model");
+      if (offered.includes(catalogDefault)) return catalogDefault;
+      return offered.includes(AUTO) ? AUTO : null;
+    },
+    restartOnMcpChange: true,
+    mcpServersFromLaunch: true,
+    pickAuthMethod: () => null,
+    authFailure: "continue",
+    isAuthenticated: (env, config) => copilotSignedIn(env, config),
+    classifyError: classifyCopilotError,
+    describeAccountError: describeCopilotAccountError,
+    accountErrorText: code => code === "invalid_credentials" ? undefined : { key: "chat.notice.copilotAccountRefused" },
+    buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
+    ...(mcpDirectory ? {
+      applyTurnEnv(env, { botId, threadId, mcpServers }) {
+        const path = join(mcpDirectory, `${createHash("sha256").update(`${botId ?? ""}\0${threadId}`).digest("hex")}.json`);
+        const names = copilotServerNames(mcpServers.map((server) => server.name));
+        const servers = Object.fromEntries(mcpServers.map((server, index) => [names[index], "command" in server
+          ? { type: "local", command: server.command, args: server.args,
+            env: Object.fromEntries(server.env.map(({ name, value }) => [name, value])), tools: ["*"] }
+          : { type: server.type, url: server.url,
+            headers: Object.fromEntries(server.headers.map(({ name, value }) => [name, value])), tools: ["*"] }]));
+        writeFileAtomicIfChanged(path, JSON.stringify({ mcpServers: servers }), { mode: 0o600, durable: false });
+        env.OMB_COPILOT_MCP_CONFIG = path;
+      },
+    } satisfies Pick<AcpSupport, "applyTurnEnv"> : {}),
+    resolveCommand(env, config) {
+      const home = env.COPILOT_HOME;
+      const rw = home ? [home, ...copilotHomeLinks(home)] : [];
+      if (!mcpDirectory) return Promise.resolve({ command: config.cli, rw });
+      const path = env.OMB_COPILOT_MCP_CONFIG;
+      if (!path) throw new Error("GitHub Copilot's tool configuration was not prepared.");
+      // Copilot CLI 1.0.105 rejects stdio servers from ACP clients; --additional-mcp-config accepts them from its launcher.
+      return Promise.resolve({ command: config.cli, args: ["--additional-mcp-config", `@${path}`], rw });
+    },
+  };
+}
+
+/** Without the opt-in no MCP server of OpenMausBot's own is mounted, so no bot is told about its tools. */
+const WITHOUT_OWN_MCP: Partial<ProviderAdapter["capabilities"]> = {
+  agentsMcp: false, customMcp: false, computerMcp: false, composioMcp: false, browserMcp: false,
+  dataMcp: false, emailMcp: false, deviceMcp: false, phoneMcp: false, localComputerMcp: false,
+};
+
+const SHUTTING_DOWN = "GitHub Copilot is shutting down";
+
+/** One Copilot CLI per bot, each in its own COPILOT_HOME: bots taking turns in a room keep their warm processes and
+ * never share a session. Model discovery, the sign-in probe and memory upkeep run in the catalog home, and every bot
+ * takes the catalog it read. */
+async function createCopilotInstance(input: DriverCreateInput<AcpConfig>): Promise<ProviderInstance> {
+  // Copilot Business and Enterprise org policies that allowlist MCP servers refuse a session whose launcher adds others.
+  const ownMcp = optedIn(input.environment[COPILOT_CUSTOM_MCP_ENV] ?? process.env[COPILOT_CUSTOM_MCP_ENV]);
+  const mcpDirectory = ownMcp ? await mkdtemp(join(tmpdir(), "omb-copilot-mcp-")) : null;
+  const cleanup = async () => {
+    if (mcpDirectory) await rm(mcpDirectory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  };
+  const listeners = new Set<RuntimeEventListener>();
+  const bots = new Map<string, ProviderInstance>();
+  const starting = new Map<string, Promise<ProviderInstance>>();
+  const threadBots = new Map<string, string>();
+  let disposed = false;
+
+  const start = async (botKey: string, sharedModels?: () => ModelCatalog) => {
+    const inner = await createAcpDriver(copilotSupport({ botKey, mcpDirectory, sharedModels })).create(input);
+    inner.adapter.onEvent((event) => { for (const listener of listeners) listener(event); });
+    return inner;
+  };
+  let catalog: ProviderInstance;
+  try {
+    catalog = await start(COPILOT_CATALOG_HOME);
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+
+  const botInstance = (botKey: string): Promise<ProviderInstance> => {
+    const ready = bots.get(botKey);
+    if (ready) return Promise.resolve(ready);
+    const pending = starting.get(botKey) ?? start(botKey, () => catalog.models).then(async (inner) => {
+      if (disposed) {
+        await inner.dispose();
+        throw new Error(SHUTTING_DOWN);
+      }
+      await inner.refreshModels?.();
+      bots.set(botKey, inner);
+      return inner;
+    }).finally(() => starting.delete(botKey));
+    starting.set(botKey, pending);
+    return pending;
+  };
+  const inners = () => [catalog, ...bots.values()];
+  /** The thread's last bot first, then any other bot with a turn running on it. */
+  const owners = (threadId: string): ProviderInstance[] => {
+    const last = bots.get(threadBots.get(threadId) ?? "");
+    return [...new Set([...(last ? [last] : []), ...inners().filter((inner) => inner.adapter.hasSession(threadId))])];
+  };
+
+  const adapter: ProviderAdapter = {
+    provider: catalog.adapter.provider,
+    capabilities: ownMcp ? catalog.adapter.capabilities : { ...catalog.adapter.capabilities, ...WITHOUT_OWN_MCP },
+    sendTurn: async (turn) => {
+      if (disposed) throw new Error(SHUTTING_DOWN);
+      const botKey = turn.botId ?? COPILOT_DEFAULT_BOT;
+      const inner = await botInstance(botKey);
+      threadBots.set(turn.threadId, botKey);
+      return inner.adapter.sendTurn(turn);
+    },
+    interruptTurn: async (threadId, turnId) => {
+      const targets = owners(threadId);
+      await Promise.all((turnId === undefined ? targets.slice(0, 1) : targets).map((inner) => inner.adapter.interruptTurn(threadId, turnId)));
+    },
+    respondToRequest: async (threadId, requestId, decision) => {
+      for (const inner of owners(threadId)) {
+        const outcome = await inner.adapter.respondToRequest(threadId, requestId, decision);
+        if (outcome !== "unavailable") return outcome;
+      }
+      return "unavailable";
+    },
+    ...(catalog.adapter.steer ? {
+      steer: (threadId: string, text: string, images?: Parameters<NonNullable<ProviderAdapter["steer"]>>[2]) =>
+        owners(threadId)[0]?.adapter.steer?.(threadId, text, images) ?? Promise.resolve("refused" as const),
+    } : {}),
+    hasSession: (threadId) => inners().some((inner) => inner.adapter.hasSession(threadId)),
+    enginePid: (threadId) => owners(threadId).map((inner) => inner.adapter.enginePid?.(threadId)).find((pid) => pid !== undefined),
+    stopAll: async () => {
+      await Promise.all(inners().map((inner) => inner.adapter.stopAll()));
+    },
+    onEvent: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+
+  const instance = Object.defineProperties({}, Object.getOwnPropertyDescriptors(catalog)) as ProviderInstance;
+  return Object.assign(instance, {
+    adapter,
+    ...(catalog.refreshModels ? {
+      refreshModels: async () => {
+        await catalog.refreshModels!();
+        await Promise.all([...bots.values()].map((inner) => inner.refreshModels?.()));
+      },
+    } : {}),
+    dispose: async () => {
+      disposed = true;
+      try {
+        await Promise.allSettled(starting.values());
+        const results = await Promise.allSettled(inners().map((inner) => inner.dispose()));
+        bots.clear();
+        threadBots.clear();
+        listeners.clear();
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed) throw failed.reason;
+      } finally {
+        await cleanup();
+      }
+    },
+  });
+}
+
+const BASE_DRIVER = createAcpDriver(copilotSupport({ botKey: COPILOT_CATALOG_HOME, mcpDirectory: null }));
+
 export const CopilotAgentDriver = {
-  ...createAcpDriver(SUPPORT),
-  /** Creates an instance with thread-isolated launcher config files, removed when the instance is disposed. */
-  async create(input: Parameters<ReturnType<typeof createAcpDriver>["create"]>[0]) {
-    // Copilot CLI 1.0.105 rejects stdio servers from ACP clients; --additional-mcp-config accepts them from its launcher.
-    const directory = await mkdtemp(join(tmpdir(), "omb-copilot-mcp-"));
-    const cleanup = () => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    try {
-      const instance = await createAcpDriver({
-        ...SUPPORT,
-        applyTurnEnv(env, { threadId, mcpServers }) {
-          const path = join(directory, `${createHash("sha256").update(threadId).digest("hex")}.json`);
-          const names = copilotServerNames(mcpServers.map((server) => server.name));
-          const servers = Object.fromEntries(mcpServers.map((server, index) => [names[index], "command" in server
-            ? { type: "local", command: server.command, args: server.args,
-              env: Object.fromEntries(server.env.map(({ name, value }) => [name, value])), tools: ["*"] }
-            : { type: server.type, url: server.url,
-              headers: Object.fromEntries(server.headers.map(({ name, value }) => [name, value])), tools: ["*"] }]));
-          writeFileAtomicIfChanged(path, JSON.stringify({ mcpServers: servers }), { mode: 0o600, durable: false });
-          env.OMB_COPILOT_MCP_CONFIG = path;
-        },
-        resolveCommand(env, config) {
-          const path = env.OMB_COPILOT_MCP_CONFIG;
-          if (!path) throw new Error("GitHub Copilot's tool configuration was not prepared.");
-          return Promise.resolve({ command: config.cli, args: ["--additional-mcp-config", `@${path}`] });
-        },
-      }).create(input);
-      const dispose = instance.dispose;
-      instance.dispose = async () => {
-        try { await dispose(); } finally { await cleanup(); }
-      };
-      return instance;
-    } catch (error) {
-      await cleanup();
-      throw error;
-    }
-  },
+  ...BASE_DRIVER,
+  create: createCopilotInstance,
 };

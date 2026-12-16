@@ -404,6 +404,7 @@ const dumpEnv = Object.fromEntries(
     "MISTRAL_API_KEY",
     "OMB_ANTHROPIC_API_KEY",
     "COPILOT_ALLOW_ALL",
+    "COPILOT_HOME",
     "COPILOT_GITHUB_TOKEN",
     "GH_TOKEN",
     "GITHUB_TOKEN",
