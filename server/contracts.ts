@@ -697,6 +697,8 @@ export interface ProviderInstance {
   generateMemoryText?(prompt: string, options?: TextGenerationOptions): Promise<string>;
   /** Isolated, tool-free permission review; separate from generateText so no security capability is inferred from a generic helper. */
   reviewPermission?(prompt: string, signal?: AbortSignal): Promise<string>;
+  /** Stops the processes this instance keeps for one deleted bot, before the bot's engine folders are removed; other bots' keep running. */
+  forgetBot?(botId: string): Promise<void>;
   dispose(): Promise<void>;
 }
 

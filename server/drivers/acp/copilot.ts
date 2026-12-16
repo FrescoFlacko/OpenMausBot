@@ -14,6 +14,7 @@ import { createAcpDriver, type AccountErrorCode, type AcpConfig, type AcpSupport
 import { COPILOT_CATALOG_HOME, COPILOT_DEFAULT_BOT, copilotBotHome, copilotHome, copilotHomeLinks, prepareCopilotHome } from "./copilot-home.ts";
 import { AcpDiscoveryRpcError, discoverAcpModels, DISCOVERY_CLIENT_NAME, type AcpDiscoveryOptions } from "./custom-model-catalog.ts";
 import { offeredModels } from "./config-options.ts";
+import { mcpBannerFilter } from "./mcp-banner.ts";
 import { writeFileAtomicIfChanged } from "../../atomic.ts";
 
 const AUTO = "auto";
@@ -257,6 +258,7 @@ function copilotSupport({ botKey, mcpDirectory, sharedModels }: CopilotSupportOp
     describeAccountError: describeCopilotAccountError,
     accountErrorText: code => code === "invalid_credentials" ? undefined : { key: "chat.notice.copilotAccountRefused" },
     buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
+    leadingText: () => mcpBannerFilter((line) => console.warn(`copilot: dropped an MCP warning from the reply: ${line}`)),
     ...(mcpDirectory ? {
       applyTurnEnv(env, { botId, threadId, mcpServers }) {
         const path = join(mcpDirectory, `${createHash("sha256").update(`${botId ?? ""}\0${threadId}`).digest("hex")}.json`);
@@ -386,6 +388,15 @@ async function createCopilotInstance(input: DriverCreateInput<AcpConfig>): Promi
         await Promise.all([...bots.values()].map((inner) => inner.refreshModels?.()));
       },
     } : {}),
+    forgetBot: async (botId: string) => {
+      if (botId === COPILOT_CATALOG_HOME) return;
+      const pending = starting.get(botId);
+      if (pending) await pending.catch(() => undefined);
+      const inner = bots.get(botId);
+      bots.delete(botId);
+      for (const [threadId, owner] of threadBots) if (owner === botId) threadBots.delete(threadId);
+      await inner?.dispose();
+    },
     dispose: async () => {
       disposed = true;
       try {
