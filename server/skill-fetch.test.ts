@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { githubToken, provideGithubSignIn } from "./github/token.ts";
-import { fetchSkillFromSource, githubSkillLink, latestSkillCommit, MAX_SKILLS_PER_IMPORT, parseSkillSource, skillImportToken } from "./skill-fetch.ts";
+import { fetchSkillFromSource, githubSkillLink, latestSkillCommit, MAX_SKILLS_PER_IMPORT, parseSkillSource } from "./skill-fetch.ts";
 import { SKILL_FOLDER_LIMITS } from "./skill-folder.ts";
 import { fakeGitHub, type FakeRepoEntry } from "./testing/fake-github.ts";
 
@@ -26,9 +25,6 @@ const ok = <T,>(result: { skills: T[] } | { error: string }) => {
 };
 
 const SIGNED_IN = "gho_syntheticSkillImportToken";
-const OWNER_SIGN_IN = "gho_ownerSignInMustNotLeak";
-
-afterEach(() => provideGithubSignIn(null));
 
 function recordingFetch(inner: typeof fetch) {
   const calls: Array<{ url: string; headers: Headers; redirect: RequestInit["redirect"] }> = [];
@@ -165,55 +161,19 @@ describe("importing a skill's whole folder", () => {
     expect(raw.every((call) => call.redirect === "error")).toBe(true);
   });
 
-  it("stays anonymous for an explicit empty sign-in even when the server holds an owner token", async () => {
-    const asked: Array<string | null | undefined> = [];
-    provideGithubSignIn({
-      token: async (audience) => { asked.push(audience); return OWNER_SIGN_IN; },
-      reportAuthFailure: () => {},
-      signedIn: () => true,
-    });
+  it("stays anonymous for an explicit empty sign-in", async () => {
     const github = fakeGitHub({ "a/b": PDF_SKILL });
     const recorded = recordingFetch(github.fetch);
     ok(await fetchSkillFromSource("a/b", recorded.fetch, undefined, async () => ({ token: null })));
     expect(recorded.calls.every((call) => call.headers.get("authorization") === null)).toBe(true);
-    expect(JSON.stringify(recorded.calls)).not.toContain(OWNER_SIGN_IN);
-    expect(asked).toEqual([]);
   });
 
-  it("does not read the owner sign-in when the audience was refused", async () => {
-    const asked: Array<string | null | undefined> = [];
-    provideGithubSignIn({
-      token: async (audience) => {
-        asked.push(audience);
-        return audience === undefined || audience === null || audience === "owner" ? OWNER_SIGN_IN : null;
-      },
-      reportAuthFailure: () => {},
-      signedIn: () => true,
-    });
-    expect(await githubToken(null)).toBe(OWNER_SIGN_IN);
-    asked.length = 0;
-    expect(await skillImportToken(null)).toEqual({ token: null });
-    expect(asked).toEqual([]);
-    const github = fakeGitHub({ "a/b": PDF_SKILL });
-    const recorded = recordingFetch(github.fetch);
-    ok(await fetchSkillFromSource("a/b", recorded.fetch, undefined, () => skillImportToken(null)));
-    expect(recorded.calls.every((call) => call.headers.get("authorization") === null)).toBe(true);
-    expect(JSON.stringify(recorded.calls)).not.toContain(OWNER_SIGN_IN);
-    expect(asked).toEqual([]);
-  });
-
-  it("uses the server sign-in when the caller does not pass a getter", async () => {
-    provideGithubSignIn({ token: async () => SIGNED_IN, reportAuthFailure: () => {}, signedIn: () => true });
+  it("stays anonymous when the caller does not pass a getter", async () => {
     const github = fakeGitHub({ "a/b": PDF_SKILL });
     const recorded = recordingFetch(github.fetch);
     ok(await fetchSkillFromSource("a/b", recorded.fetch));
-    const api = apiCalls(recorded.calls);
-    const raw = rawCalls(recorded.calls);
-    expect(api.length).toBeGreaterThan(0);
-    expect(raw.length).toBeGreaterThan(0);
-    expect(api.every((call) => call.headers.get("authorization") === `Bearer ${SIGNED_IN}`)).toBe(true);
-    expect(raw.every((call) => call.headers.get("authorization") === null)).toBe(true);
-    expect(recorded.calls.every((call) => !call.url.includes(SIGNED_IN))).toBe(true);
+    expect(apiCalls(recorded.calls).length).toBeGreaterThan(0);
+    expect(recorded.calls.every((call) => call.headers.get("authorization") === null)).toBe(true);
   });
 
   it("records HEAD for a link that names no branch, so updates follow the default branch", async () => {
@@ -571,56 +531,23 @@ describe("skill fetch host pinning", () => {
     expect(refused).toEqual([]);
   });
 
-  it("reports one refused API request for the audience whose token was sent", async () => {
-    const member = "p_adaaaaaaaaaaaaaaaaaaaaa";
-    const refused: Array<string | null | undefined> = [];
-    const asked: Array<string | null | undefined> = [];
-    provideGithubSignIn({
-      token: async (audience) => { asked.push(audience); return audience === member ? SIGNED_IN : null; },
-      reportAuthFailure: (audience) => { refused.push(audience); },
-      signedIn: () => true,
-    });
+  it("reports one refused API request for the sign-in that was sent", async () => {
+    let refused = 0;
     const fetcher = vi.fn(async () => new Response("no", { status: 401 })) as typeof fetch;
-    const result = await fetchSkillFromSource("owner/repo", fetcher, undefined, () => skillImportToken(member));
+    const result = await fetchSkillFromSource("owner/repo", fetcher, undefined, async () => ({ token: SIGNED_IN, refused: () => { refused += 1; } }));
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ error: expect.stringContaining("401") });
     expect(JSON.stringify(result)).not.toContain(SIGNED_IN);
     expect(new Headers(vi.mocked(fetcher).mock.calls[0]?.[1]?.headers).get("authorization")).toBe(`Bearer ${SIGNED_IN}`);
-    expect(asked).toEqual([member]);
-    expect(refused).toEqual([member]);
+    expect(refused).toBe(1);
   });
 
-  it("reports the server sign-in when its own API request is refused", async () => {
-    const refused: Array<string | null | undefined> = [];
-    provideGithubSignIn({
-      token: async () => SIGNED_IN,
-      reportAuthFailure: (audience) => { refused.push(audience); },
-      signedIn: () => true,
-    });
+  it("sends no sign-in on an anonymous API refusal", async () => {
     const fetcher = vi.fn(async () => new Response("no", { status: 401 })) as typeof fetch;
-    const result = await fetchSkillFromSource("owner/repo", fetcher);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ error: expect.stringContaining("401") });
-    expect(JSON.stringify(result)).not.toContain(SIGNED_IN);
-    expect(refused).toEqual(["owner"]);
-  });
-
-  it("does not report an anonymous API refusal", async () => {
-    const refused: Array<string | null | undefined> = [];
-    const asked: Array<string | null | undefined> = [];
-    provideGithubSignIn({
-      token: async (audience) => { asked.push(audience); return OWNER_SIGN_IN; },
-      reportAuthFailure: (audience) => { refused.push(audience); },
-      signedIn: () => true,
-    });
-    const fetcher = vi.fn(async () => new Response("no", { status: 401 })) as typeof fetch;
-    const result = await fetchSkillFromSource("owner/repo", fetcher, undefined, () => skillImportToken(null));
+    const result = await fetchSkillFromSource("owner/repo", fetcher, undefined, async () => ({ token: null }));
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ error: expect.stringContaining("401") });
     expect(new Headers(vi.mocked(fetcher).mock.calls[0]?.[1]?.headers).get("authorization")).toBeNull();
-    expect(asked).toEqual([]);
-    expect(refused).toEqual([]);
-    expect(JSON.stringify(result)).not.toContain(OWNER_SIGN_IN);
   });
 
   it("downloads only from the pinned raw host, with redirects refused", async () => {

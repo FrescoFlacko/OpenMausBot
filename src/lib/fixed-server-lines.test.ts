@@ -5,7 +5,6 @@ import { setLocale } from "./i18n";
 import { activityText, noticeText, routineLineText } from "./activity-text";
 import { serverErrorText } from "./server-error";
 import { modelOptionLabel } from "./model-label";
-import { localizedCard } from "./widget-text";
 import { CHAT_NOTICE, chatNotice, noticeFailure, noticeLine } from "../../server/chat-notices";
 import { recoveredText } from "../../server/automation-reports";
 import "../../server/server-line-packs";
@@ -13,14 +12,11 @@ import { USER_ERROR, userError, userErrorFields } from "../../server/user-errors
 import { parseConfigPatch } from "../../server/config";
 import { parseConfigPatchForPerson } from "../../server/decider/config-errors";
 import { engineFailure, plainFailure } from "../../server/drivers/engine-errors";
-import { inboxWhy, inboxNoteWords } from "../../server/host/inbox-words";
-import { briefCard } from "../../server/host/brief-cards";
 import { exportedGoalWords, restoredGoalWords } from "../../server/team-backup-words";
 import { createGoalCards } from "../../server/host/goal-cards";
 import { GoalRunCard } from "../components/GoalRunCard";
 import type { GoalCardDeps } from "../../server/host/goal-cards";
 import type { Message } from "@/state/store";
-import type { WidgetPayload } from "../../shared/widget";
 
 afterEach(() => setLocale("en"));
 const secret = `sk-ant-${"Ab1c".repeat(9)}`;
@@ -156,65 +152,6 @@ describe("fixed server words", () => {
     expect(modelOptionLabel({ id: "agent-default", label: "Agent default" })).toBe("Padrão do agente");
     expect(modelOptionLabel({ id: "other", label: "Agent default" })).toBe("Agent default");
     expect(modelOptionLabel({ id: "agent-default", label: "Vendor default" })).toBe("Vendor default");
-  });
-});
-
-describe("inbox reasons on the brief", () => {
-  it("preserves English and formats extracted dates and amounts only when rendering pt-BR", () => {
-    const picked = inboxWhy({ ask: "to revisar o pedido", deadline: "2026-10-30", amount: 1234.5 });
-    expect(picked.why).toBe("Asks you to revisar o pedido, due 2026-10-30, about 1,234.5.");
-    expect(picked.whyText?.params).toEqual({ ask: "revisar o pedido", deadline: "2026-10-30", amount: "1,234.5", amountValue: "1234.5" });
-    const built = briefCard({ now: Date.UTC(2026, 9, 26), intro: false, needs: [], meetings: null, emails: [{ messageId: "a", threadId: "t", from: "Ana", subject: "Pedido", needsReply: true, ...picked }], routines: [] });
-    const payload: WidgetPayload = { v: 1, root: built.card };
-    expect(localizedCard(payload, true)).toBe(payload);
-    setLocale("pt-br");
-    expect(localizedCard(payload, true).root.children?.[1]?.children?.[1]?.value).toBe("Aguardando sua resposta · Pedido: revisar o pedido · prazo: 30 de out. de 2026 · valor aproximado: 1.234,5.");
-  });
-
-  it.each(["due", "askDue", "dueAmount", "askDueAmount", "waiting.due", "waiting.askDue", "waiting.dueAmount", "waiting.askDueAmount"])("formats an ISO deadline for %s without rewriting its params or its English", (shape) => {
-    const params = { ask: "confirmar", deadline: "2026-10-30", amount: "1,200", amountValue: "1200" };
-    const payload: WidgetPayload = { v: 1, root: { id: "deadline", type: "text", value: "English fallback", i18n: { value: { key: `brief.inbox.${shape}`, params } } } };
-    expect(localizedCard(payload, true)).toBe(payload);
-    setLocale("pt-br");
-    expect(localizedCard(payload, true).root.value).toContain("30 de out. de 2026");
-    expect(params.deadline).toBe("2026-10-30");
-    expect(localizedCard(payload, false)).toBe(payload);
-  });
-
-  it.each(["amanhã", "October 30, 2026", "2026-13-30", "2026-02-30", "2026-10-30Tinvalid"])("keeps the free-form or invalid deadline %s as data", (deadline) => {
-    const payload: WidgetPayload = { v: 1, root: { id: "deadline", type: "text", value: "English fallback", i18n: { value: { key: "brief.inbox.due", params: { deadline } } } } };
-    setLocale("pt-br");
-    expect(localizedCard(payload, true).root.value).toContain(deadline);
-  });
-
-  it("formats ISO timestamps in the renderer's time zone and date-only values without a day shift", () => {
-    setLocale("pt-br");
-    for (const deadline of ["2026-10-30", "2026-10-30T12:00:00Z"]) {
-      const payload: WidgetPayload = { v: 1, root: { id: "deadline", type: "text", value: deadline, i18n: { value: { key: "brief.inbox.due", params: { deadline } } } } };
-      const options: Intl.DateTimeFormatOptions = { dateStyle: "medium", ...(deadline.length === 10 ? { timeZone: "UTC" } : {}) };
-      expect(localizedCard(payload, true).root.value).toContain(new Intl.DateTimeFormat("pt-BR", options).format(new Date(deadline)));
-      setLocale("en");
-      expect(localizedCard(payload, true)).toBe(payload);
-      setLocale("pt-br");
-    }
-  });
-
-  it.each([1, 2, 3, 4, 5, 6, 7])("keeps only string params for reason shape %s", (mask) => {
-    const picked = inboxWhy({ ...(mask & 1 ? { ask: "confirmar" } : {}), ...(mask & 2 ? { deadline: "amanhã" } : {}), ...(mask & 4 ? { amount: 1200 } : {}) });
-    expect(picked.whyText).toBeDefined();
-    expect(Object.values(picked.whyText!.params!).every((value) => typeof value === "string")).toBe(true);
-    expect(inboxNoteWords(picked.why, picked.whyText, true)?.key).toMatch(/^brief\.inbox\.waiting\./);
-  });
-
-  it("drops stale or truncated metadata and redacts extracted secrets", () => {
-    const picked = inboxWhy({ ask: "a".repeat(120), deadline: "b".repeat(180), amount: 1200 });
-    expect(picked.why.length).toBeLessThanOrEqual(240);
-    expect(picked.whyText).toBeUndefined();
-    const safe = inboxWhy({ ask: `check ${secret}` });
-    expect(JSON.stringify(safe)).not.toContain(secret);
-    expect(inboxNoteWords("changed", safe.whyText, false)).toBeUndefined();
-    expect(JSON.stringify(inboxWhy({ ask: `${"x".repeat(110)} ${secret}` }))).not.toContain("sk-ant-");
-    expect(JSON.stringify(inboxWhy({ deadline: `${"x".repeat(220)} ${secret}` }))).not.toContain("sk-ant-");
   });
 });
 

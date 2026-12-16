@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { AppWindow, Archive, AudioLines, Bell, CircleCheck, ExternalLink, FileText, LockKeyhole, Plug, ShieldCheck, Slack, Sparkles, Trash2 } from "lucide-react";
+import { Archive, AudioLines, Bell, CircleCheck, ExternalLink, FileText, Plug, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 
-import { cn } from "@/lib/cn";
 import { simpleApprovalName } from "@/lib/approval-mode-options";
 import { t } from "@/lib/i18n";
 import { modelLabel } from "@/lib/model-label";
-import { mcpServersForBot, useMcpServers } from "@/lib/mcp-servers";
 import { requestNotificationPermission } from "@/lib/notify";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { isPlaceId, openPlacedBotThere, placedWords } from "@/lib/place-chat";
@@ -26,9 +24,6 @@ import { CheckWorkSetting } from "../bot-settings/CheckWorkSetting";
 import { PackageProvenance } from "../bot-settings/PackageProvenance";
 import { REPLY_STYLE_LABELS } from "../bot-settings/ReplyStyleField";
 import { useChoosesVisibility, VisibilitySection } from "../bot-settings/VisibilitySection";
-import { useShowsBotVault, VaultSettings } from "../VaultSettings";
-import { useBotApps } from "../bot-settings/useBotApps";
-import { useSlackManagementUrl } from "../bot-settings/useSlackManagement";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { useThreadApproval } from "../thread-approval";
 import { AdvancedSettingsRow } from "./AdvancedSettingsRow";
@@ -38,7 +33,7 @@ import { ModelRows } from "./DetailsTab";
 import { HeavyBotRow } from "./HeavyBotRow";
 import { BotKeeps } from "./Keeps";
 import { PAGES, type SettingPopupId, type SimplePageId } from "./page-registry";
-import { buttonCls, Card, NavRow, PageIntro, RowIcon, rowCls, RowText, Segmented, SettingsGroup, SwitchRow, TrashButton, type SegmentOption } from "./rows";
+import { buttonCls, Card, NavRow, PageIntro, Segmented, SettingsGroup, SwitchRow, TrashButton, type SegmentOption } from "./rows";
 import { PopupSection, SettingPopup } from "./SettingPopup";
 import { SoulChanges } from "./SoulChanges";
 import { sameFields, useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -55,17 +50,13 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   onPopup?: (popup: SettingPopupId | null) => void;
 }) {
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances, modelVariantSessions: s.modelVariantSessions }), sameFields), dispatch = useStoreDispatch(), { flushBotPatches } = useStoreActions();
-  const apps = useBotApps(bot);
-  const { servers: allServers } = useMcpServers(!isPlaceId(bot.id));
   const approval = useThreadApproval(currentTaskBot(bot));
-  const slackUrl = useSlackManagementUrl(bot.id);
   const choosesVisibility = useChoosesVisibility();
   const ownerOrAdmin = useOwnerOrAdmin();
   const actions = useBotActions(bot);
-  // A bot of another place open in place: what would be this computer's own (its vault, its MCP servers and browser
-  // sign-ins, how it calls) is left out; the rest is the bot's own, at its place.
+  // A bot of another place open in place: what would be this computer's own (its browser sign-ins, how it calls) is
+  // left out; the rest is the bot's own, at its place.
   const placed = isPlaceId(bot.id);
-  const showsVault = useShowsBotVault() && !placed;
   const [jobDraft, setJobDraft] = useState<string | null>(null);
   const { patch, approvalMode } = derived;
   const name = bot.name;
@@ -106,10 +97,6 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const instance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
   const reasoningShown = Boolean(instance && offersReasoning(state, instance, selection, bot.threadId));
 
-  const enabledApps = [
-    ...apps.apps.filter((app) => app.scope !== null).map((app) => app.label),
-    ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id).map((server) => server.name) : []),
-  ];
   const manages = !bot.defaultBot && ownerOrAdmin !== false;
 
   const finishInstructions = () => {
@@ -181,15 +168,6 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
             </Card>
           </>,
         };
-      case "vault":
-        return { title: t("botSettings.sections.vault"), body: <VaultSettings key={bot.id} botId={bot.id} /> };
-      case "apps":
-        return {
-          title: t(PAGES.apps.title),
-          body: <>
-            {pageBody("apps")}
-          </>,
-        };
       case "access":
         return {
           title: t("botPanel.access.title"),
@@ -228,18 +206,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
       case "connect":
         return {
           title: t("botPanel.connect.title"),
-          body: <>
-            {slackUrl && (
-              <Card>
-                <a data-panel-row="slack" href={slackUrl} target="_blank" rel="noopener noreferrer" title={t("botSlack.manage")} className={cn(rowCls, "hover:bg-ink/[0.03]")}>
-                  <RowIcon icon={Slack} />
-                  <RowText title={t("botPanel.page.slack")} />
-                  <ExternalLink size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-                </a>
-              </Card>
-            )}
-            <BotApiCard bot={bot} webhooksLink={!placed} />
-          </>,
+          body: <BotApiCard bot={bot} webhooksLink={!placed} />,
         };
       default:
         return { title: t(PAGES[id].title, { name }), body: pageBody(id) };
@@ -266,14 +233,6 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
 
       <SettingsGroup label={t("botPanel.group.uses")} anchor="computer">
         <BotKeeps bot={bot} onOpen={open} />
-        <NavRow
-          data-panel-page="apps"
-          icon={AppWindow}
-          title={t("botPanel.appsRow")}
-          value={enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
-          onClick={() => open("apps")}
-        />
-        {showsVault && <NavRow data-panel-row="vault" icon={LockKeyhole} title={t("botSettings.sections.vault")} onClick={() => open("vault")} />}
       </SettingsGroup>
 
       <SettingsGroup label={t("botPanel.group.permissions")} anchor="approval">
@@ -285,7 +244,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
       <SettingsGroup label={t("botPanel.group.manage")} anchor="manage">
         <NavRow data-panel-row="connect" icon={Plug} title={t("botPanel.connect.title")} onClick={() => open("connect")} />
         <DefaultBotHideNavRow bot={bot} />
-        {/* What stays on the place's own page (its vault, voices, apps it can reach, a live screen) is a click away. */}
+        {/* What stays on the place's own page (its voices, a live screen) is a click away. */}
         {placed && <NavRow data-panel-row="open-there" icon={ExternalLink} title={placedWords(bot.id, "openThere")} drill={false}
           onClick={() => { dispatch({ type: "toggleSettings", open: false }); openPlacedBotThere(bot.id); }} />}
         {manages && (

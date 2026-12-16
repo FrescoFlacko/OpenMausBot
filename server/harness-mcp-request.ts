@@ -1,4 +1,4 @@
-// One MCP request to OpenMausBot's own computer, Email, phone or iCloud Calendar tools, made with a turn's capability: the
+// One MCP request to OpenMausBot's own cloud computer tools, made with a turn's capability: the
 // stdio proxy an engine starts and the HTTP endpoint an engine reaches both answer through it.
 import { HARNESS_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUTS_MS } from "./harness-budget.ts";
 import { capToolListResult } from "./tool-count-limit.ts";
@@ -8,18 +8,15 @@ import { withoutResultImages } from "./mcp-text-only.ts";
 export const MAX_INPUT_BYTES = 1_048_576;
 export const MAX_OUTPUT_BYTES = 16_777_216;
 export type RpcId = string | number | null;
-export type HarnessMcpKind = "computer" | "email" | "device" | "icloudcalendar";
+export type HarnessMcpKind = "computer";
 
-const NAMES: Record<HarnessMcpKind, string> = { computer: "Cloud computer", email: "Email", device: "Phone", icloudcalendar: "iCloud Calendar" };
+const NAMES: Record<HarnessMcpKind, string> = { computer: "Cloud computer" };
 const RECOVERY: Record<HarnessMcpKind, string> = {
   computer: " Keep working on the assigned cloud computer only; do not bypass a person's control of it, and take a fresh screenshot before repeating an action whose result is uncertain.",
-  email: " A send may or may not have gone; look in the Sent folder (EMAIL_SEARCH_MESSAGES) before repeating one.",
-  device: "",
-  icloudcalendar: " Reading a calendar changes nothing, so try a read once more; an event being added or changed may already be saved, so list the events before trying that again, then tell the person what failed.",
 };
 
 export function parseHarnessMcpKind(value: unknown): HarnessMcpKind | null {
-  return value === "computer" || value === "email" || value === "device" || value === "icloudcalendar" ? value : null;
+  return value === "computer" ? value : null;
 }
 
 /** Node's fetch (undici) rejects with the socket error as its `cause`: refused before anything was sent, reset or closed after. */

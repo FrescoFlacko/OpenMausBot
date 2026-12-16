@@ -7,9 +7,6 @@ import {
   CONVERSATIONAL_STYLE_PROMPT,
   userProfileSystemPrompt,
   mentionPrompt,
-  COMPOSIO_PROMPT,
-  composioSystemPrompt,
-  appMentionPrompt,
   customMcpPrompt,
   CREDENTIAL_PROMPT,
   LEARN_PROMPT,
@@ -237,45 +234,6 @@ describe("shared sentences", () => {
   });
 });
 
-describe("composioSystemPrompt", () => {
-  it("keeps the generic all-tools sentence for legacy bots, with the app tools every engine offers by name", () => {
-    expect(composioSystemPrompt(undefined)).toBe(`${COMPOSIO_PROMPT} Gmail and Google Calendar, when connected, have tools of their own: call gmail.search_emails, gmail.read_email, gmail.read_email_thread, gmail.create_draft, gmail.list_drafts, gmail.read_draft and gmail.update_draft, and googlecalendar.list_events and googlecalendar.list_calendars directly (your engine may show them behind its own prefix, with _ for the dot), and use the composio tools for everything else. Draft requests never authorize sending. Revisions update the existing draft ID; creation always makes another draft. If an action fails or accidentally sends, report that fact accurately; a later draft does not undo a send`);
-  });
-
-  it("names the app tools of only the apps a bot was granted", () => {
-    expect(composioSystemPrompt({ gmail: { tools: "*" } })).toContain("Gmail, when connected, has tools of its own: call gmail.search_emails, gmail.read_email, gmail.read_email_thread, gmail.create_draft");
-    expect(composioSystemPrompt({ github: { tools: "*" } })).not.toContain("gmail.");
-    expect(composioSystemPrompt({})).not.toContain("gmail.");
-  });
-
-  it("offers only a connection card when no tools are granted", () => {
-    const prompt = composioSystemPrompt({});
-    expect(prompt).toContain("No connected apps are assigned to this bot");
-    expect(prompt).toContain("COMPOSIO_MANAGE_CONNECTIONS");
-    expect(prompt).not.toContain("COMPOSIO_MULTI_EXECUTE_TOOL");
-    expect(prompt.startsWith(" ")).toBe(true);
-  });
-
-  it("names exactly the granted services for a partial grant", () => {
-    const prompt = composioSystemPrompt({
-      gmail: { tools: ["GMAIL_SEND_EMAIL"] },
-      google_calendar: { tools: "*" },
-    });
-    expect(prompt).toContain("(Gmail, Google Calendar)");
-    expect(prompt).toContain("COMPOSIO_SEARCH_TOOLS");
-    expect(prompt).toContain("COMPOSIO_MULTI_EXECUTE_TOOL");
-    expect(prompt).toContain("Only the tools this bot was granted will run");
-    expect(prompt).not.toContain("Slack");
-    expect(prompt).not.toContain("Notion");
-  });
-
-  it("starts with exactly one space like every shared sentence", () => {
-    const prompt = composioSystemPrompt({ gmail: { tools: "*" } });
-    expect(prompt.startsWith(" ")).toBe(true);
-    expect(prompt.startsWith("  ")).toBe(false);
-  });
-});
-
 describe("reply style", () => {
   it("adds nothing for the default style, so existing prompts are unchanged", () => {
     const plain = buildSystemPrompt("persona", "soul", [{ id: "x", label: "X", text: " tail" }]);
@@ -381,27 +339,5 @@ describe("the MausBot app map", () => {
     const built = buildSystemPrompt(withMap, "", []);
     expect(built.stable).toContain("Skills library");
     expect(built.volatile).not.toContain("Skills library");
-  });
-});
-
-
-describe("appMentionPrompt", () => {
-  it("adds nothing to a message that tags no app", () => {
-    expect(appMentionPrompt(undefined)).toBe("");
-    expect(appMentionPrompt([])).toBe("");
-  });
-
-  it("points the turn at one tagged app first, with the tools it has by name", () => {
-    const note = appMentionPrompt(["gmail"]);
-    expect(note).toBe("[The person tagged a connected app in this message. For this message, use its tools first, and other tools only for what it cannot do. Gmail: call gmail.search_emails, gmail.read_email, gmail.read_email_thread, gmail.create_draft, gmail.list_drafts, gmail.read_draft and gmail.update_draft directly, and find its other tools with COMPOSIO_SEARCH_TOOLS (toolkit gmail).]\n\n");
-  });
-
-  it("names each tagged app, the Email tools for the native mailbox", () => {
-    const note = appMentionPrompt(["github", "email", "google_drive"]);
-    expect(note).toContain("The person tagged connected apps in this message. For this message, use their tools first, and other tools only for what they cannot do.");
-    expect(note).toContain("Github: find its tools with COMPOSIO_SEARCH_TOOLS (toolkit github)");
-    expect(note).toContain("Email: use the email tools");
-    expect(note).toContain("Google Drive: find its tools with COMPOSIO_SEARCH_TOOLS (toolkit google_drive)");
-    expect(note.endsWith(".]\n\n")).toBe(true);
   });
 });

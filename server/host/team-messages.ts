@@ -25,7 +25,7 @@ import type { json as sendJson } from "../harness/http.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS } from "../routes/table.ts";
-import type { PresenceAnswer } from "./brief.ts";
+import type { PresenceAnswer } from "../routes/presence.ts";
 import type { BotRecord, GroupRecord, Message, Store, StoreChange } from "../store.ts";
 import type { TeamPeople } from "../team-people.ts";
 import { currentTimeZone } from "../time-zone.ts";

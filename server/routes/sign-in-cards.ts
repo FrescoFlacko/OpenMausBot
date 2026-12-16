@@ -3,7 +3,7 @@
 // site its bot may not use yet, and POST .../use-login with {threadId, loginId} lets it use one and answers the card.
 // A saved password goes into the encrypted store and no route ever returns it.
 import type { RequestAuth } from "../request-auth.ts";
-import type { SignInVaultChoices } from "../vault/choices.ts";
+import type { SignInVaultChoices } from "../vault-choices.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type SignInOutcome = "done" | "cancelled";

@@ -3,12 +3,10 @@
 //   openmausbot setup [--data-dir ~/.openmausbot]
 //   openmausbot start [serve options]
 //   openmausbot serve [--port 8799] [--data-dir ~/.openmausbot] [--label "cab mini"]
-//                     [--public-url https://host] [--tailscale | --tunnel | --domain HOST] [--no-pair]
+//                     [--public-url https://host | --domain HOST] [--lan] [--no-pair]
 //   openmausbot pair  [--label "My MacBook"] [--client] [--public-url https://host]
 //   openmausbot sessions [revoke <id>]
 //   openmausbot account status
-//   openmausbot account login [--email you@example.com]
-//   openmausbot account logout
 //   openmausbot run | send | wait | doctor | team apply | export | …
 //
 // This module only exports: openmausbot.ts runs main(), so bundling this file into other entries never runs it twice.
@@ -20,12 +18,11 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
-import { phonePairingLink } from "../shared/pairing-link.ts";
 import { parseAllowList } from "./account-signin.ts";
 import { appendAdminAction, flushAdminActivity, sharedSignIn } from "./admin-activity.ts";
 import { bindDecisionRetention, decisionRetentionDays } from "./decision-log.ts";
 import { hostedWorkspaceConfigured } from "./enterprise.ts";
-import { reportableServerVersion, serverVersion } from "./environment.ts";
+import { serverVersion } from "./environment.ts";
 import { resolveLoopbackTrust } from "./request-auth.ts";
 import { CRASH_EXIT_CODE, crashed, restartLine, restartPolicy } from "./restart.ts";
 import { writeFileAtomic } from "./atomic.ts";
@@ -35,10 +32,8 @@ import { runConfigCli } from "./config-cli.ts";
 import { runFleetCommand, type FleetInput } from "./fleet-cli.ts";
 import { startFleetAgent } from "./fleet-agent.ts";
 import { fleetLayout } from "./fleet.ts";
-import { clearLeftoverTailscaleServe, DEFAULT_HTTPS_SERVE_PORTS, explainTailscaleFailure, tailnetListenFallback, tailscaleServe, tailscaleStatus, type TailscaleStatus } from "./tailscale.ts";
-import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
+import { SetupCancelled } from "./cli-prompts.ts";
 import { routeCli, usage } from "./cli-usage.ts"; import { savedSessionHeaders } from "./headless/saved-servers.ts";
-import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from "./cli-phone-setup.ts";
 import { browserSignInLines, desktopOwnedRefusal, formatSessions, pairingBlock } from "./cli-pairing.ts";
 import { cliCommand, cliPrefix } from "./cli-invocation.ts"; import { defaultDataDir, type DataHomes } from "./data-dir.ts";
 import { checkReach, envPublicUrl, lanProblem, localLinkBase, noRouteLines, publicUrlProblem, reachLines, waitForReach, type Route } from "./cli-reach.ts";
@@ -46,38 +41,16 @@ import { lanUrl } from "./lan-address.ts";
 import { isLoopbackHost } from "../electron/server-address.mjs";
 import { describeMs, parseDuration, serveReadyTimeoutMs, uiDirectory } from "./headless/args.ts";
 import { signInFromEnv, type AppConfig } from "./config.ts";
-import {
-  cleanupTunnelOrigin,
-  createTunnelAccount,
-  createTunnelOrigin,
-  describeTunnelAccount,
-  describeTunnelState,
-  ensureCloudflared,
-  FLEET_CREDENTIAL_ENV,
-  fleetAccess,
-  fleetCredential,
-  guardianEntry,
-  startTunnel,
-  tunnelAccess,
-  type CompanionOriginEndpoint,
-  type ManagedTunnelAccess,
-  type RunningTunnel,
-  type TunnelAccount,
-  type TunnelRecovery,
-} from "./tunnel.ts";
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 export interface CliOptions {
-  command: "setup" | "start" | "serve" | "pair" | "sessions" | "status" | "login" | "logout" | "access" | "service" | "fleet" | "help" | "version";
+  command: "setup" | "start" | "serve" | "pair" | "sessions" | "status" | "access" | "service" | "fleet" | "help" | "version";
   port: number;
   dataDir: string;
   label?: string;
   publicUrl?: string;
   /** `serve --domain host`: HTTPS on your own domain through a managed Caddy. */
   domain?: string;
-  tailscale: boolean;
-  tunnel: boolean;
   /** `serve --lan`: every private address of this machine, plain http, each connection held to private ends. */
   lan?: boolean;
   client: boolean;
@@ -111,12 +84,11 @@ export interface CliOptions {
   local?: boolean;
   open?: boolean;
   guided?: boolean;
-  phone?: "ios" | "android";
   /** `pair --ttl 24h`: how long the code stays open. */
   pairTtlMs?: number;
 }
 
-const COMMANDS = ["setup", "start", "serve", "pair", "sessions", "devices", "status", "login", "logout", "access", "service", "fleet", "help", "--help", "-h", "--version", "-v", "version"];
+const COMMANDS = ["setup", "start", "serve", "pair", "sessions", "devices", "status", "access", "service", "fleet", "help", "--help", "-h", "--version", "-v", "version"];
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, homes: DataHomes = {}): CliOptions | { error: string } {
   const implicitStart = !argv.length || (argv[0]!.startsWith("--") && argv[0] !== "--help" && argv[0] !== "--version");
@@ -128,8 +100,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
     command: command === "--help" || command === "-h" ? "help" : command === "--version" || command === "-v" ? "version" : command === "devices" ? "sessions" : (command as CliOptions["command"]),
     port: Number(env.OMB_PORT || 8799),
     dataDir: rest.includes("--data-dir") ? "" : defaultDataDir(env, homes.under, homes.realHome),
-    tailscale: false,
-    tunnel: false,
     client: false,
     pair: true,
     json: false,
@@ -148,22 +118,13 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
       else if (arg === "--data-dir") options.dataDir = resolve(value());
       else if (arg === "--label") options.label = value();
       else if (arg === "--public-url") options.publicUrl = value().replace(/\/+$/, "");
-      else if (arg === "--tailscale") options.tailscale = true;
       else if (arg === "--lan") options.lan = true;
       else if (arg === "--domain") {
         const domain = normalizeDomainOption(value());
         if (typeof domain !== "string") return domain;
         options.domain = domain;
       }
-      else if (arg === "--tunnel") options.tunnel = true;
       else if (arg === "--client" || (options.command === "pair" && arg === "--chat-only")) options.client = true;
-      // Which phone will scan; only Android needs a different QR. `pair --phone` alone is a chat-only code for any phone.
-      else if (arg === "--phone") {
-        const kind = rest[i + 1]?.toLowerCase();
-        if (kind === "ios" || kind === "android") { options.phone = kind; i += 1; }
-        else if (options.command === "pair") options.phone = "ios";
-        else return { error: "--phone takes ios or android" };
-      }
       else if (options.command === "pair" && arg === "--ttl") options.pairTtlMs = parseDuration(value(), "--ttl", { min: 60_000 });
       else if (arg === "--help" || arg === "-h") options.command = "help";
       else if (arg === "--no-pair") options.pair = false;
@@ -202,11 +163,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
   if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65_535) return { error: "--port must be 1-65535" };
   const publicUrlRefusal = options.publicUrl ? publicUrlProblem(options.publicUrl) : null;
   if (publicUrlRefusal) return { error: publicUrlRefusal };
-  if (options.tunnel && options.tailscale) return { error: "choose one of --tailscale (your tailnet) and --tunnel (a public address)" };
   if (options.command === "access" && !options.accessAction) return { error: "access needs one of: list, add EMAIL [--chat-only], remove EMAIL" };
   if (options.command === "service" && !options.serviceAction) return { error: "service needs one of: install [the same options as serve], uninstall" };
-  if (options.domain && (options.tailscale || options.tunnel || options.publicUrl)) return { error: "--domain already gives the server its address; drop --tailscale, --tunnel and --public-url" };
-  if (options.local && (options.tailscale || options.tunnel || options.publicUrl || options.lan)) return { error: "--local cannot be combined with a remote-access option" };
+  if (options.domain && options.publicUrl) return { error: "--domain already gives the server its address; drop --public-url" };
+  if (options.local && (options.publicUrl || options.lan)) return { error: "--local cannot be combined with a remote-access option" };
   if (options.command === "fleet") {
     if (!options.fleetAction) return { error: "fleet needs one of: init --domain HOST [--operator USER], create NAME --admin EMAIL, list, users NAME add|remove EMAIL, suspend NAME, resume NAME, delete NAME --yes, upgrade, agent" };
     if (["create", "users", "suspend", "resume", "delete"].includes(options.fleetAction) && !options.slug) return { error: `fleet ${options.fleetAction} needs a workspace name` };
@@ -250,7 +210,7 @@ async function api(port: number, path: string, init: { method?: string; body?: s
   return { status: res.status, body };
 }
 
-export const SERVICE_TRUST_HELP = "This server does not treat commands on this computer as its owner (OMB_LOOPBACK_TRUST=service, or a hosted workspace), so it will not pair devices or list sessions for them. Sign in as an admin and use Settings → Devices, let people sign in with their email (openmausbot access add you@example.com), or restart the server with OMB_LOOPBACK_TRUST=owner.";
+export const SERVICE_TRUST_HELP = "This server does not treat commands on this computer as its owner (OMB_LOOPBACK_TRUST=service, or a hosted workspace), so it will not pair devices or list sessions for them. Let people sign in with their email (openmausbot access add you@example.com), or restart the server with OMB_LOOPBACK_TRUST=owner.";
 
 function refusedAsService(status: number, body: any): boolean {
   return status === 403 && typeof body?.error === "string" && /shared server|Sign in through the workspace portal/.test(body.error);
@@ -288,64 +248,42 @@ export async function openDashboard(port: number, env = process.env): Promise<bo
   });
 }
 
-/** Something already answers there as a MausBot server (before this one has started). */
-const answersAsMausBot = async (origin: string) => typeof (await fetch(`${origin}/.well-known/openmausbot/environment`, { signal: AbortSignal.timeout(3_000) }).then((r) => r.json() as Promise<{ environmentId?: unknown }>).catch(() => null))?.environmentId === "string";
-
-/** Its public descriptor must identify this exact server; never sends a pairing code or credential. */
-export async function verifyPhoneEndpoint(port: number, origin: string): Promise<boolean> {
-  return Boolean(normalizePhoneOrigin(origin)) && (await checkReach(port, origin)).ok;
+/** An HTTPS origin with no credentials, path, query or fragment, and not this machine's loopback; null otherwise. */
+function savedOrigin(raw: string): string | null {
+  const value = raw.trim();
+  if (!/^https:\/\/[^/]/i.test(value) || /[\s\\?#@]/.test(value) || [...value].some((char) => char < " " || char === "\u007f")) return null;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.replace(/\.$/, "");
+    if (url.username || url.password || url.pathname !== "/" || isLoopbackHost(host) || host === "0.0.0.0" || host === "[::]") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
 }
 
+/** A saved `public-url` start keeps its address; any other saved access starts on this computer only. */
 export function applyStartupPreferences(options: CliOptions, saved: AppConfig["cliStartup"]): CliOptions {
-  if (options.local) return { ...options, tunnel: false, tailscale: false, publicUrl: undefined, phone: undefined };
-  if (!saved || options.tunnel || options.tailscale || options.publicUrl) return options;
-  if (saved.access === "public-url" && (!saved.publicUrl || !normalizePhoneOrigin(saved.publicUrl))) {
-    throw new Error(`The saved phone address is not a valid HTTPS origin. Run ${cliCommand("setup")} to correct it, or ${cliCommand("--local")} to start only on this computer.`);
+  if (options.local) return { ...options, publicUrl: undefined };
+  if (saved?.access !== "public-url" || options.publicUrl) return options;
+  const publicUrl = saved.publicUrl ? savedOrigin(saved.publicUrl) : null;
+  if (!publicUrl) {
+    throw new Error(`The saved address is not a valid HTTPS origin. Run ${cliCommand("setup")} to correct it, or ${cliCommand("--local")} to start only on this computer.`);
   }
-  return {
-    ...options,
-    tunnel: saved.access === "tunnel", tailscale: saved.access === "tailscale",
-    publicUrl: saved.access === "public-url" ? saved.publicUrl : undefined,
-    phone: saved.access === "local" ? undefined : saved.phone,
-  };
+  return { ...options, publicUrl };
 }
 
-function startupPreferences(options: CliOptions): NonNullable<AppConfig["cliStartup"]> {
-  const access = options.local ? "local" : options.tunnel ? "tunnel" : options.tailscale ? "tailscale" : options.publicUrl ? "public-url" : "local";
-  const publicUrl = access === "public-url" ? normalizePhoneOrigin(options.publicUrl!) : null;
-  if (access === "public-url" && !publicUrl) throw new Error("Use an HTTPS origin without a password, path or query for saved phone access. The address was not saved.");
-  return {
-    access,
-    ...(publicUrl ? { publicUrl } : {}),
-    ...(!options.local && options.phone ? { phone: options.phone } : {}),
-  };
-}
-
-async function showPhonePairing(options: CliOptions, origin: string | undefined, log: (line: string) => void): Promise<boolean> {
-  const ready = !!origin && await verifyPhoneEndpoint(options.port, origin);
-  if (!ready) {
-    log("Phone access is not reachable yet. OpenMausBot is ready on this computer; no phone pairing code was created.");
-    log(`Check the HTTPS connection, then run ${cliCommand("pair")} again with the same --data-dir and --port.`);
-    return false;
-  }
-  for (const line of phonePairingInstructions(options.phone ?? "ios", { origin: origin!, ready })) log(line);
-  log(await mintPairing(options.port, { client: true, label: options.label ?? (options.phone === "android" ? "Android" : "iPhone / iPad"), publicUrl: origin, phone: options.phone }));
-  log("Waiting for you to connect on the phone. Keep this terminal and the code private.");
-  return true;
-}
-
-async function mintPairing(port: number, options: { label?: string; client?: boolean; publicUrl?: string; phone?: "ios" | "android"; guided?: boolean; ttlMs?: number }): Promise<string> {
-  const chatOnly = Boolean(options.client || options.phone);
+async function mintPairing(port: number, options: { label?: string; client?: boolean; publicUrl?: string; guided?: boolean; ttlMs?: number }): Promise<string> {
+  const chatOnly = Boolean(options.client);
   const request = { ...(options.label ? { label: options.label } : {}), ...(chatOnly ? { scopes: ["client"] } : {}), ...(options.ttlMs ? { ttlMs: options.ttlMs } : {}) };
   const { status, body } = await api(port, "/api/auth/pairing", { method: "POST", body: JSON.stringify(request) });
   const refusal = refusedAsService(status, body) ? SERVICE_TRUST_HELP : desktopOwnedRefusal(status, body);
   if (refusal || status !== 200) throw new Error(refusal ?? `server refused to mint a pairing code: ${typeof body?.error === "string" ? body.error : status}`);
   const reachable = options.publicUrl && !isLoopbackHost(new URL(options.publicUrl).hostname) ? options.publicUrl : null;
   const link = reachable ? `${reachable}/pair#code=${body.code}` : typeof body.url === "string" && !isLoopbackHost(new URL(body.url).hostname) ? body.url : null;
-  const invite = (reachable && typeof body.credential === "string" ? phonePairingLink({ address: reachable, token: body.credential, name: typeof body.serverName === "string" ? body.serverName : undefined }) : null) ?? (typeof body.inviteUrl === "string" ? body.inviteUrl : null);
   const local = localLinkBase(options.publicUrl ?? null, port);
   if (options.guided) return browserSignInLines(`${local.base}/pair#code=${body.code}`, body.code, body.expiresAt);
-  return pairingBlock({ code: body.code, expiresAt: body.expiresAt, chatOnly, link, localLink: `${local.base}/pair#code=${body.code}`, localPlace: local.place, inviteUrl: invite, phone: options.phone, prefix: cliPrefix() });
+  return pairingBlock({ code: body.code, expiresAt: body.expiresAt, chatOnly, link, localLink: `${local.base}/pair#code=${body.code}`, localPlace: local.place, prefix: cliPrefix() });
 }
 
 /** Never asks anything: the running server's own address (its routes) goes in the link. */
@@ -356,7 +294,7 @@ export async function runPair(options: CliOptions): Promise<number> {
   }
   const advertised = await api(options.port, "/api/auth/pairing").catch(() => ({ status: 0, body: {} as any }));
   const origin = options.publicUrl ?? (typeof advertised.body?.publicUrl === "string" ? advertised.body.publicUrl : undefined);
-  console.log(await mintPairing(options.port, { label: options.label, client: options.client, publicUrl: origin, phone: options.phone, ttlMs: options.pairTtlMs }));
+  console.log(await mintPairing(options.port, { label: options.label, client: options.client, publicUrl: origin, ttlMs: options.pairTtlMs }));
   if (origin && origin.startsWith("https:") && !isLoopbackHost(new URL(origin).hostname)) {
     const reach = await checkReach(options.port, origin);
     if (!reach.ok) for (const line of [...reachLines("public-url", origin, options.port, cliPrefix(), reach), "The code works once the address answers."]) console.log(line);
@@ -416,9 +354,6 @@ export async function runStatus(options: CliOptions, io: CliIo = defaultIo()): P
     const sessions = await api(options.port, "/api/auth/sessions").catch(() => null);
     if (Array.isArray(sessions?.body?.sessions)) io.log(`Paired   ${sessions.body.sessions.length} device${sessions.body.sessions.length === 1 ? "" : "s"}   ${cliCommand("devices")}`);
   }
-  const account = options.json ? null : describeTunnelAccount(createTunnelAccount({ dataDir: options.dataDir, version: reportableServerVersion() }).credentials.read());
-  if (!options.json && fleetCredential()) io.log(`MausBot web address: managed by the fleet (${FLEET_CREDENTIAL_ENV} is set)`);
-  else if (account?.address) io.log(`MausBot web address: ${account.address} (signed in as ${account.email ?? "?"}; serve it with ${cliCommand("serve --tunnel")})`);
   return body ? 0 : 1;
 }
 
@@ -487,72 +422,6 @@ export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): P
   return 0;
 }
 
-export async function runLogin(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
-  const account = createTunnelAccount({ dataDir: options.dataDir, version: reportableServerVersion() });
-  if (fleetCredential()) io.log(`note: ${FLEET_CREDENTIAL_ENV} is set, so serve --tunnel will use that credential rather than this account`);
-  if (account.credentials.status === "unavailable") {
-    io.error(`${account.credentials.file} exists but could not be read; fix or remove it, then try again`);
-    return 1;
-  }
-  if (!account.controlPlane) {
-    io.error("OMB_CONTROL_PLANE_URL is set but is not an https address");
-    return 1;
-  }
-  const existing = describeTunnelAccount(account.credentials.read());
-  if (existing.address) io.log(`already signed in as ${existing.email ?? "?"} (${existing.address}); signing in again refreshes it`);
-  const email = (options.email ?? (await io.ask("Email for your OpenMausBot account: "))).trim();
-  if (!email) {
-    io.error(`an email address is needed: ${cliCommand("login --email you@example.com")}`);
-    return 1;
-  }
-  try {
-    await account.service.requestCode(email);
-  } catch (error) {
-    io.error(`could not send a sign-in code: ${message(error)}`);
-    return 1;
-  }
-  const code = (await io.ask(`Enter the 8-digit code we emailed to ${email}: `)).trim();
-  let state;
-  try {
-    state = await account.service.verifyCode(email, code);
-  } catch (error) {
-    io.error(`sign-in failed: ${message(error)}`);
-    return 1;
-  }
-  const signedIn = describeTunnelAccount(account.credentials.read());
-  if (!signedIn.address) {
-    io.error(`signed in, but no public address was issued${state.message ? `: ${state.message}` : ""}`);
-    return 1;
-  }
-  io.log(`Signed in as ${signedIn.email ?? email}.`);
-  io.log(`This machine's public address: ${signedIn.address}`);
-  io.log(`Serve there with:  ${cliCommand("serve --tunnel")}`);
-  return 0;
-}
-
-export async function runLogout(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
-  const account = createTunnelAccount({ dataDir: options.dataDir, version: reportableServerVersion() });
-  const before = describeTunnelAccount(account.credentials.read());
-  if (!before.email) {
-    io.log("this machine is not signed in");
-    return 0;
-  }
-  let state;
-  try {
-    state = await account.service.signOut();
-  } catch (error) {
-    io.error(`sign-out failed: ${message(error)}`);
-    return 1;
-  }
-  const after = describeTunnelAccount(account.credentials.read());
-  if (after.email) {
-    io.error(`still signed in${state.message ? `: ${state.message}` : ""}`);
-    return 1;
-  }
-  io.log(`Signed out ${before.email}${before.address ? `; ${before.address} is released` : ""}.`);
-  return 0;
-}
-
 export function serverEntry(here = HERE): { command: string; args: string[]; staticDir: string | null; skillsDir: string | null } {
   const bundled = join(here, "index.js");
   const root = resolve(here, "..");
@@ -566,86 +435,12 @@ export function serverEntry(here = HERE): { command: string; args: string[]; sta
   return { command: process.execPath, args: ["--experimental-strip-types", source], staticDir, skillsDir: existsSync(join(root, "skills")) ? join(root, "skills") : null };
 }
 
-interface TunnelPlan {
-  access: ManagedTunnelAccess;
-  binary: string;
-  guardian: string;
-  origin: CompanionOriginEndpoint;
-  account: TunnelAccount | null;
-}
-
-/** Fails closed: never a silent fallback to a local-only server. */
-async function planTunnel(options: CliOptions, log: (line: string) => void, recovery: TunnelRecovery): Promise<TunnelPlan | { error: string }> {
-  let access: ManagedTunnelAccess | null = null;
-  let account: TunnelAccount | null = null;
-  const fail = (error: string) => {
-    account?.service.dispose();
-    return { error };
-  };
-  const credential = fleetCredential();
-  if (credential) {
-    log(`tunnel: using the installation credential from ${FLEET_CREDENTIAL_ENV}`);
-    try {
-      access = await fleetAccess({ credential, version: reportableServerVersion() });
-    } catch (error) {
-      return { error: `--tunnel: ${message(error)}` };
-    }
-  } else {
-    account = createTunnelAccount({ dataDir: options.dataDir, version: reportableServerVersion(), recovery, log: (line) => log(`tunnel: ${line}`) });
-    if (account.credentials.status === "unavailable") return fail(`${account.credentials.file} exists but could not be read; fix or remove it`);
-    if (!describeTunnelAccount(account.credentials.read()).email) {
-      return fail(`no account on this machine yet: run ${cliCommand("account login")} first, then ${cliCommand("serve --tunnel")}`);
-    }
-    try {
-      const state = await account.service.retry();
-      const saved = tunnelAccess(account.credentials.read()) !== null;
-      if (state.status === "signed-out") log(`tunnel: the sign-in on this machine expired; run ${cliCommand("account login")} to renew it${saved ? " (serving the saved address until then)" : ""}`);
-      else if (state.message) log(`tunnel: ${state.message}${saved ? " Serving the saved address for now." : ""}`);
-    } catch (error) {
-      log(`tunnel: control plane not reachable right now (${message(error)}); using the saved address`);
-    }
-    access = tunnelAccess(account.credentials.read());
-    if (!access) return fail(`this machine has no public address; run ${cliCommand("account login")} again`);
-  }
-  let binary: string;
-  try {
-    binary = await ensureCloudflared({ dataDir: options.dataDir, log });
-  } catch (error) {
-    return fail(`--tunnel: ${message(error)}`);
-  }
-  const guardian = guardianEntry();
-  if (!guardian) return fail("--tunnel: the connector guardian is missing from this install");
-  return { access, binary, guardian, origin: createTunnelOrigin(), account };
-}
-
 export async function runServe(options: CliOptions, log: (line: string) => void = console.log): Promise<number> {
   if (await serverUp(options.port)) {
     console.error(`something already answers on http://127.0.0.1:${options.port}; use ${cliCommand("pair")} against it, or --port for a second server`);
     return 1;
   }
   let publicUrl = options.publicUrl ?? (options.local ? undefined : envPublicUrl(process.env, log));
-  let tailscale: TailscaleStatus | null = null;
-  if (await clearLeftoverTailscaleServe(options.dataDir) && !options.tailscale) log(`Turned off a Tailscale share an earlier run left on. Add --tailscale to share again.`);
-  if (options.tailscale) {
-    const probe = await tailscaleStatus();
-    if ("failure" in probe) {
-      console.error(`--tailscale: ${explainTailscaleFailure(probe.failure)}`);
-      return 1;
-    }
-    tailscale = probe.status;
-  }
-  let plan: TunnelPlan | null = null;
-  const serving: { tunnel: RunningTunnel | null } = { tunnel: null };
-  if (options.tunnel) {
-    const planned = await planTunnel(options, log, { running: () => serving.tunnel });
-    if ("error" in planned) {
-      console.error(planned.error);
-      return 1;
-    }
-    plan = planned;
-    if (publicUrl && publicUrl !== plan.access.endpoint) log(`note: --public-url is ignored with --tunnel; the address is ${plan.access.endpoint}`);
-    publicUrl = plan.access.endpoint;
-  }
   let caddyBinary: string | null = null;
   if (options.domain) {
     try {
@@ -673,14 +468,12 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   if (staticDir) env.OMB_STATIC_DIR = staticDir;
   if (entry.skillsDir && !process.env.OMB_SKILLS_DIR) env.OMB_SKILLS_DIR = entry.skillsDir;
   if (options.label && !process.env.OMB_ENVIRONMENT_LABEL) env.OMB_ENVIRONMENT_LABEL = options.label;
-  if (plan) Object.assign(env, { OMB_TUNNEL_SOCKET: plan.origin.socketPath, OMB_SERVES_TUNNEL: "1" });
   const lanRefusal = options.lan ? lanProblem() : null;
   if (lanRefusal) log(lanRefusal);
   if (options.lan && !lanRefusal) env.OMB_LAN = "1";
   else delete env.OMB_LAN;
   let logPath: string | undefined;
   let logFd: number | undefined;
-  let tailscaleShare: { origin: string; stop(): Promise<void> } | null = null;
   let startupCancelled = false;
   const cancelStartup = () => { startupCancelled = true; };
   process.on("SIGINT", cancelStartup);
@@ -694,14 +487,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
       logFd = openSync(logPath, "wx", 0o600);
       log("\nStarting your workspace…");
     }
-    if (tailscale) {
-      const served = await tailscaleServe(tailscale, options.port, { dataDir: options.dataDir, fallbackPorts: DEFAULT_HTTPS_SERVE_PORTS, otherServer: answersAsMausBot });
-      const listening = "failure" in served ? tailnetListenFallback(served.failure, tailscale, options.port) : null;
-      tailscaleShare = "failure" in served ? listening && { origin: listening.origin, stop: async () => {} } : served;
-      if (startupCancelled || !tailscaleShare) throw startupCancelled ? new SetupCancelled() : new Error(`--tailscale: ${explainTailscaleFailure("failure" in served ? served.failure : "unknown")}`);
-      Object.assign(env, listening?.env, !("failure" in served) && tailscale.dnsName && new URL(served.origin).port !== "" ? { OMB_TAILNET_NAME: tailscale.dnsName, OMB_TAILNET_SERVED: served.origin } : null); publicUrl = tailscaleShare.origin; // serve on 8443/10000 (443 taken) keeps the tailnet listener too, so saved http://<name>:<port> addresses answer
-      log(listening?.line ?? `tailscale: serving ${tailscaleShare.origin} → http://127.0.0.1:${options.port} (only your tailnet can reach it)`);
-    }
     if (startupCancelled) throw new SetupCancelled();
     if (publicUrl) env.OMB_PUBLIC_URL = publicUrl;
     child = spawn(entry.command, entry.args, { env, stdio: [ownerToken ? "pipe" : "ignore", logFd ?? "inherit", logFd ?? "inherit"], windowsHide: true });
@@ -711,9 +496,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
       serveOwnerToken = ownerToken;
     }
   } catch (error) {
-    await tailscaleShare?.stop().catch(() => undefined);
-    plan?.account?.service.dispose();
-    if (plan) cleanupTunnelOrigin(plan.origin);
     if (error instanceof SetupCancelled) {
       log("Startup cancelled. No server was started; your saved work is unchanged.");
       return 130;
@@ -729,17 +511,12 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     child.once("error", () => { exited = 1; done(1); });
     child.once("exit", (code, signal) => { exited = code ?? (signal === "SIGTERM" || signal === "SIGINT" ? 0 : crashed(null, signal) ? CRASH_EXIT_CODE : 1); done(exited); });
   });
-  let tunnel: RunningTunnel | null = null;
   let caddy: RunningCaddy | null = null;
   let stopping: Promise<void> | null = null;
   const stop = () => {
     stopping ??= (async () => {
-      serving.tunnel = null;
-      plan?.account?.service.dispose();
-      // The gateway and the edge stop accepting before the server they forward to goes away.
-      if (tunnel) await tunnel.stop().catch(() => undefined);
+      // The edge stops accepting before the server it forwards to goes away.
       if (caddy) await caddy.stop().catch(() => undefined);
-      await tailscaleShare?.stop().catch(() => undefined);
       if (exited === null) {
         child.kill("SIGTERM");
         const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
@@ -747,7 +524,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
         await childExit;
         clearTimeout(timer);
       }
-      if (plan) cleanupTunnelOrigin(plan.origin);
     })();
     return stopping;
   };
@@ -784,22 +560,9 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
         return 1;
       }
     }
-    if (plan && child.pid) {
-      tunnel = startTunnel({
-        dataDir: options.dataDir,
-        access: plan.access,
-        originTarget: { pid: child.pid, socketPath: plan.origin.socketPath },
-        binaryPath: plan.binary,
-        guardian: plan.guardian,
-        onState: (state) => log(describeTunnelState(state, plan.access.endpoint)),
-      });
-      tunnel.started.catch((error: unknown) => log(`tunnel: ${message(error)}`));
-      serving.tunnel = tunnel;
-      void plan.account?.service.restore().catch(() => undefined);
-    }
     const prefix = cliPrefix();
     const described = await api(options.port, "/.well-known/openmausbot/environment").catch(() => null);
-    const route: Route | null = plan ? "tunnel" : options.domain ? "domain" : tailscaleShare ? "tailscale" : publicUrl ? "public-url" : env.OMB_LAN === "1" ? "lan" : null;
+    const route: Route | null = options.domain ? "domain" : publicUrl ? "public-url" : env.OMB_LAN === "1" ? "lan" : null;
     const origin = route === "lan" ? lanUrl(options.port, env) : publicUrl ?? null;
     log("");
     log(`MausBot ${serverVersion()} · server "${described?.body?.label ?? options.label ?? "this machine"}"`);
@@ -813,10 +576,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     const reach = route && origin && route !== "lan" ? await waitForReach(options.port, origin, route === "public-url" ? 3_000 : 15_000) : undefined;
     if (route && origin) for (const line of reachLines(route, origin, options.port, prefix, reach)) log(line);
     const interactive = process.stdout.isTTY === true;
-    if (options.pair && options.phone) {
-      log("");
-      if (!stopping && exited === null) await showPhonePairing(options, publicUrl, log).catch((error: unknown) => log(`no pairing code: ${message(error)}`));
-    } else if (options.pair && (options.guided || ((route || serviceTrust) && interactive))) {
+    if (options.pair && (options.guided || ((route || serviceTrust) && interactive))) {
       log("");
       try {
         log(await mintPairing(options.port, { label: options.label ? `${options.label} owner` : undefined, client: options.client, publicUrl: origin ?? undefined, guided: options.guided && !route }));
@@ -832,7 +592,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     }
     if (serviceTrust && !(options.pair && interactive)) log(`This shared server takes no pairing commands from this machine. Let people sign in with their email: ${prefix} access add you@example.com`);
     if (interactive && !options.guided) log(`New code later   ${prefix} pair\nStop with Ctrl+C`);
-    if (options.guided) log(`\nKeep this terminal open while using your bots. Ctrl+C stops the server, not your saved work.\nNext time: ${prefix} · Change AI or phone setup: ${prefix} setup · Pair another device: ${prefix} pair`);
+    if (options.guided) log(`\nKeep this terminal open while using your bots. Ctrl+C stops the server, not your saved work.\nNext time: ${prefix} · Change AI setup: ${prefix} setup · Pair another device: ${prefix} pair`);
     return await childExit;
   } finally {
     serveOwnerToken = undefined;
@@ -859,7 +619,7 @@ export async function runOnboardingCommand(
   options: CliOptions,
   io: CliIo = defaultIo(),
   startServer: (options: CliOptions) => Promise<number> = serveUntilStopped,
-  flow: { prompts?: SetupIo; phoneSetup?: typeof runPhoneSetup; running?: typeof isWorkspaceRunning; open?: typeof openDashboard } = {},
+  flow: { running?: typeof isWorkspaceRunning; open?: typeof openDashboard } = {},
 ): Promise<number> {
   const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
   if (options.command === "setup" && !interactive) {
@@ -868,7 +628,7 @@ export async function runOnboardingCommand(
   }
   process.env.OMB_DATA_DIR = options.dataDir;
   if (options.command !== "setup" && await (flow.running ?? isWorkspaceRunning)(options)) {
-    if (options.local || options.tunnel || options.tailscale || options.publicUrl) {
+    if (options.local || options.publicUrl) {
       io.error("This workspace is already running. Stop it before changing local or remote access; the current connection was not changed.");
       return 1;
     }
@@ -877,8 +637,7 @@ export async function runOnboardingCommand(
     if (interactive && options.open !== false) await (flow.open ?? openDashboard)(options.port);
     return 0;
   }
-  const { runSetup, isSetupComplete, readCliStartup, saveCliStartup } = await import("./cli-setup.ts");
-  const prompts = flow.prompts ?? defaultSetupIo();
+  const { runSetup, isSetupComplete, readCliStartup } = await import("./cli-setup.ts");
   try {
     if (options.command === "setup" || !(await isSetupComplete(options.dataDir))) {
       if (!interactive) {
@@ -890,21 +649,6 @@ export async function runOnboardingCommand(
         return 130;
       }
     }
-    const saved = readCliStartup(options.dataDir);
-    // Only setup revisits the access choice; normal starts reuse consent and never turn a local session public.
-    let launch = options.command === "setup" ? options : applyStartupPreferences(options, saved);
-    if (interactive && options.pair && !options.local && (options.command === "setup" || !saved)) {
-      io.log("\nOne optional step: connect your phone. You can skip this and start chatting here.");
-      const result = await (flow.phoneSetup ?? runPhoneSetup)(launch, prompts, {
-        accountReady: (value) => !!describeTunnelAccount(createTunnelAccount({ dataDir: value.dataDir, version: reportableServerVersion() }).credentials.read()).email,
-        login: (value, ui) => runLogin(value, {
-          log: ui.log, error: ui.log,
-          ask: (question) => /code/i.test(question) ? ui.secret(question) : ui.ask(question),
-        }),
-      });
-      launch = { ...result.options, phone: result.phone };
-      saveCliStartup(options.dataDir, startupPreferences(launch));
-    }
     if (options.command === "setup") {
       io.log(`\nAll set. Start with: ${cliPrefix()}`);
       if (options.dataDir !== join(homedir(), ".openmausbot") || options.port !== 8799) {
@@ -912,8 +656,9 @@ export async function runOnboardingCommand(
       }
       return 0;
     }
+    const saved = readCliStartup(options.dataDir);
     if (saved) io.log("\nWelcome back. Using your saved AI connection.");
-    return startServer({ ...launch, guided: interactive });
+    return startServer({ ...applyStartupPreferences(options, saved), guided: interactive });
   } catch (error) {
     if (!(error instanceof SetupCancelled)) throw error;
     io.log(`\nSetup stopped. Any AI setup already saved is kept; no server was started. Run ${cliCommand("setup")} to continue.`);
@@ -942,14 +687,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return runSessions(options);
     case "status":
       return runStatus(options);
-    case "login":
-      return runLogin(options);
     case "access":
       return runAccess(options);
     case "service":
       return runServiceCommand({
-        action: options.serviceAction ?? "install", dataDir: options.dataDir, port: options.port, domain: options.domain, tunnel: options.tunnel,
-        tailscale: options.tailscale, publicUrl: options.publicUrl, lan: options.lan, label: options.label, script: process.argv[1] ?? "", node: process.execPath,
+        action: options.serviceAction ?? "install", dataDir: options.dataDir, port: options.port, domain: options.domain,
+        publicUrl: options.publicUrl, lan: options.lan, label: options.label, script: process.argv[1] ?? "", node: process.execPath,
       }, { log: (line) => console.log(line), error: (line) => console.error(line) });
     case "fleet":
       if (options.fleetAction === "agent") {
@@ -987,8 +730,6 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         node: process.execPath,
         script: process.argv[1] ?? "",
       }, { log: (line) => console.log(line), error: (line) => console.error(line) });
-    case "logout":
-      return runLogout(options);
     case "version":
       console.log(serverVersion());
       return 0;

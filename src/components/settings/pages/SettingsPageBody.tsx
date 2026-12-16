@@ -33,10 +33,8 @@ function lazyPage(load: () => Promise<PageComponent>): LazyPage {
 }
 
 const LAZY_PAGES: Partial<Record<SettingsPageId, LazyPage>> = {
-  devices: lazyPage(() => import("./DevicesPage").then((m) => m.DevicesPage)),
   ai: lazyPage(() => import("./AiPage").then((m) => m.AiPage)),
   bots: lazyPage(() => import("./BotsPage").then((m) => m.BotsPage)),
-  vault: lazyPage(() => import("./DataPages").then((m) => m.VaultPage)),
   usage: lazyPage(() => import("./SpendingPage").then((m) => m.SpendingPage)),
   transfer: lazyPage(() => import("./ImportExportPage").then((m) => m.ImportExportPage)),
   storage: lazyPage(() => import("./StoragePage").then((m) => m.StoragePage)),

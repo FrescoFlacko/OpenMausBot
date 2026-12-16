@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import type { GitHubSkillOrigin, SkippedSkillFile } from "../shared/skill-import.ts";
 import { readSkillFrontmatter, SKILL_FILE_MAX_BYTES } from "../shared/skill-md.ts";
-import { githubToken, reportGithubAuthFailure } from "./github/token.ts";
 import { planSkillFolder, SKILL_FOLDER_LIMITS, type FolderEntry, type SkillFolderFile } from "./skill-folder.ts";
 
 const API = "https://api.github.com";
@@ -25,14 +24,6 @@ export interface SkillImportSignIn {
   token: string | null;
   /** Set only when `token` is this audience's sign-in. A 401 on a request that sent it marks that sign-in stale. */
   refused?(): void;
-}
-
-/** A refused audience (`null`) stays anonymous and has no `refused`. `githubToken(null)` is the server sign-in off a Team Cloud. */
-export function skillImportToken(audience?: string | null): Promise<SkillImportSignIn> {
-  if (audience === null) return Promise.resolve({ token: null });
-  return githubToken(audience).then((token) => token
-    ? { token, refused: () => reportGithubAuthFailure(audience ?? "owner") }
-    : { token: null });
 }
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
@@ -64,7 +55,7 @@ function withBearer(input: Parameters<typeof fetch>[0], init: RequestInit | unde
 function boundedImportFetch(
   fetcher: typeof fetch,
   cancel?: AbortSignal,
-  authorization: () => Promise<SkillImportSignIn> = () => skillImportToken(),
+  authorization: () => Promise<SkillImportSignIn> = () => Promise.resolve({ token: null }),
 ): ImportFetch {
   let apiRequests = 0;
   let downloads = 0;

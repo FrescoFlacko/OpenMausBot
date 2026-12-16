@@ -19,7 +19,6 @@ import {
   type CredentialTargetId,
   type SecretDelivery,
 } from "../../shared/credential-request.ts";
-import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 import type { SecretRequestCardData } from "../../shared/wire.ts";
 import type { AppConfig } from "../config.ts";
 import { perBotLocalVmTarget, poolLocalVmTarget, SHARED_LOCAL_VM_TARGET, VM_WORKSPACE_GUEST } from "../container-computer.ts";
@@ -30,9 +29,9 @@ import type { BotLogins } from "../bot-logins.ts";
 import type { VaultReader, VaultStore } from "../vault-store.ts";
 import { loginUsableBy } from "../../shared/logins.ts";
 import { vaultNameKey, type VaultChoice } from "../../shared/vault.ts";
-import { fittingChoices } from "../vault/choices.ts";
-import { VAULT_VALUE_MAX_BYTES } from "../vault/value-limits.ts";
-import { linkedSecretNames } from "../vault/providers.ts";
+import { fittingChoices } from "../vault-choices.ts";
+import { VAULT_VALUE_MAX_BYTES } from "../secret-limits.ts";
+import { linkedSecretNames } from "../vault-providers.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { serverLine } from "../server-lines.ts";
 
@@ -319,7 +318,6 @@ export function createSecretCards(deps: SecretCardsDeps) {
     const owner = connectorThread(from.id, fromThreadId);
     if (!owner) return { status: 403, body: { error: "source conversation does not belong to sender" } };
     if (body.credentialId === undefined) return requestCustomSecret(from, fromThreadId, Boolean(owner.group), body);
-    if (body.credentialId === EMAIL_CREDENTIAL) return { status: 403, body: { error: "Email can't be connected here." } };
     if (body.credentialId === "onePasswordToken") return { status: 403, body: { error: "1Password can't be connected here." } };
     if (!isCredentialTargetId(body.credentialId)) {
       return { status: 400, body: { error: "unsupported credential id" } };

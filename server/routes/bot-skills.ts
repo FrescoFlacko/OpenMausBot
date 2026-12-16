@@ -5,7 +5,7 @@ import type { AppConfig } from "../config.ts";
 import { purgeImportedSkill, readImportedSkills, removeImportedSkillForBot, setImportedSkillEnabled } from "../imported-skills.ts";
 import { setNativeSkillEnabled } from "../native-skill-choices.ts";
 import { botSkillTemplateSchema } from "../new-bot-defaults.ts";
-import { fetchSkillFromSource, skillImportToken } from "../skill-fetch.ts";
+import { fetchSkillFromSource } from "../skill-fetch.ts";
 import { readDepartmentSkills } from "../department-skills.ts";
 import { planSkillFolder, SKILL_FOLDER_LIMITS, skillImportSummary } from "../skill-folder.ts";
 import { skillBurgerEnabled, workflowSkillListings } from "../skill-burger/store.ts";
@@ -16,7 +16,6 @@ import {
   type SkillListing, type StagedSkillWrite,
 } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
-import { githubAudience } from "./github-sign-in.ts";
 import { withAllBotsOffer } from "./skills-for-all-bots.ts";
 import { renameSkillUsage, skillUsageFor } from "../skill-usage.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -38,11 +37,10 @@ export interface BotSkillsRouteDeps {
   readBotSkillFile(bot: BotRecord, name: string): string | null;
   toggleWorkspaceSkill(bot: BotRecord, name: string, enabled: boolean): SkillListing | null;
   stagedSkillListing(staged: StagedSkillWrite): Omit<StagedSkillWrite, "files" | "baseSha256" | "baseAppliedStageId">;
-  team: boolean;
 }
 
 export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
-  const { store, cfg, listBotSkills, readBotSkillFile, toggleWorkspaceSkill, stagedSkillListing, team } = deps;
+  const { store, cfg, listBotSkills, readBotSkillFile, toggleWorkspaceSkill, stagedSkillListing } = deps;
   return async ({ req, res, url, path, method, json, readBody, auth }) => {
     let m: RegExpMatchArray | null = null;
     // Imports land DISABLED: a person enables one after reading SKILL.md and its scan warnings.
@@ -111,7 +109,7 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       }
       const parsed = z.object({ source: z.string().min(1).max(2000) }).safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "source must be a GitHub or skills.sh URL, or owner/repo" });
-      const fetched = await fetchSkillFromSource(parsed.data.source, fetch, undefined, () => skillImportToken(githubAudience(auth, team)));
+      const fetched = await fetchSkillFromSource(parsed.data.source, fetch);
       if ("error" in fetched) return json(res, 422, { error: fetched.error });
       const results = fetched.skills.map((skill) => ({ skill, result: installSkill(m![1]!, skill.source, skill.files, skill.github) }));
       const errors = results.flatMap(({ result }) => ("error" in result ? [result.error] : []));

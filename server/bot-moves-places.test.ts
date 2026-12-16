@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { peerKey } from "./bot-link/protocol.ts";
+import { peerKey } from "./linked-ids.ts";
 import { arrivalMark, botMoveRefusal, COMPUTER_TEAM_PREFIX, createBotMoves, MY_CLOUD_TEAM, NOT_ONE_OWNER, personalTeam, serverTeam, SERVER_TEAM_PREFIX } from "./bot-moves.ts";
 import { arrivalsFile } from "./move-back.ts";
 import type { BotRecord } from "./store.ts";
@@ -34,7 +34,6 @@ function place(kind: Kind, { scout = "none" as "live" | "none", takesMove = true
   if (scout === "live") bots.set("scout", { id: "scout", name: "Scout", mcpServers: ["notes"] });
   const routines = [{ id: "brief", name: "Morning brief", botId: "scout", enabled: scout === "live" }];
   const hooks = [{ id: "orders", name: "Orders", botId: "scout", enabled: false }];
-  const events = [{ id: "mail", name: "New mail", botId: "scout", enabled: false }];
   const removed: string[] = [];
   const deps = {
     store: { bot: (id: string) => (bots.get(id) as unknown as BotRecord) ?? null, patchBot: (id: string, patch: object) => Object.assign(bots.get(id)!, patch) as unknown as BotRecord,
@@ -42,7 +41,6 @@ function place(kind: Kind, { scout = "none" as "live" | "none", takesMove = true
     routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never,
       removeForBot: (botId: string) => { removed.push(botId); } }),
     webhooks: () => ({ list: () => hooks as never, update: (id: string, patch: unknown) => Object.assign(hooks.find((hook) => hook.id === id)!, patch as object) as never }),
-    appEvents: () => ({ list: () => events as never, update: async (id: string, patch: unknown) => Object.assign(events.find((event) => event.id === id)!, patch as object) as never }),
     waits: () => null, busy: () => false, now: () => clock, selfKind: kind, takesMove: () => open.takesMove,
     ...(kind === "server" ? { self: GARAGE_ID } : {}),
     mcp: () => ({ all: ["notes", "shell", "docs"], command: ["notes", "shell"] }),
@@ -50,7 +48,7 @@ function place(kind: Kind, { scout = "none" as "live" | "none", takesMove = true
   };
   /** The move makes the bot here, held from its first write (POST /api/bots `arriving`). */
   const arrive = (from: { id: string; name: string }) => { bots.set("scout", { id: "scout", name: "Scout", hidden: true, mcpServers: ["notes", "shell"], movedTo: arrivalMark(from, clock) }); };
-  return { kind, team: TEAMS[kind], moves: createBotMoves(deps), bots, routines, hooks, events, removed, open, arrive, tick: (ms: number) => { clock += ms; }, again: () => createBotMoves(deps) };
+  return { kind, team: TEAMS[kind], moves: createBotMoves(deps), bots, routines, hooks, removed, open, arrive, tick: (ms: number) => { clock += ms; }, again: () => createBotMoves(deps) };
 }
 type Place = ReturnType<typeof place>;
 const scoutOf = (at: Place) => at.bots.get("scout");
@@ -105,14 +103,14 @@ describe("a server of the person's own as a place a bot moves to and from", () =
     expect(await coming.moves.sweep()).toEqual([]);
   });
 
-  it("arrives on a server as on a computer: routines on, webhooks, app events and command MCP servers new there off", async () => {
+  it("arrives on a server as on a computer: routines on, webhooks and command MCP servers new there off", async () => {
     const garage = place("server");
     garage.arrive(TEAMS.computer);
     expect(live(garage), "held from its first write").toBe(false);
     const arrived = await garage.moves.arrived("scout", TEAMS.computer, ["routine:brief", "webhook:orders", "app-event:mail"]);
     expect(arrived).toMatchObject({ arrived: { place: "server", from: TEAMS.computer, on: { routines: [{ id: "brief", name: "Morning brief" }], webhooks: [], appEvents: [] },
-      offHere: { webhooks: [{ id: "orders", name: "Orders" }], appEvents: [{ id: "mail", name: "New mail" }], mcpServers: ["notes", "shell"] } } });
-    expect([live(garage), garage.routines[0]!.enabled, garage.hooks[0]!.enabled, garage.events[0]!.enabled, scoutOf(garage)!.mcpServers]).toEqual([true, true, false, false, []]);
+      offHere: { webhooks: [{ id: "orders", name: "Orders" }], appEvents: [], mcpServers: ["notes", "shell"] } } });
+    expect([live(garage), garage.routines[0]!.enabled, garage.hooks[0]!.enabled, scoutOf(garage)!.mcpServers]).toEqual([true, true, false, []]);
   });
 
   it("never holds a bot for a move to the place it is in", async () => {
@@ -133,7 +131,7 @@ describe("a server of the person's own as a place a bot moves to and from", () =
     expect([cloud.moves.arrivalRefusal(TEAMS.computer.id), cloud.moves.arrivalRefusal(TEAMS.server.id), cloud.moves.refusal()]).toEqual([null, NOT_ONE_OWNER, NOT_ONE_OWNER]);
     cloud.open.takesMove = true;
     expect([cloud.moves.arrivalRefusal(TEAMS.computer.id), cloud.moves.arrivalRefusal(TEAMS.server.id), cloud.moves.refusal()]).toEqual([null, null, null]);
-    const bare = createBotMoves({ store: { bot: () => null, patchBot: () => null }, routines: () => null, webhooks: () => null, appEvents: () => null, waits: () => null, busy: () => false });
+    const bare = createBotMoves({ store: { bot: () => null, patchBot: () => null }, routines: () => null, webhooks: () => null, waits: () => null, busy: () => false });
     expect(bare.refusal(), "a place that was never told it is one person's takes none").toBe(NOT_ONE_OWNER);
   });
 });

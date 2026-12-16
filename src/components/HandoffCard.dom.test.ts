@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SignInRequestCardData } from "../../shared/wire";
 import { initialState, StoreContext, type AppState, type Bot, type Message } from "@/state/store";
-import { HandoffSuggestion } from "./HandoffSuggestion";
 import { SignInRequestCard } from "./SignInRequestCard";
 
 let container: HTMLDivElement, root: Root;
@@ -98,10 +97,8 @@ describe("a step the bot handed to the person", () => {
     expect(button("Take over")).toBeUndefined();
   });
 
-  it("offers the app a sign-in site belongs to, and not for other kinds", async () => {
+  it("offers no connected app for a sign-in site", async () => {
     await show([row("m1", handoff({ need: "sign_in", site: "github.com", url: "https://github.com/" }))]);
-    expect(container.querySelector("[data-handoff-suggestion]")?.textContent).toContain("Connect GitHub so Scout can work with it directly");
-    await show([row("m2", handoff({ need: "captcha", site: "github.com", url: "https://github.com/" }))]);
     expect(container.querySelector("[data-handoff-suggestion]")).toBeNull();
   });
 
@@ -199,28 +196,3 @@ describe("saving a login from a bot's sign-in step", () => {
   });
 });
 
-describe("the connect suggestion", () => {
-  it("answers the request as done with a note that the app was connected instead", async () => {
-    const bot = { id: "scout", name: "Scout", color: "teal", threadId: "t1", messages: [], tasks: [] } as unknown as Bot;
-    const onSettled = vi.fn();
-    const value = { state: { ...initialState, bots: [bot] }, dispatch: vi.fn(), flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
-    await act(async () => root.render(createElement(StoreContext.Provider, { value }, createElement(HandoffSuggestion, {
-      app: { slug: "github", label: "GitHub", blurb: "", logo: null, domain: null }, status: { connected: true },
-      request: { botId: "scout", threadId: "t1", messageId: "m1", place: "browser" }, botName: "Scout", onSettled,
-    }))));
-    await act(async () => { button("Connect")!.click(); await new Promise((done) => setTimeout(done, 0)); });
-    expect(calls.find((call) => call.url.endsWith("/sign-in-cards/m1/done"))?.body).toEqual({ threadId: "t1", note: "connected GitHub instead" });
-    expect(container.querySelector("[data-handoff-suggestion]")?.getAttribute("data-handoff-suggestion")).toBe("connected");
-    expect(onSettled).toHaveBeenCalledOnce();
-  });
-
-  it("can be dismissed", async () => {
-    const value = { state: { ...initialState, bots: [] }, dispatch: vi.fn(), flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
-    await act(async () => root.render(createElement(StoreContext.Provider, { value }, createElement(HandoffSuggestion, {
-      app: { slug: "github", label: "GitHub", blurb: "", logo: null, domain: null }, status: { connected: false },
-      request: { botId: "scout", threadId: "t1", messageId: "m9", place: "browser" }, botName: "Scout",
-    }))));
-    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Not now"]')!.click());
-    expect(container.querySelector("[data-handoff-suggestion]")).toBeNull();
-  });
-});

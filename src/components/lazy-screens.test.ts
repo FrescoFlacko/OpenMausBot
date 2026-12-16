@@ -158,7 +158,7 @@ describe("preloadScreens", () => {
   it("a page on this machine fetches nothing ahead: each screen loads when it opens", () => {
     vi.useFakeTimers();
     const preloads = stubPreloads();
-    expect(preloads.length).toBe(25);
+    expect(preloads.length).toBe(23);
     for (const host of ["127.0.0.1", "localhost", "[::1]"]) preloadScreens(host);
     vi.runAllTimers();
     for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
@@ -203,7 +203,7 @@ describe("preloadScreens", () => {
     preloadScreens("cloud.example");
     for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(60_000);
-    const rarelyOpened = [screens.PhoneAppDialog, screens.ShareTemplateDialog, screens.ImportDialog, screens.TeamLibraryPanel, screens.TeamFilesPage];
+    const rarelyOpened = [screens.ShareTemplateDialog, screens.ImportDialog, screens.TeamLibraryPanel, screens.TeamFilesPage];
     const stubbed = Object.values(screens).filter(isScreen);
     for (const screen of stubbed) expect(screen.preload).toHaveBeenCalledTimes(rarelyOpened.includes(screen as never) ? 0 : 1);
     expect(preloads.length).toBe(stubbed.length);
@@ -292,10 +292,10 @@ describe("launch bundle", () => {
     expect(reached.has("components/Sidebar.tsx")).toBe(true);
     const deferred = [
       "ActivityPanel", "BotSettingsDialog", "InspectorPanel", "KeyboardShortcutsModal",
-      "NewBotDialog", "PhoneAppDialog", "PhoneSetupFlow", "PluginsPanel", "skill-burger/SkillBurgersPage", "RemoteAgentSettingsPanel", "RoutineCalendarPage",
+      "NewBotDialog", "skill-burger/SkillBurgersPage", "RemoteAgentSettingsPanel", "RoutineCalendarPage",
       "RoutinesPage", "SettingsModal", "ShareTemplateDialog", "ImportDialog", "TeamLibraryPanel", "TeamMapPage", "team-files/TeamFilesPage", "TriggersPage", "WebhookTrigger", "room-panel/RoomPanel",
       "inbox/InboxPanel", "TeamDialog", "TeamSettingsDialog", "usage/TraceView", "bot-access/ShareBotDialog", "CommandAllowlistDialog", "WorkspaceBackupSettings",
-      "GroupView", "room-feed/RoomFeedView", "ForkPanel", "TeamWelcome", "CloudIntent", "CloudEngineSignIn", "NoEngines", "MemberApps", "skill-burger/SkillBurgerSlot",
+      "GroupView", "room-feed/RoomFeedView", "ForkPanel", "TeamWelcome", "CloudIntent", "CloudEngineSignIn", "NoEngines", "skill-burger/SkillBurgerSlot",
     ].map((name) => `components/${name}.tsx`);
     expect(deferred.filter((file) => reached.has(file))).toEqual([]);
     expect(reached.has("lib/template-details.ts"), "the team library brings the YAML parser in").toBe(false);

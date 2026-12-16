@@ -70,14 +70,12 @@ export async function openOwnerSession(target, fetchImpl, { label = SESSION_LABE
  *   window: () => { isDestroyed(): boolean, webContents: { send(channel: string, value: unknown): void, mainFrame: { url: string } } } | null,
  *   localOrigin: () => string,
  *   fetch?: typeof fetch,
- *   engineWaitMs?: number,
  *   space?: { disk(): unknown, grow(sizeGb: number): Promise<unknown> },
  *   move?: () => { view(): unknown, seen(): unknown, retry(): Promise<unknown> } | null,
  *   teamMove?: () => { view(): unknown, seen(): unknown } | null,
  *   botMove?: () => { view(): unknown, seen(): unknown } | null,
  *   moveSession?: { open(target: { origin: string, grant(): Promise<{ origin: string, code: string }> }): Promise<any> },
- * }} deps `engineWaitMs`: how long a
- * move waits for My Cloud's engines (cloud-connections.mjs). `space`: My Cloud's plan disk and the Admin's grow, so a
+ * }} deps `space`: My Cloud's plan disk and the Admin's grow, so a
  * move makes room for the files it carries. `move`: the one-time move (one-home.mjs), whose line either page shows.
  * `teamMove`: a bot moving from My Cloud into a team (team-move-main.mjs), whose line My Cloud's page shows.
  * `botMove`: some of this computer's bots moving to My Cloud (bot-move-main.mjs), whose line this computer's page shows.
@@ -86,7 +84,7 @@ export async function openOwnerSession(target, fetchImpl, { label = SESSION_LABE
  * `copySession`: the one session its passes and checks use, as the move's.
  */
 export function installCloudSend({ ipcMain, cloudPage, server, local, home, cookieFetch, reconnect, power, file, window, localOrigin,
-  fetch: fetchImpl = globalThis.fetch, engineWaitMs, patience, space, move = () => null, teamMove = () => null, botMove = () => null, moveSession = null, copy = () => null, copySession = null, t }) {
+  fetch: fetchImpl = globalThis.fetch, patience, space, move = () => null, teamMove = () => null, botMove = () => null, moveSession = null, copy = () => null, copySession = null }) {
   const handoff = createLoginHandoffClient();
   const pageOf = () => {
     const win = window();
@@ -135,10 +133,8 @@ export function installCloudSend({ ipcMain, cloudPage, server, local, home, cook
       write: (value) => { const target = file(); writeFileSync(`${target}.tmp`, JSON.stringify(value), { mode: 0o600 }); renameSync(`${target}.tmp`, target); },
     },
     onChange: deliver,
-    engineWaitMs,
     ...(patience ? { patience } : {}),
     space,
-    t,
   });
   const onPage = (channel, handler) => (event, ...args) => {
     const asking = cloudPage(event);

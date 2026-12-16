@@ -4,13 +4,10 @@ import { ChevronDown, ExternalLink, Search, X } from "lucide-react";
 import { type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "./DesktopCapabilities";
-import { BOT_SECTIONS, appSearchPhase, searchEmptyText, sectionLabel, sectionMatches } from "./bot-settings/sections";
-import { useBotApps } from "./bot-settings/useBotApps";
+import { BOT_SECTIONS, sectionLabel, sectionMatches } from "./bot-settings/sections";
 import { useBotSettingsDerived } from "./bot-settings/useBotSettingsDerived";
 import { OverviewSection } from "./bot-settings/OverviewSection";
 import { IdentitySection } from "./bot-settings/IdentitySection";
-import { SlackSection } from "./bot-settings/SlackSection";
-import { useSlackManagementUrl } from "./bot-settings/useSlackManagement";
 import { SoulSection } from "./bot-settings/SoulSection";
 import { SkillsSection } from "./bot-settings/SkillsSection";
 import { MemorySection } from "./bot-settings/MemorySection";
@@ -22,7 +19,6 @@ import { PermissionsSection } from "./bot-settings/PermissionsSection";
 import { VoiceSection } from "./bot-settings/VoiceSection";
 import { HistorySection } from "./bot-settings/HistorySection";
 import { UsageSection } from "./bot-settings/UsageSection";
-import { useShowsBotVault, VaultSettings } from "./VaultSettings";
 import { VisibilitySection } from "./bot-settings/VisibilitySection";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -39,7 +35,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 
 /** What a bot of another place shows of its access here: the rest (its phones, MCP servers, tools, browser sign-ins,
  * team files, research plan and webhooks) is read from this computer's own lists, so it stays on the place's own page. */
-const PLACED_ACCESS: readonly AccessPart[] = ["folder", "apps", "always"];
+const PLACED_ACCESS: readonly AccessPart[] = ["folder", "always"];
 
 /** The avatar moves with every turn of the bot, so only this section follows its motion. */
 function MovingIdentitySection(props: Omit<ComponentProps<typeof IdentitySection>, "mascotMotion">) {
@@ -63,19 +59,12 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const advanced = useAdvancedMode();
   const simpleView = !advanced;
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
-  const slackUrl = useSlackManagementUrl(bot.id);
   const ownerOrAdmin = useOwnerOrAdmin();
   const teamName = useTeamName();
-  const showsVault = useShowsBotVault();
   const placed = isPlaceId(bot.id);
   const sections = BOT_SECTIONS
-    .filter((entry) => entry.id !== "slack" || slackUrl !== null)
-    .filter((entry) => entry.id !== "visibility" || (!window.ogb && ownerOrAdmin === true && !teamName))
-    .filter((entry) => entry.id !== "vault" || (showsVault && !placed));
-  // Connected apps load only once the person searches; their names find the Access section.
-  const searchApps = useBotApps(bot, q !== "");
-  const appNames = searchApps.apps.flatMap((app) => [app.label, app.slug]);
-  const visibleSections = sections.filter((entry) => sectionMatches(entry, q, appNames));
+    .filter((entry) => entry.id !== "visibility" || (!window.ogb && ownerOrAdmin === true && !teamName));
+  const visibleSections = sections.filter((entry) => sectionMatches(entry, q));
 
   const { overview, overviewError, prompt, promptError } = useBotOverview(bot, {
     overview: section === "overview" && !simpleView,
@@ -147,8 +136,6 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         );
       case "soul":
         return <SoulSection bot={bot} patch={derived.patch} />;
-      case "slack":
-        return slackUrl ? <SlackSection managementUrl={slackUrl} /> : null;
       case "skills":
         return <SkillsSection key={bot.id} bot={bot} />;
       case "memory":
@@ -166,8 +153,6 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         return <RoutinesSection bot={bot} routines={derived.botRoutines} runs={state.routineRuns} />;
       case "access":
         return <AccessSection bot={bot} derived={derived} parts={placed ? PLACED_ACCESS : undefined} />;
-      case "vault":
-        return <VaultSettings key={bot.id} botId={bot.id} />;
       case "model":
         return <ModelSection bot={bot} />;
       case "permissions":
@@ -255,13 +240,13 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {visibleSections.length === 0 && (
             <div className="px-4 py-4 text-[13px] leading-relaxed text-ink-secondary">
-              {searchEmptyText(query.trim(), appSearchPhase(searchApps))}
+              {t("botSettings.searchNone", { query: query.trim() })}
             </div>
           )}
           {sections.map((entry) => {
             const { id, icon: Icon } = entry;
             const label = sectionLabel(entry);
-            const matched = sectionMatches(entry, q, appNames);
+            const matched = sectionMatches(entry, q);
             if (!matched && id !== "memory") return null;
             const open = !collapsed && section === id;
             return (

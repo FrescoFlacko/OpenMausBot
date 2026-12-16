@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { browserMatesOf, loginHeldBackFor } from "../shared/logins.ts";
 import { BotLogins, cardLoginPlace, cardSignInElsewhere, observeSignInPage } from "./bot-logins.ts";
 import { TEAM_READER, VaultStore } from "./vault-store.ts";
-import type { BitwardenLogins } from "./host/bitwarden-vault.ts";
 import { FakeLoginPage, LOGIN_FORM } from "./testing/fake-login-page.ts";
 
 let page: FakeLoginPage | null = null;
@@ -111,34 +110,15 @@ describe("a login kept to some bots, and bots that share a browser", () => {
 
 
 describe("the secrets a bot may use", () => {
-  it("are named from the Vault and any linked manager, never by value, and a linked one is read only when asked for", async () => {
-    const reads: string[] = [];
-    const held: string[] = [];
-    const provider = {
-      id: "fake", label: "Fake manager", fresh: async () => {}, markUsed: () => {},
-      items: () => [
-        { kind: "secret", id: "fake:1", name: "Deploy key", fields: ["user"], source: "linked", provider: "fake", bots: "all", readOnly: true },
-        { kind: "secret", id: "fake:2", name: "Payroll token", fields: [], source: "linked", provider: "fake", bots: ["payroll"], readOnly: true },
-        { kind: "login", id: "fake:3", site: "example.com", hosts: ["example.com"], exactHost: false, username: "u", hasTotp: false, source: "1password", bots: "all", createdAt: 0 },
-      ],
-      read: async (id: string, field?: string) => { reads.push(`${id}/${field ?? ""}`); return { value: `value-of-${id}-${field ?? "main"}` }; },
-    };
+  it("are named from the Vault, never by value, and never another member's own", () => {
     const store = new VaultStore({ dataDir: mkdtempSync(join(tmpdir(), "omb-bot-logins-")) });
     store.saveSecret({ name: "Stripe key", value: "sk_fake-saved", source: "card", bots: ["notes"], refOnly: true });
-    const logins = new BotLogins(store, () => [], (value) => held.push(value), provider as unknown as BitwardenLogins);
+    const logins = new BotLogins(store, () => [], () => {});
     store.saveSecret({ name: "Ada's key", value: "sk_fake-ada-own", source: "card", bots: ["notes"], person: "p_ada0000000000000000000" });
-    expect(logins.secretNamesFor("notes", TEAM_READER)).toEqual([{ name: "Stripe key", refOnly: true }, { name: "Deploy key" }, { name: "Deploy key user" }]);
-    expect(logins.secretNamesFor("notes", { person: "p_ben0000000000000000000", team: true }), "never another member's own").toEqual([{ name: "Stripe key", refOnly: true }, { name: "Deploy key" }, { name: "Deploy key user" }]);
+    expect(logins.secretNamesFor("notes", TEAM_READER)).toEqual([{ name: "Stripe key", refOnly: true }]);
+    expect(logins.secretNamesFor("notes", { person: "p_ben0000000000000000000", team: true }), "never another member's own").toEqual([{ name: "Stripe key", refOnly: true }]);
     expect(logins.secretNamesFor("notes", { person: "p_ada0000000000000000000", team: true }).map((one) => one.name)).toContain("Ada's key");
-    expect(logins.secretNamesFor("payroll", TEAM_READER)).toEqual([{ name: "Deploy key" }, { name: "Deploy key user" }, { name: "Payroll token" }]);
-    expect(logins.sitesFor("notes")).toEqual([{ site: "example.com", hosts: ["example.com"], exactHost: false, username: "u" }]);
-    expect(await logins.linkedSecret("payroll token", "notes")).toBeNull();
-    expect(reads).toEqual([]);
-    const deploy = await logins.linkedSecret("deploy-key-user", "notes");
-    expect(deploy).toMatchObject({ name: "Deploy key user", value: "value-of-fake:1-user" });
-    expect(deploy!.id).toMatch(/^linked-[0-9a-f]{32}$/u);
-    expect(reads).toEqual(["fake:1/user"]);
-    expect(held).toEqual(["value-of-fake:1-user"]);
-    expect(logins.secretsPrompt("payroll", TEAM_READER), "a manager with no references").not.toContain("://");
+    expect(logins.secretNamesFor("payroll", TEAM_READER)).toEqual([]);
+    expect(JSON.stringify(logins.secretNamesFor("notes", TEAM_READER))).not.toContain("sk_fake");
   });
 });

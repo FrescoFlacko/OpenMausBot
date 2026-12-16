@@ -18,7 +18,7 @@ import type { McpProbeResult } from "./mcp-probe.ts";
 import { isRemoteMcpServer, mcpServerServes, parseStoredMcpServer, type McpRunsOn, type StoredMcpServer } from "./mcp-registry.ts";
 import { PASS } from "./routes/table.ts";
 import type { LentMcpServer, McpCaller, SharedComputers } from "./shared-computers.ts";
-import type { McpKeys } from "./vault/mcp-keys.ts";
+import type { McpKeys } from "./mcp-keys.ts";
 
 export const LENT_MCP_PATH = "/api/internal/lent/mcp/";
 export const isLentMcpPath = (path: string): boolean => path.startsWith(LENT_MCP_PATH);

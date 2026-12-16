@@ -464,8 +464,8 @@ export interface InstanceInfo {
 export type AppSettingsSection = SettingsPageId
   | "desktopWorkspaces" | "organization" | "cloudAccount" | "experimental" | "connections" | "decisionModel" | "imageGeneration"
   | "engines" | "companion" | "remote" | "computer" | "logins" | "botAccess" | "activity" | "backups" | "workspaces"
-  | "skills" | "import" | "updates" | "phone" | "notifications";
-export type SettingsPageId = "overview" | "devices" | "ai" | "bots" | "vault" | "usage" | "transfer" | "storage" | "data" | "people"
+  | "skills" | "import" | "updates" | "phone" | "notifications" | "devices" | "vault";
+export type SettingsPageId = "overview" | "ai" | "bots" | "usage" | "transfer" | "storage" | "data" | "people"
   | "installations" | "account" | "plan" | "app" | "general" | "appearance" | "privacy" | "features";
 
 export type BotSettingsSection =

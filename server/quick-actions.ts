@@ -1,5 +1,5 @@
 // A few things a person could ask a bot right now, written by the bot's own engine (or the helper) from what the bot is:
-// its job, instructions, enabled skills, the apps it may use and its recent conversations. One call per bot each time
+// its job, instructions, enabled skills and its recent conversations. One call per bot each time
 // those change, and only when a phone asks; the last set is served at once while a newer one is written.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -21,7 +21,6 @@ export const QUICK_ACTIONS_TIMEOUT_MS = 30_000;
 /** A failed writing is not tried again for the same facts sooner than this. */
 export const QUICK_ACTIONS_RETRY_MS = 10 * 60_000;
 const MAX_SKILLS = 10;
-const MAX_APPS = 15;
 const MAX_RECENT = 6;
 
 export interface QuickActionFacts {
@@ -33,8 +32,6 @@ export interface QuickActionFacts {
   instructions?: string;
   /** Enabled skills only. */
   skills: ReadonlyArray<{ name: string; description: string }>;
-  /** Display names of the connected apps this bot may use. */
-  apps: readonly string[];
   /** Titles of the bot's latest conversations, newest first; none on a shared place. */
   recent: readonly string[];
   /** The app's language as an English name ("Spanish"). */
@@ -52,7 +49,6 @@ export interface QuickActionsReply {
  * titles: the set is one per bot and reaches every member who can see it. */
 export function quickActionFacts(bot: BotRecord, place: {
   skills: ReadonlyArray<{ name: string; description: string; enabled: boolean }>;
-  apps: readonly string[];
   /** The bot's conversations, newest first. */
   tasks: ReadonlyArray<Pick<TaskRecord, "title" | "private" | "routineRunId">>;
   shared: boolean;
@@ -73,7 +69,6 @@ export function quickActionFacts(bot: BotRecord, place: {
     ...(bot.description?.trim() ? { description: bot.description } : {}),
     ...(instructions ? { instructions } : {}),
     skills: place.skills.filter((skill) => skill.enabled).slice(0, MAX_SKILLS).map(({ name, description }) => ({ name, description })),
-    apps: place.apps.slice(0, MAX_APPS),
     recent,
     language,
     languageCode: place.languageCode,
@@ -82,7 +77,7 @@ export function quickActionFacts(bot: BotRecord, place: {
 
 /** A name alone says nothing a fixed list on the phone doesn't. */
 export function worthAsking(facts: QuickActionFacts): boolean {
-  return Boolean(facts.title || facts.department || facts.description || facts.instructions || facts.skills.length || facts.apps.length || facts.recent.length);
+  return Boolean(facts.title || facts.department || facts.description || facts.instructions || facts.skills.length || facts.recent.length);
 }
 
 export function quickActionsPrompt(facts: QuickActionFacts): string {
@@ -95,17 +90,16 @@ export function quickActionsPrompt(facts: QuickActionFacts): string {
     ["Its standing instructions", factLine(facts.instructions, 800)],
   ].filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`);
   const skills = facts.skills.map((skill) => `${factLine(skill.name, 64)}: ${factLine(skill.description, 160)}`);
-  const apps = facts.apps.map((app) => factLine(app, 40)).filter(Boolean);
   const recent = facts.recent.map((title) => factLine(title, 80)).filter(Boolean);
   return [
     "You write quick actions for a bot in OpenMausBot, an app where people get everyday help from AI helpers called bots.",
     "",
-    "A quick action is a short request the person taps to send this bot straight away, in their own words. Each must be a real thing this bot can do now with what is listed below: its job, its instructions, its skills and the apps it may use. Its recent conversations show what the person asks it for.",
+    "A quick action is a short request the person taps to send this bot straight away, in their own words. Each must be a real thing this bot can do now with what is listed below: its job, its instructions, and its skills. Its recent conversations show what the person asks it for.",
     "",
     "Rules:",
     `1. Write exactly ${QUICK_ACTIONS_MAX} options that differ from each other. Put the most useful first.`,
     "2. Each option is one concrete request in 3 to 6 words, at most 45 characters: a plain verb and the thing it works on, as the person would say it (\"my\", not \"your\").",
-    "3. Base every option on the facts below only. Never invent data, numbers, names or abilities the facts do not show. Name an app only if it is listed.",
+    "3. Base every option on the facts below only. Never invent data, numbers, names or abilities the facts do not show.",
     "4. Prefer requests the bot can answer at once (find, check, sum up, draft, list, compare) over ones that pay, book or send to other people.",
     "5. Plain everyday words in sentence case. No emojis, no quotes, no numbering, no period at the end, no digits.",
     `6. Write every option in ${language}, even if the facts are in another language. Keep app names as they are.`,
@@ -114,7 +108,6 @@ export function quickActionsPrompt(facts: QuickActionFacts): string {
     "[FACTS]",
     ...lines,
     `Skills: ${skills.length ? skills.join("; ") : "none"}`,
-    `Apps it may use: ${apps.length ? apps.join(", ") : "none"}`,
     ...(recent.length ? [`Recent conversations: ${recent.join("; ")}`] : []),
     "[/FACTS]",
     "",

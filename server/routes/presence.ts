@@ -1,7 +1,11 @@
-import { validZone } from "../host/check-plan.ts";
-import type { PresenceAnswer } from "../host/brief.ts";
+import { validZone } from "../local-date.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+
+export interface PresenceAnswer {
+  returned: boolean;
+  open?: { botId: string; threadId: string };
+}
 
 export interface PresenceRouteDeps {
   isOwner(auth: RequestAuth): boolean;

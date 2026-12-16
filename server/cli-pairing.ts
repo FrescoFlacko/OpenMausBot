@@ -1,15 +1,12 @@
 // What `openmausbot serve` and `openmausbot pair` print for a pairing code. A browser on this computer is no longer the
 // owner just by being here, so it signs in once with the link printed for it.
-import qrcode from "qrcode-terminal";
-
-import { phoneAppAcceptsLink } from "../packages/phone-protocol/src/pairing-code.ts";
 import { cliCommand } from "./cli-invocation.ts";
 
 /** The desktop app owns this server, so only the app (or a paired device) may mint a code: say where pairing works instead. */
 export function desktopOwnedRefusal(status: number, body: unknown): string | null {
   const error = (body as { error?: unknown } | null)?.error;
   if (status !== 403 || typeof error !== "string" || !error.includes("must come from the desktop app")) return null;
-  return `The OpenMausBot desktop app runs this server, so a command here needs you signed in first: run ${cliCommand("login")} once and press Allow in the app. To pair a phone or another computer, use Settings → Devices in the app.`;
+  return `The OpenMausBot desktop app runs this server, so a command here needs you signed in first: run ${cliCommand("login")} once and press Allow in the app.`;
 }
 
 /** A clock time a code works until: "11:22", or "tomorrow 11:22" / a date when it runs past today. */
@@ -25,7 +22,7 @@ export function untilText(expiresAt: number, now = Date.now()): string {
 /**
  * What `serve` and `pair` print for one pairing code. `link`: the address other devices reach this server at, with the
  * code (null when it has no way in); `localLink`: a browser on this machine (or the Docker host, `localPlace`);
- * `inviteUrl`: the phone-app link only Android's scanner needs; `prefix`: how the CLI was started, so commands paste.
+ * `prefix`: how the CLI was started, so commands paste.
  */
 export function pairingBlock(input: {
   code: string;
@@ -34,8 +31,6 @@ export function pairingBlock(input: {
   link: string | null;
   localLink?: string | null;
   localPlace?: "machine" | "docker";
-  inviteUrl?: string | null;
-  phone?: "ios" | "android";
   prefix: string;
   now?: number;
 }): string {
@@ -47,19 +42,11 @@ export function pairingBlock(input: {
     lines.push(`  Other devices               pick a way in first: ${input.prefix} serve --help`);
     return lines.join("\n");
   }
-  const scanInvite = input.phone === "android" && Boolean(input.inviteUrl);
-  const appRefuses = !scanInvite && !phoneAppAcceptsLink(input.link);
   lines.push(`Link           ${input.link}`);
   lines.push("");
+  lines.push("  Browser       open the link");
   lines.push("  Desktop app   ＋ → Connect to another computer, paste the link");
-  lines.push(scanInvite ? "  Phone         scan this with the MausBot app" : appRefuses ? "  Phone         scan with your camera to open it in the browser" : "  Phone         scan with your camera or the MausBot app");
-  lines.push("");
-  lines.push(qrToString(scanInvite ? input.inviteUrl! : input.link));
-  if (appRefuses) {
-    lines.push(`The MausBot app can't connect to ${new URL(input.link).host}. It needs HTTPS, a home Wi-Fi address or a .ts.net name:`);
-    lines.push(`give this server an https:// address, or use ${input.prefix} serve --lan or ${input.prefix} serve --tailscale in place of this one.`);
-  }
-  if (!input.chatOnly) lines.push(`For a phone (chat and approvals only)   ${input.prefix} pair --phone`);
+  if (!input.chatOnly) lines.push(`For chat and approvals only   ${input.prefix} pair --client`);
   return lines.join("\n");
 }
 
@@ -70,14 +57,6 @@ export function browserSignInLines(localUrl: string, code: string, expiresAt: nu
     `${new Date(expiresAt).toLocaleTimeString()}): ${localUrl}`,
     `or type the code ${code} on the sign-in page. Later: ${cliCommand("pair")}`,
   ].join("\n");
-}
-
-export function qrToString(text: string): string {
-  let out = "";
-  qrcode.generate(text, { small: true }, (rendered: string) => {
-    out = rendered;
-  });
-  return out;
 }
 
 export function formatSessions(sessions: Array<{ id: string; label: string; scopes: string[]; lastSeenAt: number; expiresAt: number; token?: true }>, now = Date.now()): string {

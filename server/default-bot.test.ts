@@ -12,16 +12,11 @@ import { writeMemoryDoc } from "./memory-store.ts";
 import * as mdb from "./message-db.ts";
 import { Store, type BotRecord } from "./store.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
-import { createBrief } from "./host/brief.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 const placeMausBots = (store: Store) => store.bots.filter((bot) => bot.defaultBot && !bot.defaultBot.person);
 const intros = (store: Store, bot: BotRecord) => (bot.tasks ?? []).flatMap((task) => store.messagesFor(task.threadId)).filter((message) => message.helperIntro);
 const boot = (store: Store) => ensureDefaultBot(store, { dataDir: DATA_DIR });
-/** Who the daily brief comes from, as the server picks it. */
-const briefChief = (store: Store) => createBrief({ store, dataDir: DATA_DIR, hosted: false, watching: () => true, mainThread: (id) => store.bot(id)?.threadId,
-  threadBusy: () => false, notify: () => {}, runs: () => [], needsYou: () => [], engineName: () => "Claude", hostTimeZone: () => "UTC", language: () => undefined, session: () => null,
-  address: () => undefined, addressOf: () => undefined, failRun: () => {}, keep: () => {}, items: () => null }).chief();
 /** A new install from before MausBot was marked: its first bot was MausBot in silver, made its Chief. */
 function seededBefore(store: Store): BotRecord {
   const seeded = store.createBot({ name: "MausBot", color: "silver" });
@@ -103,12 +98,11 @@ describe("MausBot, every person's helper", () => {
     expect(boot(store)).toMatchObject({ id: seeded.id, color: "blue" });
   });
 
-  it("makes MausBot the Chief of a place that has none, so the brief has someone to come from", () => {
+  it("makes MausBot the Chief of a place that has none", () => {
     const store = new Store(selection);
     store.createBot({ name: "Pixel" });
     const maus = boot(store)!;
     expect(store.bot(maus.id)?.chiefOfStaff).toBe(true);
-    expect(briefChief(store)?.id).toBe(maus.id);
     expect(intros(store, maus)[0]?.text).toContain("Hey! I'm MausBot. I'm new here. I'm here to be your Chief of Staff. I can manage your other bots.");
   });
 
@@ -119,16 +113,14 @@ describe("MausBot, every person's helper", () => {
     expect(store.bot(seeded.id)?.chiefOfStaff).toBeFalsy();
     expect(boot(store)?.id).toBe(seeded.id);
     expect(store.bot(seeded.id)?.chiefOfStaff).toBe(true);
-    expect(briefChief(store)?.id).toBe(seeded.id);
   });
 
-  it("leaves a place's own Chief as the Chief, and the brief comes from MausBot, which says so", () => {
+  it("leaves a place's own Chief as the Chief, and MausBot says so", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Clive" });
     store.setChiefOfStaff(chief.id);
     const maus = boot(store)!;
     expect(store.bot(maus.id)?.chiefOfStaff).toBeFalsy();
-    expect(briefChief(store)?.id).toBe(maus.id);
     expect(intros(store, maus)[0]?.text).toContain("your helper for everything here");
     expect(intros(store, maus)[0]?.text).toContain("keep an eye on your day");
     expect(intros(store, maus)[0]?.text).not.toContain("Chief of Staff");
@@ -141,7 +133,6 @@ describe("MausBot, every person's helper", () => {
     const restarted = new Store(selection);
     boot(restarted);
     expect(restarted.bot(maus.id)).toMatchObject({ chiefOfStaff: true, sidebarHidden: true });
-    expect(briefChief(restarted)?.id).toBe(maus.id);
   });
 
   it("shows a hidden MausBot again after a profile rename or a department move", () => {

@@ -10,7 +10,6 @@ const server = vi.hoisted(() => ({
   context: [] as unknown[],
   failPath: null as string | null,
   holdPath: null as { path: string; resolve?: () => void; reject?: (error: Error) => void } | null,
-  savedChoices: [] as Array<{ id: string; name: string }>,
 }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("../../state/api", () => ({
@@ -24,7 +23,6 @@ vi.mock("../../state/api", () => ({
     }
     if (server.failPath && path === server.failPath) throw new Error("Card is locked");
     if (/^\/api\/threads\/[\w-]+\/messages\?/.test(path)) return { messages: server.context };
-    if (/^\/api\/bots\/[\w-]+\/secret-cards\/[\w-]+\/saved\?/.test(path)) return { choices: server.savedChoices };
     return null;
   }),
 }));
@@ -81,7 +79,6 @@ beforeEach(() => {
   server.context = [];
   server.failPath = null;
   server.holdPath = null;
-  server.savedChoices = [];
   dispatch.mockClear();
   setInboxView(placeView([hoster, why, news]));
   openInbox();
@@ -210,7 +207,7 @@ describe("a line read in full", () => {
     expect(currentInboxPanel().reading).toBeNull();
   });
 
-  it("answers a password, a sign-in and an app to connect with the chat's own card for each", async () => {
+  it("answers a password and a sign-in with the chat's own card for each, and sends an old app to connect to its chat", async () => {
     const base = { ...news, kind: "ask" as const, tab: "needs-you" as const };
     const rows: InboxRow[] = [
       { ...base, id: "pw", secret: { target: "custom", label: "Stripe key", description: "For the billing report", placeholder: "sk_live_…", helpUrl: "", requestKey: "k", reason: "To read invoices" } as unknown as InboxRow["secret"] },
@@ -219,7 +216,7 @@ describe("a line read in full", () => {
     ];
     setInboxView(placeView(rows));
     await mount();
-    for (const [id, kind, words] of [["pw", "password", "Stripe key"], ["si", "sign-in", "shop.test"], ["co", "connect", "Gmail"]] as const) {
+    for (const [id, kind, words] of [["pw", "password", "Stripe key"], ["si", "sign-in", "shop.test"], ["co", "connect", "Open in chat"]] as const) {
       await act(async () => { readInboxLine(id); });
       const answer = document.querySelector<HTMLElement>(`[data-inbox-reading="${id}"] [data-inbox-answer-kind]`)!;
       expect(answer.dataset.inboxAnswerKind).toBe(kind);
@@ -269,7 +266,7 @@ describe("a line read in full", () => {
     expect(currentInboxPanel().reading).toBe("pw");
   });
 
-  it("settles and refreshes Inbox after saving a custom secret or picking a Vault secret", async () => {
+  it("settles and refreshes Inbox after saving a custom secret", async () => {
     const pw1: InboxRow = {
       ...news, id: "pw1", kind: "ask", tab: "needs-you", unread: true, at: AT,
       secret: { target: "customSecret", label: "Stripe key", description: "For billing", placeholder: "sk_live_…", helpUrl: "", requestKey: "k1", delivery: "file", reason: "To read invoices" },
@@ -278,7 +275,6 @@ describe("a line read in full", () => {
       ...news, id: "pw2", kind: "ask", tab: "needs-you", unread: true, at: AT - 1,
       secret: { target: "customSecret", label: "GitHub token", description: "For pushes", placeholder: "ghp_…", helpUrl: "", requestKey: "k2", delivery: "file", reason: "To push branches" },
     };
-    server.savedChoices = [{ id: "vault-gh", name: "GitHub PAT" }];
     setInboxView(placeView([pw1, pw2]));
     await act(async () => { readInboxLine("pw1"); });
     await mount();
@@ -291,35 +287,16 @@ describe("a line read in full", () => {
     expect(server.calls).toContainEqual({ path: "/api/inbox", method: "GET" });
     expect(currentInbox()!.rows.find((row) => row.id === "pw1")!.tab).toBe("done");
     expect(currentInboxPanel().reading).toBe("pw2");
-
-    await act(async () => {});
-    server.calls.length = 0;
-    await click('[data-inbox-reading="pw2"] [data-vault-choice="vault-gh"]');
-    expect(server.calls).toContainEqual({ path: "/api/bots/reporter/secret-cards/pw2/use", method: "POST", body: { threadId: "rep-daily", itemId: "vault-gh" } });
-    expect(server.calls).toContainEqual({ path: "/api/inbox", method: "GET" });
-    expect(currentInbox()!.rows.find((row) => row.id === "pw2")!.tab).toBe("done");
-    expect(currentInboxPanel().reading).toBeNull();
   });
 
-  it("settles and refreshes Inbox when dismissing a connect card or cancelling a sign-in card", async () => {
-    const co: InboxRow = {
-      ...news, id: "co", kind: "ask", tab: "needs-you", unread: true, at: AT,
-      connector: { slug: "gmail", label: "Gmail", description: "Read mail", resumeKey: "r1", status: "required" },
-    };
+  it("settles and refreshes Inbox when cancelling a sign-in card", async () => {
     const si: InboxRow = {
       ...news, id: "si", kind: "ask", tab: "needs-you", unread: true, at: AT - 1,
       signIn: { url: "https://shop.test", site: "shop.test", place: "browser", reason: "To see the order" },
     };
-    setInboxView(placeView([co, si]));
-    await act(async () => { readInboxLine("co"); });
+    setInboxView(placeView([si]));
+    await act(async () => { readInboxLine("si"); });
     await mount();
-    server.calls.length = 0;
-    await click('[data-inbox-reading="co"] [aria-label="Not now"]');
-    expect(server.calls).toContainEqual({ path: "/api/bots/reporter/connector-cards/co/dismiss", method: "POST", body: { threadId: "rep-daily" } });
-    expect(server.calls).toContainEqual({ path: "/api/inbox", method: "GET" });
-    expect(currentInbox()!.rows.find((row) => row.id === "co")!.tab).toBe("done");
-    expect(currentInboxPanel().reading).toBe("si");
-
     server.calls.length = 0;
     const cancel = [...document.querySelectorAll<HTMLButtonElement>('[data-inbox-reading="si"] button')].find((btn) => btn.textContent?.includes("Cancel"))!;
     await act(async () => { cancel.click(); });
@@ -347,37 +324,6 @@ describe("a line read in full", () => {
     await click('[aria-label="Next"]');
     expect(currentInboxPanel().reading).toBe("pw2");
     expect(document.querySelector('[data-inbox-reading="pw2"] [role="alert"]')).toBeNull();
-  });
-
-  it("settles the original connect card when stepping Next mid-dismiss, guards duplicate clicks, and surfaces dismiss errors", async () => {
-    const co1: InboxRow = {
-      ...news, id: "co1", kind: "ask", tab: "needs-you", unread: true, at: AT,
-      connector: { slug: "gmail", label: "Gmail", description: "Read mail", resumeKey: "r1", status: "required" },
-    };
-    const co2: InboxRow = {
-      ...news, id: "co2", kind: "ask", tab: "needs-you", unread: true, at: AT - 1,
-      connector: { slug: "slack", label: "Slack", description: "Post updates", resumeKey: "r2", status: "required" },
-    };
-    server.holdPath = { path: "/api/bots/reporter/connector-cards/co1/dismiss" };
-    setInboxView(placeView([co1, co2]));
-    await act(async () => { readInboxLine("co1"); });
-    await mount();
-    server.calls.length = 0;
-    await click('[data-inbox-reading="co1"] [aria-label="Not now"]');
-    await click('[data-inbox-reading="co1"] [aria-label="Not now"]');
-    expect(server.calls.filter((call) => call.path.endsWith("/co1/dismiss"))).toHaveLength(1);
-    await click('[aria-label="Next"]');
-    expect(currentInboxPanel().reading).toBe("co2");
-    await act(async () => { server.holdPath!.resolve!(); await Promise.resolve(); });
-    expect(currentInbox()!.rows.find((row) => row.id === "co1")!.tab).toBe("done");
-    expect(currentInbox()!.rows.find((row) => row.id === "co2")!.tab).toBe("needs-you");
-    expect(currentInboxPanel().reading).toBe("co2");
-
-    server.holdPath = null;
-    server.failPath = "/api/bots/reporter/connector-cards/co2/dismiss";
-    await click('[data-inbox-reading="co2"] [aria-label="Not now"]');
-    expect(document.querySelector('[data-inbox-reading="co2"] [role="alert"]')?.textContent).toContain("Card is locked");
-    expect(currentInbox()!.rows.find((row) => row.id === "co2")!.tab).toBe("needs-you");
   });
 
   it("settles and refreshes Inbox when skipping a handoff sign-in card", async () => {

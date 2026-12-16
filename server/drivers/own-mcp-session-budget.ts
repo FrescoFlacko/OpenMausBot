@@ -1,12 +1,8 @@
 // OpenMausBot's own servers in one session's MCP tool budget: the least cut that brings every sized list under the
 // budget together is found when the session's servers are sent, and each own server gets what its list comes to at that
 // cut plus its part of what is left, as its OMB_TOOL_SCHEMA_PROFILE. Each server then fits the list it really serves into
-// that share. The agents list is sized exactly; the others by the catalogs their endpoints serve (email and phone show
-// fewer when the bot may use fewer).
+// that share. The agents list is sized exactly; the others by the catalogs their endpoints serve.
 import { CLOUD_COMPUTER_TOOLS } from "../cloud-computer-tools.ts";
-import { EMAIL_TOOLS } from "../email/tools.ts";
-import { ICLOUD_CALENDAR_TOOLS } from "../icloud-calendar/tools.ts";
-import { PHONE_TOOLS } from "../phones/tools.ts";
 import type { HarnessMcpKind } from "../harness-mcp-request.ts";
 import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
 import {
@@ -19,8 +15,6 @@ type OwnKind = "agents" | HarnessMcpKind;
 
 const CATALOGS: Record<HarnessMcpKind, readonly ListedTool[]> = {
   computer: CLOUD_COMPUTER_TOOLS as readonly ListedTool[],
-  email: EMAIL_TOOLS as readonly ListedTool[], device: PHONE_TOOLS as readonly ListedTool[],
-  icloudcalendar: ICLOUD_CALENDAR_TOOLS as readonly ListedTool[],
 };
 
 export interface SessionShares {

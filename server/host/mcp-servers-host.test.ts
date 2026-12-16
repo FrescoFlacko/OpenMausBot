@@ -9,7 +9,7 @@ import { mcpServerConfigHash } from "../mcp-app-catalog.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
 import { providerToolAllowKey } from "../provider-tool-allow.ts";
 import { VaultStore } from "../vault-store.ts";
-import { createMcpKeys } from "../vault/mcp-keys.ts";
+import { createMcpKeys } from "../mcp-keys.ts";
 import { claimedNotice, createMcpServersHost } from "./mcp-servers-host.ts";
 import { startCheckTimeout } from "../mcp-start-time.ts";
 import * as probeModule from "../mcp-probe.ts";

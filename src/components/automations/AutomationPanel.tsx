@@ -7,7 +7,6 @@ import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { loadWebhookCredentials, webhookCredentialStore } from "@/lib/webhook-credentials";
-import { AppEventsSection } from "./AppEventsSection";
 import { type AutomationActions, useAllAutomationActions } from "./app-actions";
 import { FixButton, StatusMark } from "./parts";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -126,7 +125,6 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
 
         {name && instructions && <p data-testid="automation-instructions" className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink">{instructions}</p>}
 
-        {automation.appTrigger && <AppEventsSection trigger={automation.appTrigger} />}
 
         {automation.script && (
           <section data-automation-script={automation.scriptRun?.outcome ?? "never"} className="rounded-xl border border-hairline/45 bg-inset/50 p-3.5 text-[12px] leading-relaxed text-ink-secondary">

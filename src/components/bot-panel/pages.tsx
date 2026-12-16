@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { FolderOpen, Plus, Server, Users } from "lucide-react";
+import { FolderOpen, Users } from "lucide-react";
 
-import { appSwitchPatch } from "@/lib/bot-app-access";
 import { useFeature } from "@/lib/use-feature";
 import { t } from "@/lib/i18n";
-import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
 import { fetchMemoryOverview, markMemoryReviewed, MEMORY_INDEX, saveMemoryDoc, saveThreadNotes, type LendingReview } from "@/lib/memory";
 import { shortPath } from "@/lib/short-path";
 import { isPlaceId } from "@/lib/place-chat";
 import { ApiError, type Bot } from "@/state/store";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
-import { connectAppFromBot } from "../AppGrantPrompt";
-import { ServiceIcon } from "../ServiceIcon";
 import { failureText, refusalText } from "../FilesView";
 import { useWorkingFolder } from "../bot-settings/AccessSection";
 import { useBotEditor } from "../bot-settings/BotEditorContext";
@@ -19,7 +15,6 @@ import { OrgSkillsCard } from "../bot-settings/OrgSkillsCard";
 import { SavedWorkflowsCard } from "../skill-burger/SavedWorkflowsCard";
 import { isBurgerSource } from "../../../shared/skill-burger/saved";
 import { canUseOnAllBots, onAllBots, SkillReviewDialog, skillSwitchOn, useManagedSkills, useSkillImport, type ManagedSkill } from "../bot-settings/SkillsSection";
-import { useBotApps, type BotApp } from "../bot-settings/useBotApps";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { ThreadsPage } from "./Conversations";
 import { RoutinesPage } from "./Routines";
@@ -28,7 +23,7 @@ import { MemoryText } from "./MemoryText";
 import { LendingReviewNotice } from "../bot-settings/MemorySection";
 import { useTeamMemoryEntries } from "../conversation-share/conversation-share";
 import type { SettingPopupId, SimplePageId } from "./page-registry";
-import { BotSwitch, buttonCls, Card, ItemRow, LinkRow, NoteRow, RadioRow, RowIcon, rowCls, RowText, SwitchRow, TextRow, TrashButton } from "./rows";
+import { buttonCls, Card, ItemRow, LinkRow, NoteRow, RadioRow, rowCls, SwitchRow, TextRow, TrashButton } from "./rows";
 import { useMemoryDoc } from "./use-memory-doc";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
@@ -43,87 +38,6 @@ export const pageSurfaceCls = "flex flex-col gap-3";
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
-}
-
-export function AppsPage({ bot, derived }: PageContext) {
-  const dispatch = useStoreDispatch();
-  const apps = useBotApps(bot);
-  const placed = isPlaceId(bot.id);
-  const { servers: allServers, error: mcpError } = useMcpServers(!placed);
-  const { patch, canUseConnectedApps } = derived;
-  const servers = allServers ? mcpServersOfBot(allServers, bot.id) : [];
-  const mounted = new Set(mcpServersForBot(servers, bot.mcpServers, bot.id).map((server) => server.name));
-
-  const toggle = (app: BotApp) => {
-    const next = appSwitchPatch(bot, apps.connectedSlugs, app.slug, app.scope === null);
-    if (Object.keys(next).length > 0) patch(next);
-  };
-  const toggleServer = (name: string) => {
-    if (bot.busy || mcpError) return;
-    patch({ mcpServers: mcpSwitch(servers, bot.mcpServers, name) });
-  };
-  const note = !canUseConnectedApps
-    ? t("botSettings.simple.appsCannot", { name: bot.name })
-    : apps.phase === "loading"
-      ? t("common.checking")
-      : apps.phase === "unknown"
-        ? t("botSettings.simple.appsUnknown")
-        : apps.apps.length === 0
-          ? t("botSettings.simple.appsNone")
-          : null;
-
-  return (
-    <>
-      <Card>
-        {note && <NoteRow>{note}</NoteRow>}
-        {canUseConnectedApps && apps.apps.map((app) => (
-          <div key={app.slug} data-simple-app={app.slug} className={rowCls}>
-            <ServiceIcon key={`${app.card.logo}:${app.card.domain}`} card={app.card} className="size-7 shrink-0" />
-            <div className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{app.label}</div>
-            <BotSwitch
-              color={bot.color}
-              checked={app.scope !== null}
-              aria-label={t("botSettings.simple.appToggle", { name: bot.name, app: app.label })}
-              disabled={Boolean(bot.busy)}
-              onClick={() => toggle(app)}
-              className="disabled:cursor-not-allowed"
-            />
-          </div>
-        ))}
-      </Card>
-      {(servers.length > 0 || mcpError) && (
-        <Card label={t("connectors.tab.mcp")}>
-          {mcpError && <NoteRow>{t("botAccess.mcpRefreshError")}</NoteRow>}
-          {servers.map((server) => (
-            <div key={server.name} data-simple-mcp={server.name} className={rowCls}>
-              <RowIcon icon={Server} />
-              <RowText
-                title={<span className="block truncate">{server.name}</span>}
-                hint={!server.enabled ? t("botAccess.mcpDisabled") : server.offFor?.includes(bot.id) ? t("mcp.offFor", { bots: bot.name }) : undefined}
-              />
-              <BotSwitch
-                color={bot.color}
-                checked={mounted.has(server.name)}
-                aria-label={t("botSettings.simple.appToggle", { name: bot.name, app: server.name })}
-                disabled={!server.enabled || Boolean(bot.busy) || mcpError}
-                onClick={() => toggleServer(server.name)}
-                className="disabled:cursor-not-allowed"
-              />
-            </div>
-          ))}
-        </Card>
-      )}
-      {!placed && <Card>
-        <LinkRow
-          data-panel-link="add-app"
-          icon={Plus}
-          onClick={() => connectAppFromBot(dispatch, bot.id)}
-        >
-          {t("botPanel.apps.connectAnother")}
-        </LinkRow>
-      </Card>}
-    </>
-  );
 }
 
 /** The bot's memory as plain text, saved as the person types: this conversation's own notes when it keeps them, and
@@ -414,8 +328,6 @@ export function PageBody({ page, popup = null, onPopup, addingRoutine, onAddingR
   switch (page) {
     case "settings":
       return <SettingsPage {...context} renderPage={(shown) => <PageBody page={shown} {...context} />} popup={popup} onPopup={onPopup} />;
-    case "apps":
-      return <AppsPage {...context} />;
     case "routines":
       return <RoutinesPage {...context} adding={addingRoutine} onAdding={onAddingRoutine} />;
     case "threads":

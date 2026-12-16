@@ -44,7 +44,7 @@ function health(dataDir: string, now: () => number) {
   return createCloudHealth({
     store: { onChange: () => () => {}, botByThread: () => null, bots: [] }, bus: { subscribe: () => () => {} },
     engines: () => [{ instanceId: "i1", driverKind: "claude", snapshot: undefined }], dataDir, eventsDir: dataDir, version: "0.1.181", image: undefined,
-    connectors: () => null, now,
+    now,
   });
 }
 

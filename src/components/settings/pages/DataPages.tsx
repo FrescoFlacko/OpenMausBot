@@ -5,14 +5,9 @@ import { AccessOverview } from "../../bot-access/AccessOverview";
 import { PeopleSection } from "../../PeopleSection";
 import { SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
 import { ThreadCleanupSettings } from "../../ThreadCleanupSettings";
-import { VaultSettings } from "../../VaultSettings";
 import { WorkspacesSection } from "../../WorkspacesSection";
 import { AdvancedPagePart } from "../AdvancedSection";
 import { useSettingsShell } from "../settings-shell";
-
-export function VaultPage() {
-  return <div data-settings-block="saved" className="flex flex-col gap-6"><VaultSettings /></div>;
-}
 
 export function DataPage() {
   const { ctx } = useSettingsShell();

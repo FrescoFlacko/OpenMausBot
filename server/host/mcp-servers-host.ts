@@ -13,7 +13,7 @@ import { createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp
 import { probeMcpServer } from "../mcp-probe.ts";
 import { startCheckTimeout } from "../mcp-start-time.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "../mcp-registry.ts";
-import type { McpKeys } from "../vault/mcp-keys.ts";
+import type { McpKeys } from "../mcp-keys.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { brokeredServer, type BrokerPath } from "../bot-box/broker-probe.ts";
 import { createMcpUrlChecks, initializeAnswer, withoutRedirects } from "./mcp-url-checks.ts";

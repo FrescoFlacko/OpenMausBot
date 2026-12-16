@@ -8,7 +8,6 @@ import { refreshInbox, replyToInboxRow, settleInboxRow } from "@/state/inbox";
 import { ASK_QUIET_ANSWER, AskReply } from "../AskCard";
 import { ELEVATED_CARD } from "../elevated";
 import { pendingApprovals, PendingApprovalActions, PendingApprovalPanel } from "../PendingApproval";
-import { ConnectorCard } from "../ConnectorCard";
 import { QuestionCard } from "../QuestionCard";
 import { SecretRequestCard } from "../SecretRequestCard";
 import { SignInRequestCard } from "../SignInRequestCard";
@@ -59,11 +58,6 @@ function PasswordAnswer({ row, threadId, asker }: AnswerProps) {
   return botId && threadId ? <SecretRequestCard botId={botId} color={asker?.color} threadId={threadId} message={asMessage(row)} onSettled={() => settleCardRow(row)} /> : null;
 }
 
-function ConnectAnswer({ row, threadId, asker }: AnswerProps) {
-  const botId = row.from.botId;
-  return botId && threadId ? <ConnectorCard botId={botId} color={asker?.color} threadId={threadId} message={asMessage(row)} onSettled={() => settleCardRow(row)} /> : null;
-}
-
 function SignInAnswer({ row, threadId, asker }: AnswerProps) {
   const botId = row.from.botId;
   return botId && threadId ? <SignInRequestCard botId={botId} botName={asker?.name ?? row.from.name} color={asker?.color} threadId={threadId} message={asMessage(row)} onSettled={() => settleCardRow(row)} /> : null;
@@ -107,7 +101,7 @@ const ANSWERS: Record<InboxAnswerKind, (props: AnswerProps) => ReactNode> = {
   review: ReviewAnswer,
   password: PasswordAnswer,
   "sign-in": SignInAnswer,
-  connect: ConnectAnswer,
+  connect: ReviewAnswer,
   reply: ReplyAnswer,
   none: DoneButton,
 };

@@ -23,9 +23,9 @@ function printedCommands(text: string): string[][] {
   return found;
 }
 
-/** `account` takes login, logout or status; a flag the usage lists beside it is login's. */
+/** `account` takes status alone. */
 function accepted(words: string[]): string | null {
-  const routed = routeCli(words[0] === "account" && words[1]?.startsWith("--") ? ["account", "login", ...words.slice(1)] : words);
+  const routed = routeCli(words);
   if (routed.headless) return null;
   const parsed = parseArgs(routed.argv, {});
   return "error" in parsed ? parsed.error : null;
@@ -55,16 +55,16 @@ describe("printed commands", () => {
       const head = /^ {2}openmausbot ([a-z][a-z-]*)/.exec(line);
       if (head) command = head[1]!;
       else if (!/^ {10,}/.test(line) || /^ {2}openmausbot -/.test(line)) command = null;
-      if (!command || HEADLESS_VERB_NAMES.has(command) || command === "fleet" || command === "sentinel") continue;
+      if (!command || HEADLESS_VERB_NAMES.has(command) || command === "fleet") continue;
       for (const [flag] of line.matchAll(/--[a-z][a-z-]*/g)) {
         const bare = accepted([command, flag]);
-        const valued = accepted([command, flag, flag === "--public-url" ? "https://maus.example.com" : flag === "--port" ? "8800" : flag === "--ttl" ? "24h" : flag === "--phone" ? "ios" : "x"]);
+        const valued = accepted([command, flag, flag === "--public-url" ? "https://maus.example.com" : flag === "--port" ? "8800" : flag === "--ttl" ? "24h" : "x"]);
         const unknown = (error: string | null) => error !== null && error.includes("unknown argument");
         expect([command, flag, unknown(bare) && unknown(valued)]).toEqual([command, flag, false]);
         checked.push(`${command} ${flag}`);
       }
     }
-    expect(checked).toEqual(expect.arrayContaining(["serve --lan", "serve --public-url", "pair --phone", "pair --ttl", "account --email", "account --relay"]));
+    expect(checked).toEqual(expect.arrayContaining(["serve --lan", "serve --public-url", "pair --client", "pair --ttl"]));
   });
 
   it("writes commands the way the CLI was started", () => {

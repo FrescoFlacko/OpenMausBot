@@ -7,9 +7,8 @@ import { ENGINE_LIST_REUSE_MS } from "../harness/registry.ts";
 import { suggestedSelection } from "../host/suggested-selection.ts";
 import { pickBotName } from "../names.ts";
 import { botSkillTemplateSchema, newBotDefaultsSchema, type NewBotDefaults } from "../new-bot-defaults.ts";
-import { fetchSkillFromSource, skillImportToken } from "../skill-fetch.ts";
+import { fetchSkillFromSource } from "../skill-fetch.ts";
 import { parseSkillMd, scanSkillTextWarnings } from "../skills.ts";
-import { githubAudience } from "./github-sign-in.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface BotDefaultsRouteDeps {
@@ -21,12 +20,11 @@ export interface BotDefaultsRouteDeps {
   selectableInstances(instances: readonly SelectableInstance[]): SelectableInstance[];
   selectionContext: DefaultSelectionContext;
   hostedModels: boolean;
-  cloudTeam: boolean;
   fetchImpl?: typeof fetch;
 }
 
 export function createBotDefaultsRoutes(deps: BotDefaultsRouteDeps): RouteHandler {
-  return async ({ req, res, url, path, method, auth, json, readBody }) => {
+  return async ({ req, res, url, path, method, json, readBody }) => {
     if (method === "GET" && path === "/api/bot-defaults") {
       const defaults = structuredClone(deps.newBotDefaults() ?? newBotDefaultsSchema.parse({}));
       const modelSelection = await suggestedSelection({
@@ -56,8 +54,6 @@ export function createBotDefaultsRoutes(deps: BotDefaultsRouteDeps): RouteHandle
       const fetched = await fetchSkillFromSource(
         input.source,
         deps.fetchImpl ?? fetch,
-        undefined,
-        () => skillImportToken(githubAudience(auth, deps.cloudTeam)),
       );
       if ("error" in fetched) return json(res, 422, { error: fetched.error });
       const skills = [];

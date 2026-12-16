@@ -36,7 +36,7 @@ function deps(dataDir: string, over: Partial<MoveKindsDeps> = {}): MoveKindsDeps
     store: { bots: [...bots.values()] as never, bot: (id: string) => bots.get(id) as never, group: () => undefined,
       patchBot: (id: string, patch: object) => { patched.push([id, patch]); Object.assign(bots.get(id)!, patch); return bots.get(id) as never; },
       setChiefOfStaff: (id: string | null) => { chief.push(String(id)); return []; } } as never,
-    routines: () => null, calls: () => null, webhooks: () => null, appEvents: () => null, claudeCodeSkills: () => [],
+    routines: () => null, calls: () => null, webhooks: () => null, claudeCodeSkills: () => [],
     instanceExists: (id) => id === "claude", owner: () => OWNER, ownRoutine: (r, person) => owned.push([r.id, person]),
     ...over,
   };
@@ -114,34 +114,6 @@ describe("My Cloud takes a routine", () => {
     expect((await take(deps("/data", { routines: () => held, owner: () => null }), itemKey.moved("routine", "r1"), routine())).status).toBe(403);
     expect((await take(deps("/data", { routines: () => held }), itemKey.moved("routine", "r1"), routine({ botId: "gone" }))).status).toBe(409);
     expect(held.routines).toEqual([]);
-  });
-});
-
-describe("My Cloud takes an app event", () => {
-  const appEvents = (service: { available: true } | { available: false; reason: "self-hosted" | "unavailable" }) => {
-    const adopted: string[] = [];
-    return { adopted, list: () => [], remove: async () => false, service: () => service,
-      adopt: async (record: { id: string }) => { adopted.push(record.id); return record as never; } };
-  };
-  const event = { id: "t1", botId: "b1", name: "Reply to email", prompt: "Draft a reply.", app: "gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", config: {}, enabled: true };
-
-  it("refuses it for good while connected apps are not set up there, so the move goes on without it", async () => {
-    for (const reason of ["unavailable", "self-hosted"] as const) {
-      const there = appEvents({ available: false, reason });
-      const answer = await take(deps(HERE, { appEvents: () => there as never }), itemKey.moved("app-event", "t1"), event);
-      expect(answer).toMatchObject({ status: 409, body: { final: true } });
-      expect(answer.body.error).toMatch(/stays on the computer it came from/u);
-      expect(there.adopted).toEqual([]);
-    }
-  });
-
-  it("takes it where connected apps are set up, and a refusal that may pass is not final", async () => {
-    const there = appEvents({ available: true });
-    expect((await take(deps(HERE, { appEvents: () => there as never }), itemKey.moved("app-event", "t1"), event)).status).toBe(200);
-    expect(there.adopted).toEqual(["t1"]);
-    const notYet = await take(deps(HERE), itemKey.moved("app-event", "t1"), event);
-    expect(notYet.status).toBe(503);
-    expect(notYet.body.final).toBeUndefined();
   });
 });
 
@@ -257,12 +229,11 @@ describe("what a copy takes for new", () => {
     expect(readImportedSkills()["loose-held"]).toBeUndefined();
   });
 
-  it("a bot is in use once any automation names it: a routine among its bots, a call, a webhook, an app event; the watch as made is not use", () => {
+  it("a bot is in use once any automation names it: a routine among its bots, a call, a webhook; the watch as made is not use", () => {
     const pair = routinesHeld([routine({ botId: "b1", botIds: ["b1", "quiet"] })]);
     expect(automatedBot({ routines: () => pair }, "quiet")).toBe(true);
     expect(automatedBot({ routines: () => routinesHeld() }, "quiet")).toBe(false);
     expect(automatedBot({ routines: () => routinesHeld(), webhooks: () => ({ list: () => [{ botId: "quiet" }] }) as never }, "quiet")).toBe(true);
     expect(automatedBot({ routines: () => routinesHeld(), calls: () => ({ list: () => [{ botIds: ["b1", "quiet"] }] }) as never }, "quiet")).toBe(true);
-    expect(automatedBot({ routines: () => routinesHeld(), appEvents: () => ({ list: () => [{ botId: "quiet" }] }) as never }, "quiet")).toBe(true);
   });
 });

@@ -488,7 +488,6 @@ const PENDING: Readonly<Record<string, ReadonlyArray<readonly [file: string, sni
     ["server/index.ts", "Your bot has a question"],
     ["server/model-requests.ts", "'s default AI and model?"],
     ["server/model-requests.ts", "Whose default model: @"],
-    ["server/outbound-hold.ts", "Send on your behalf?"],
     ["server/profile-requests.ts", "Set up  … ?"],
     ["server/profile-requests.ts", "Whose profile: @ …"],
     ["server/read-and-draft.ts", "Refused (reads and drafts only):  …"],

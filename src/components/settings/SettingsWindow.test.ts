@@ -227,7 +227,6 @@ describe("the Settings window", () => {
 
 describe("the outer menu", () => {
   const items = (simple: boolean) => profileMenuItems({
-    phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} },
     update: null,
     header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
     plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
@@ -235,14 +234,14 @@ describe("the outer menu", () => {
     onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
   }).map((item) => item.key);
 
-  it("puts your account first, then Phone & devices and Settings, in both modes", () => {
-    expect(items(false)).toEqual(["account", "phone-devices", "settings", "plan", "support"]);
-    expect(items(true)).toEqual(["account", "phone-devices", "settings", "automations", "plan", "support"]);
+  it("puts your account first, then Settings, in both modes", () => {
+    expect(items(false)).toEqual(["account", "settings", "plan", "support"]);
+    expect(items(true)).toEqual(["account", "settings", "automations", "plan", "support"]);
   });
 
   it("keeps Plan & billing in Settings' group in Advanced, with no divider between them", () => {
     const rows = profileMenuItems({
-      phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} }, update: null,
+      update: null,
       header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
       plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
       onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},

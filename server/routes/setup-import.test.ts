@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,11 +7,8 @@ import { dirname, join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR, type AppConfig } from "../config.ts";
-import type { GrokConnector, GrokMove } from "../grok-link.ts";
-import { createMoveLink, moveAssetsFor, moveMcp } from "../grok-move-mcp.ts";
 import { json, readBody } from "../harness/http.ts";
 import { IMPORTED_SKILLS_DIR, importedSkillsFor } from "../imported-skills.ts";
-import { mcpLinkPlace } from "../mcp-link-place.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { thisMachine } from "../setup-import.ts";
 import { SessionRegistry, type SessionRecord } from "../sessions.ts";
@@ -46,13 +43,6 @@ const AUTH: Record<string, RequestAuth> = {
   cloudOwner: asSession(signedIn({}, "owner's browser")),
   guest: asSession(signedIn({ audience: "guest", scopes: ["client"] }, "a friend's phone")),
 };
-/** The link where index.ts puts it: on the desktop app's own server, on a personal My Cloud, or nowhere. */
-const linkOn = (place: { desktopManaged?: boolean; cloudHome?: boolean; cloudPersonal?: boolean; hosted?: boolean }) => mcpLinkPlace({
-  desktopManaged: false, cloudHome: false, cloudPersonal: false, hosted: false, ...place, hold: (start) => start(), brokerUrl: () => "https://broker.test",
-});
-const DESKTOP_LINK = linkOn({ desktopManaged: true });
-const CLOUD_LINK = linkOn({ cloudHome: true, cloudPersonal: true });
-
 /** A fixture home with one skill and one MCP server; never the real one. */
 function fixtureHome() {
   const home = mkdtempSync(join(tmpdir(), "omb-setup-route-home-"));
@@ -66,49 +56,20 @@ function fixtureHome() {
   return home;
 }
 
-/** A link that reaches no service: the routes only pass along what it answers. */
-function fakeGrokMove(available = true) {
-  const calls: string[] = [];
-  let open = false;
-  const state = (arrived: GrokConnector["arrived"] = []): GrokConnector => ({ available, ...(open ? { link: { url: "https://broker.test/mcp/move/key", reach: "connected" as const } } : {}), arrived, assets: [], handoffs: [] });
-  const move: GrokMove = {
-    connect: async () => { calls.push("connect"); open = available; return state(); },
-    look: (after) => { calls.push(`look ${after}`); return state(open && after < 1 ? [{ seq: 1, at: 5, text: "{}" }] : []); },
-    taken: (seq) => { calls.push(`taken ${seq}`); return state(); },
-    adopt: async (secret) => {
-      calls.push(`adopt ${secret.slice(0, 3)}`);
-      const outcome = !available ? "unavailable" as const : secret.startsWith("x") ? "ended" as const : open && secret.startsWith("o") ? "kept" as const : "adopted" as const;
-      if (outcome === "adopted") open = true;
-      return { outcome, connector: state() };
-    },
-    release: async (url) => { calls.push(`release ${url}`); const was = open && url.endsWith("/key"); open &&= !was; return was ? "released" : url.endsWith("/gone") ? "ended" : "none"; },
-    assetsFor: () => [],
-    dropAssets: () => {},
-    end: async () => { calls.push("end"); open = false; return state(); },
-  };
-  return { move, calls };
-}
-
-async function serve({ local = true, link = local ? DESKTOP_LINK : undefined, home = fixtureHome(), dataDir, grokMove = fakeGrokMove(false).move }: { local?: boolean; link?: ReturnType<typeof linkOn>; home?: string; dataDir?: string; grokMove?: GrokMove } = {}) {
+async function serve({ local = true, home = fixtureHome(), dataDir }: { local?: boolean; home?: string; dataDir?: string } = {}) {
   const cfg = { mcpServers: {} } as Pick<AppConfig, "mcpServers" | "features">;
   const bot = { id: `bot-${randomUUID().slice(0, 8)}` };
   const store = new Store(() => ({ instanceId: "fixture", model: "fixture-model" }));
   let busy = false;
-  const data = mkdtempSync(join(tmpdir(), "omb-setup-route-data-"));
-  homes.push(data);
-  const workspace = (botId: string) => join(data, "workspaces", botId);
   const routes = [createSetupImportRoutes({
     local,
-    ...(link ? { link } : {}),
     cfg,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpPolicyRefusal: () => undefined,
     persistMcpServers: (next) => { cfg.mcpServers = next; },
     store,
-    grokAssets: { workspace },
     machine: () => ({ ...thisMachine(), home, platform: "darwin", env: {} }),
     ...(dataDir ? { dataDir } : {}),
-    grokMove,
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -125,7 +86,7 @@ async function serve({ local = true, link = local ? DESKTOP_LINK : undefined, ho
     headers: { "x-test-auth": options.auth ?? "owner", ...(options.body === undefined ? {} : { "content-type": options.type ?? "application/json" }) },
     ...(options.body === undefined ? {} : { body: typeof options.body === "string" ? options.body : JSON.stringify(options.body) }),
   });
-  return { call, cfg, bot, store, workspace };
+  return { call, cfg, bot, store };
 }
 
 describe("the setup import routes", () => {
@@ -140,86 +101,6 @@ describe("the setup import routes", () => {
     const found = await local.call("GET", "/api/setup-import/grok");
     expect(found.headers.get("cache-control")).toBe("no-store");
     expect(await found.json()).toMatchObject({ files: [{ name: "grok-bot-export-drew.json", text: "reply" }], bots: [] });
-  });
-
-  it("opens one link for Grok Bot, hands over what arrived through it, and ends it", async () => {
-    const { move, calls } = fakeGrokMove();
-    const local = await serve({ grokMove: move });
-    const connector = "/api/setup-import/grok/connector";
-    const looked = await local.call("GET", connector);
-    expect(looked.headers.get("cache-control")).toBe("no-store");
-    expect(await looked.json()).toEqual({ available: true, arrived: [], assets: [], handoffs: [] });
-    expect((await local.call("POST", connector, { body: "", type: "text/plain" })).status).toBe(415);
-    expect(calls).toEqual(["look 0"]);
-    const made = await (await local.call("POST", connector, { body: {} })).json() as GrokConnector;
-    expect(made).toEqual({ available: true, link: { url: "https://broker.test/mcp/move/key", reach: "connected" }, arrived: [], assets: [], handoffs: [] });
-    expect(await (await local.call("GET", connector)).json()).toMatchObject({ link: made.link, arrived: [{ seq: 1, at: 5, text: "{}" }] });
-    expect(await (await local.call("GET", `${connector}?after=1`)).json()).toMatchObject({ arrived: [] });
-    for (const after of ["x", "-1", "1.5"]) expect((await local.call("GET", `${connector}?after=${after}`)).status, after).toBe(400);
-    expect(await (await local.call("POST", connector, { body: { taken: 1 } })).json()).toMatchObject({ link: made.link, arrived: [] });
-    for (const taken of ["1", -1, 1.5, null]) expect((await local.call("POST", connector, { body: { taken } })).status, String(taken)).toBe(400);
-    expect(await (await local.call("DELETE", connector)).json()).toEqual({ available: true, arrived: [], assets: [], handoffs: [] });
-    expect(calls).toEqual(["look 0", "connect", "look 0", "look 1", "taken 1", "end"]);
-  });
-
-  it("keeps a link only on the desktop app's own server and a personal My Cloud, as index.ts places it", () => {
-    expect(linkOn({ cloudHome: true }), "a team's Cloud").toBeUndefined();
-    expect(linkOn({ cloudHome: true, cloudPersonal: true, hosted: true }), "a hosted server").toBeUndefined();
-    expect(linkOn({ desktopManaged: true, hosted: true }), "a hosted desktop").toBeUndefined();
-    expect(linkOn({}), "openmausbot serve").toBeUndefined();
-    expect(linkOn({ desktopManaged: true, cloudHome: true }), "a Cloud the desktop app started").toBeUndefined();
-    let held = 0;
-    for (const place of [{ desktopManaged: true }, { cloudHome: true, cloudPersonal: true }]) {
-      mcpLinkPlace({ desktopManaged: false, cloudHome: false, cloudPersonal: false, hosted: false, ...place, hold: () => { held += 1; }, brokerUrl: () => "" })?.hold?.(() => {}, () => {});
-    }
-    expect(held, "both go quiet while a move freezes them").toBe(2);
-  });
-
-  it("on My Cloud, gives the link to the owner's session only and takes over a moved computer's link, or says why not", async () => {
-    const { move, calls } = fakeGrokMove();
-    const cloud = await serve({ local: false, link: CLOUD_LINK, grokMove: move });
-    const connector = "/api/setup-import/grok/connector";
-    for (const auth of ["owner", "service", "guest"]) {
-      for (const method of ["GET", "POST", "DELETE"]) expect((await cloud.call(method, connector, { auth, ...(method === "POST" ? { body: { adopt: "a".repeat(43) } } : {}) })).status, `${auth} ${method}`).toBe(403);
-    }
-    expect((await cloud.call("GET", "/api/setup-import/grok", { auth: "cloudOwner" })).status).toBe(403);
-    for (const adopt of ["short", 7, null]) expect((await cloud.call("POST", connector, { auth: "cloudOwner", body: { adopt } })).status, String(adopt)).toBe(400);
-    const adopted = await cloud.call("POST", connector, { auth: "cloudOwner", body: { adopt: "a".repeat(43) } });
-    expect(adopted.status).toBe(200);
-    expect(((await adopted.json()) as GrokConnector).link).toEqual({ url: "https://broker.test/mcp/move/key", reach: "connected" });
-    const kept = await cloud.call("POST", connector, { auth: "cloudOwner", body: { adopt: "o".repeat(43) } });
-    expect([kept.status, await kept.json()]).toEqual([409, { error: "This server already has an MCP link of its own.", code: "kept" }]);
-    const ended = await cloud.call("POST", connector, { auth: "cloudOwner", body: { adopt: "x".repeat(43) } });
-    expect([ended.status, ((await ended.json()) as { code: string }).code]).toEqual([410, "ended"]);
-    expect(calls).toEqual(["adopt aaa", "adopt ooo", "adopt xxx"]);
-
-    for (const release of [7, "x".repeat(2_049)]) expect((await cloud.call("POST", connector, { auth: "cloudOwner", body: { release } })).status).toBe(400);
-    const released = await cloud.call("POST", connector, { auth: "cloudOwner", body: { release: "https://broker.test/mcp/move/key" } });
-    expect([released.status, await released.json()]).toEqual([200, { released: true }]);
-    expect(await (await cloud.call("POST", connector, { auth: "cloudOwner", body: { release: "https://broker.test/mcp/move/key" } })).json()).toEqual({ released: false });
-    expect((await cloud.call("POST", connector, { auth: "cloudOwner", body: { release: "https://broker.test/mcp/move/gone" } })).status).toBe(410);
-    expect((await cloud.call("POST", connector, { auth: "guest", body: { release: "https://broker.test/mcp/move/key" } })).status).toBe(403);
-
-    const nowhere = await serve({ local: false, link: CLOUD_LINK, grokMove: fakeGrokMove(false).move });
-    expect((await nowhere.call("POST", connector, { auth: "cloudOwner", body: { adopt: "a".repeat(43) } })).status).toBe(503);
-  });
-
-  it("keeps the Grok Bot link to the owner's own loopback, and says plainly when no link can be made", async () => {
-    const { move, calls } = fakeGrokMove();
-    const local = await serve({ grokMove: move });
-    const connector = "/api/setup-import/grok/connector";
-    for (const auth of ["cloudOwner", "guest", "service"]) {
-      for (const method of ["GET", "POST", "DELETE"]) expect((await local.call(method, connector, { auth, ...(method === "POST" ? { body: {} } : {}) })).status, `${auth} ${method}`).toBe(403);
-    }
-    for (const method of ["GET", "POST", "DELETE"]) expect((await (await serve({ local: false, grokMove: move })).call(method, connector, method === "POST" ? { body: {} } : {})).status, method).toBe(403);
-    expect((await local.call("PUT", connector, { body: {} })).status).toBe(405);
-    expect(calls).toEqual([]);
-
-    expect(await (await (await serve()).call("POST", connector, { body: {} })).json()).toEqual({ available: false, arrived: [], assets: [], handoffs: [] });
-    const failing = await serve({ grokMove: { ...move, connect: async () => { throw new Error("The secret could not be saved."); } } });
-    const failed = await failing.call("POST", connector, { body: {} });
-    expect(failed.status).toBe(502);
-    expect(await failed.json()).toEqual({ error: "The secret could not be saved." });
   });
 
   it("deletes an old Cursor sign-in as the routes start, on any server", async () => {
@@ -346,91 +227,5 @@ describe("a moved Bot's chat from the Grok Bot app", () => {
     expect((await local.call("POST", HISTORY, { body: { ...body, botId: "no-such-bot" } })).status).toBe(404);
     expect(threads(local.store, bot.id)).toEqual([]);
     expect(threads(hosted.store, hostedBot.id)).toEqual([]);
-  });
-});
-
-describe("a moved Bot's pages and files, sent through the link", () => {
-  const ASSETS = "/api/setup-import/grok/assets";
-  const PAGE = "const sold = [12, 18];\nexport default function Page() { return <p className=\"p-4\">{sold.join(\", \")} sold</p>; }";
-  const SOURCE = "import { Page, Text } from \"grok/canvas\";\nexport default function Canvas() { return <Page><Text>12, 18 sold</Text></Page>; }";
-  function linked() {
-    let seq = 0;
-    const link = createMoveLink(() => ++seq);
-    const send = async (name: string, args: Record<string, unknown>) => {
-      const answer = await moveMcp({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, link);
-      expect((answer.body as { result: { isError?: true } }).result.isError, JSON.stringify(answer.body)).toBeUndefined();
-    };
-    const move: GrokMove = { ...fakeGrokMove().move, assetsFor: (bot) => moveAssetsFor(link.inbox, bot), dropAssets: (seqs) => link.inbox.drop(seqs) };
-    return { link, send, move };
-  }
-  const tree = (folder: string): string[] => readdirSync(folder, { withFileTypes: true, recursive: true })
-    .filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1).replaceAll("\\", "/")).sort();
-
-  it("puts the files in the bot's folder and each page in its own, and lets go of them", async () => {
-    const { link, send, move } = linked();
-    const { call, store, workspace } = await serve({ grokMove: move });
-    const drew = store.createBot({ name: "Drew" }, { seedMessages: false });
-    const maus = store.createBot({ name: "Maus" }, { seedMessages: false });
-    await send("send_page", { bot: "Drew", title: "Sales: Q3", page: PAGE, source: SOURCE });
-    await send("send_page", { bot: "drew", title: "Notes", page: PAGE, source: "# Notes\n\n12, 18 sold" });
-    await send("send_file", { bot: "Drew", path: "reports/2026/summary.md", text: "# Summary" });
-    await send("send_file", { bot: "Drew", path: "logo.png", base64: Buffer.from([1, 2, 3]).toString("base64") });
-    await send("send_page", { bot: "Maus", title: "Sales: Q3", page: PAGE });
-    await send("send_file", { bot: "Maus", path: "todo.txt", text: "later" });
-
-    const first = await call("POST", ASSETS, { body: { botId: drew.id, grokName: "Drew" } });
-    expect(first.headers.get("cache-control")).toBe("no-store");
-    expect(await first.json()).toEqual({ pages: 2, files: 2, skipped: [] });
-    const folder = join(workspace(drew.id), "from-grok");
-    expect(tree(folder)).toEqual([
-      "logo.png", "pages/notes/page.js", "pages/notes/source.md",
-      "pages/sales-q3/page.js", "pages/sales-q3/source.canvas.tsx", "reports/2026/summary.md",
-    ]);
-    expect(readFileSync(join(folder, "pages/sales-q3/page.js"), "utf8")).toBe(PAGE);
-    expect(readFileSync(join(folder, "pages/sales-q3/source.canvas.tsx"), "utf8")).toBe(SOURCE);
-    expect([...readFileSync(join(folder, "logo.png"))]).toEqual([1, 2, 3]);
-
-    expect(link.inbox.assets.map(({ bot, kind }) => [bot, kind])).toEqual([["Maus", "page"], ["Maus", "file"]]);
-    expect(existsSync(workspace(maus.id))).toBe(false);
-
-    expect(await (await call("POST", ASSETS, { body: { botId: drew.id, grokName: "Drew" } })).json()).toEqual({ pages: 0, files: 0, skipped: [] });
-    await send("send_page", { bot: "Drew", title: "Sales: Q3", page: PAGE, source: SOURCE });
-    await send("send_file", { bot: "Drew", path: "logo.png", base64: Buffer.from([1, 2, 3]).toString("base64") });
-    expect(await (await call("POST", ASSETS, { body: { botId: drew.id, grokName: "Drew" } })).json()).toEqual({ pages: 1, files: 1, skipped: [] });
-    expect(tree(folder)).toHaveLength(6);
-  });
-
-  it("writes nothing through a folder the bot swapped for a link elsewhere, and names what it left", async () => {
-    const { link, send, move } = linked();
-    const { call, store, workspace } = await serve({ grokMove: move });
-    const drew = store.createBot({ name: "Drew" }, { seedMessages: false });
-    const elsewhere = mkdtempSync(join(tmpdir(), "omb-setup-route-elsewhere-"));
-    homes.push(elsewhere);
-    mkdirSync(join(workspace(drew.id), "from-grok"), { recursive: true });
-    symlinkSync(elsewhere, join(workspace(drew.id), "from-grok", "out"));
-    await send("send_file", { bot: "Drew", path: "out/a.txt", text: "x" });
-    await send("send_file", { bot: "Drew", path: "kept.txt", text: "x" });
-    expect(await (await call("POST", ASSETS, { body: { botId: drew.id, grokName: "Drew" } })).json()).toEqual({ pages: 0, files: 1, skipped: ["out/a.txt"] });
-    expect(readdirSync(elsewhere)).toEqual([]);
-    expect(link.inbox.assets).toEqual([]);
-  });
-
-  it("answers only the owner's own loopback on the desktop app, and only a POST naming a bot that is here", async () => {
-    const { link, send, move } = linked();
-    const local = await serve({ grokMove: move });
-    const bot = local.store.createBot({ name: "Drew" }, { seedMessages: false });
-    await send("send_page", { bot: "Drew", title: "Sales", page: PAGE });
-    const body = { botId: bot.id, grokName: "Drew" };
-    for (const auth of ["cloudOwner", "guest", "service"]) expect((await local.call("POST", ASSETS, { auth, body })).status, auth).toBe(403);
-    const hosted = await serve({ local: false, grokMove: move });
-    const hostedBot = hosted.store.createBot({ name: "Drew" }, { seedMessages: false });
-    expect((await hosted.call("POST", ASSETS, { body: { ...body, botId: hostedBot.id } })).status).toBe(403);
-    expect((await local.call("GET", ASSETS)).status).toBe(405);
-    expect((await local.call("POST", ASSETS, { body: JSON.stringify(body), type: "text/plain" })).status).toBe(415);
-    for (const wrong of [{ botId: bot.id }, { ...body, grokName: "  " }, { ...body, extra: true }]) expect((await local.call("POST", ASSETS, { body: wrong })).status).toBe(400);
-    expect((await local.call("POST", ASSETS, { body: { ...body, botId: "no-such-bot" } })).status).toBe(404);
-    expect(link.inbox.assets).toHaveLength(1);
-    expect(existsSync(local.workspace(bot.id))).toBe(false);
-    expect(existsSync(hosted.workspace(hostedBot.id))).toBe(false);
   });
 });

@@ -12,7 +12,6 @@ import { PackageImportError, importPackageDocument, importTeamManifest, type Pac
 import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
 import { fetchGithubTemplate, GithubTemplateError } from "../share-github.ts";
-import { publishToRepo, readRepoFolder, repoFolder, repoFolderOf, repoName, type GithubConnection } from "../share-github-repo.ts";
 import { cardText, creditName, readFolderFromDisk, ShareError, type ShareHost } from "../share.ts";
 import type { TeamTemplates } from "../team-templates.ts";
 import { zipFolder } from "../share-zip.ts";
@@ -36,10 +35,6 @@ export interface ShareRouteDeps {
   library?: { team: string; templates: TeamTemplates } | null;
   /** Who a request is, as the team's library names whoever added a template. */
   who?(auth: RequestAuth): string | undefined;
-  /** A request's person on a Team Cloud, whose own GitHub a private link or their repository may use. */
-  personOf?(auth: RequestAuth): string | null;
-  /** The GitHub connection `person` (null: nobody in particular) may read and write through. */
-  github?(person: string | null): Promise<GithubConnection>;
 }
 
 export type ImportSource = { url: string } | { path: string } | { files: ShareFolderFiles } | { library: string };
@@ -50,8 +45,6 @@ export interface ImportReaders {
   localFolders: boolean;
   fetchTemplate?: typeof fetchGithubTemplate;
   library?: TeamTemplates | null;
-  /** The GitHub connection a link that isn't public is read through. */
-  github?: () => Promise<GithubConnection>;
 }
 
 const NO_LIBRARY = "A team's own templates are on a Team Cloud.";
@@ -85,19 +78,8 @@ export function importSource(body: unknown): ImportSource | string {
   return { files: out };
 }
 
-/** A public link through raw.githubusercontent.com; one GitHub says isn't there, through the GitHub connection. */
 async function readLink(url: string, readers: ImportReaders): Promise<ShareFolder> {
-  try {
-    return await (readers.fetchTemplate ?? fetchGithubTemplate)(url);
-  } catch (error) {
-    const at = error instanceof GithubTemplateError && error.status === 404 ? repoFolderOf(url) : null;
-    if (!at || !readers.github) throw error;
-    const connection = await readers.github();
-    if (!connection.ok) {
-      throw new GithubTemplateError(`${(error as GithubTemplateError).message} ${connection.reason === "not_connected" ? "If the repository is private, connect GitHub in Apps first." : connection.message}`, 404);
-    }
-    return readRepoFolder(connection, at);
-  }
+  return (readers.fetchTemplate ?? fetchGithubTemplate)(url);
 }
 
 export async function readImport(source: ImportSource, readers: ImportReaders): Promise<ShareFolder> {
@@ -142,7 +124,7 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   };
 }
 
-const TEMPLATE_PATH = /^\/api\/share\/([a-f0-9]{16})(\/publish|\/publish-repo|\/library|\/save|\/download)?$/;
+const TEMPLATE_PATH = /^\/api\/share\/([a-f0-9]{16})(\/publish|\/library|\/save|\/download)?$/;
 const LIBRARY_PATH = /^\/api\/share\/library\/([a-z0-9][a-z0-9-]{0,47})$/;
 
 /** Adds the template to the team's library, as its folder is now. */
@@ -151,25 +133,6 @@ function addToLibrary(host: ShareHost, library: TeamTemplates, id: string, added
   const { slug, files } = host.files(id);
   return library.add(slug, files, { name: card.name, scope: card.scope, tagline: card.tagline, ...(addedBy ? { addedBy } : {}) });
 }
-
-/** `{ repo: "owner/repo", folder?, direct? }`, checked; a sentence when it isn't one. */
-function repoTarget(body: unknown): { owner: string; repo: string; folder: string; direct: boolean } | string {
-  const value = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  const target = typeof value.repo === "string" ? repoName(value.repo) : null;
-  if (!target) return "Write the repository as owner/repo.";
-  const folder = repoFolder(typeof value.folder === "string" ? value.folder : undefined);
-  if (folder === null) return "The folder must be plain names separated by /.";
-  return { ...target, folder, direct: value.direct === true };
-}
-
-async function publishRepo(host: ShareHost, id: string, connection: Extract<GithubConnection, { ok: true }>, target: { owner: string; repo: string; folder: string; direct: boolean }) {
-  const { card } = host.get(id);
-  const { slug, files } = host.files(id);
-  return publishToRepo(connection, { ...target, slug, name: card.name, files });
-}
-
-const connectionRefusal = (connection: Extract<GithubConnection, { ok: false }>) =>
-  ({ status: connection.reason === "not_connected" ? 409 : connection.reason === "refused" ? 403 : 503, body: { error: connection.message, code: `github_${connection.reason}` } });
 
 export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
   const { host } = deps;
@@ -182,9 +145,8 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
     const record = host.record(id);
     return Boolean(record) && (record!.botId === undefined || deps.bots(auth).some((bot) => bot.id === record!.botId));
   };
-  const readers = (auth: RequestAuth): ImportReaders => ({
+  const readers = (): ImportReaders => ({
     localFolders: deps.localFolders, fetchTemplate: deps.fetchTemplate, library: deps.library?.templates ?? null,
-    ...(deps.github ? { github: () => deps.github!(deps.personOf?.(auth) ?? null) } : {}),
   });
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     if (method === "GET" && path === "/api/share/library") {
@@ -201,10 +163,6 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
       } catch (error) {
         return answer(res, json, error);
       }
-    }
-    if (method === "GET" && path === "/api/share/github") {
-      const connection = deps.github ? await deps.github(deps.personOf?.(auth) ?? null) : null;
-      return json(res, 200, connection?.ok ? { connected: true } : { connected: false, reason: connection?.reason ?? "not_connected", error: connection?.message ?? "Connect GitHub in Apps first." });
     }
     if (method === "POST" && path === "/api/share/export") {
       const body = await readBody(req) as Record<string, unknown>;
@@ -226,7 +184,7 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
       const source = importSource(await readBody(req, SHARE_FOLDER_MAX_BYTES * 2));
       if (typeof source === "string") return json(res, 400, { error: source });
       try {
-        const folder = await readImport(source, readers(auth));
+        const folder = await readImport(source, readers());
         if (url.searchParams.get("preview") === "1") return json(res, 200, { details: host.preview(folder) });
         return json(res, 201, addTemplate(folder, await deps.importDeps(auth), deps));
       } catch (error) {
@@ -252,16 +210,6 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
         if (!deps.library) return json(res, 404, { error: NO_LIBRARY });
         if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the team's admins add templates to its library." });
         return json(res, 201, addToLibrary(host, deps.library.templates, id, deps.who?.(auth)));
-      }
-      if (method === "POST" && m[2] === "/publish-repo") {
-        const target = repoTarget(await readBody(req));
-        if (typeof target === "string") return json(res, 400, { error: target });
-        const connection = deps.github ? await deps.github(deps.personOf?.(auth) ?? null) : { ok: false as const, reason: "not_connected" as const, message: "Connect GitHub in Apps first." };
-        if (!connection.ok) {
-          const refused = connectionRefusal(connection);
-          return json(res, refused.status, refused.body);
-        }
-        return json(res, 200, await publishRepo(host, id, connection, target));
       }
       if (method === "POST" && m[2] === "/save") {
         if (!deps.localFolders) return json(res, 403, { error: "Saving to a folder works in the desktop app. Download the template instead." });
@@ -299,8 +247,6 @@ export interface ShareToolContext {
   post(text: string, card: TemplateCard): string | null;
   /** On a Team Cloud, whether the person this turn acts for is an owner or admin there; true anywhere else. */
   actsForAdmin?: boolean;
-  /** The person whose own GitHub this turn may use (in their own chat), when each person on the team connects it. */
-  githubPerson?: string | null;
   /** The name the team's library records for whoever this turn acts for. */
   actingName?: string;
 }
@@ -323,9 +269,8 @@ const PRIVATE_DETAILS = "Before anyone publishes it, read the files and take out
  * elsewhere (a web page, an email) can't make it add bots. */
 export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots(): readonly BotRecord[]; routines(): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
   const { host } = deps;
-  const toolReaders = (ctx: ShareToolContext): ImportReaders => ({
+  const toolReaders = (): ImportReaders => ({
     localFolders: true, fetchTemplate: deps.fetchTemplate, library: deps.library?.templates ?? null,
-    ...(deps.github && ctx.actsForAdmin !== false ? { github: () => deps.github!(ctx.githubPerson ?? null) } : {}),
   });
   const shown = (ctx: ShareToolContext, card: TemplateCard) => {
     const messageId = ctx.post(cardText(card), card);
@@ -368,7 +313,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots
           return reply(403, "Import only what the person linked in their own message just now. Ask them to paste the link or folder path in the chat.");
         }
         if (path && !deps.localFolders && !ctx.roots.some((root) => within(root, path))) return reply(403, "That folder isn't one you can read here.");
-        const folder = await readImport(link ? { url: link } : { path }, toolReaders(ctx));
+        const folder = await readImport(link ? { url: link } : { path }, toolReaders());
         return reply(201, addedWords(addTemplate(folder, await deps.importDeps(null), deps)));
       }
       if (body.action === "list_team_library" || body.action === "add_to_team_library" || body.action === "import_from_team_library") {
@@ -389,24 +334,9 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots
         }
         const slug = typeof body.slug === "string" ? body.slug.trim() : "";
         if (!templates.has(slug)) return reply(404, `${team}'s library has no template ${slug.slice(0, 48) || "with that slug"}. Call share with action list_team_library to see them.`);
-        return reply(201, addedWords(addTemplate(await readImport({ library: slug }, toolReaders(ctx)), await deps.importDeps(null), deps)));
+        return reply(201, addedWords(addTemplate(await readImport({ library: slug }, toolReaders()), await deps.importDeps(null), deps)));
       }
-      if (body.action === "publish_to_repo") {
-        const target = repoTarget({ repo: body.repo, folder: body.path, direct: body.direct });
-        if (typeof target === "string") return reply(400, target);
-        if (!ctx.personMessage || !ctx.personMessage.toLowerCase().includes(`${target.owner}/${target.repo}`.toLowerCase())) {
-          return reply(403, "Publish only to a repository the person named (owner/repo) in their own message just now. Ask them which one.");
-        }
-        if (ctx.actsForAdmin === false) return reply(403, "Only the team's owner or an admin can publish its templates to a repository. Tell the person.");
-        const record = host.latest(ctx.bot.id, department ? "department" : "bot");
-        if (!record) return reply(404, "There is no template to publish yet. Call share with action export first.");
-        const connection = deps.github ? await deps.github(ctx.githubPerson ?? null) : null;
-        if (!connection?.ok) return reply(409, `${connection?.message ?? "Connect GitHub in Apps first."} Tell the person; the GitHub app is in Apps.`);
-        const done = await publishRepo(host, record.id, connection, target);
-        return reply(200, done.kind === "pull_request" ? `Opened a pull request in ${target.owner}/${target.repo}: ${done.url} (branch ${done.branch}). Import accepts ${done.link} once it is merged.`
-          : `Committed the template to ${target.owner}/${target.repo} on ${done.branch}: ${done.link}`);
-      }
-      return reply(400, "action must be export, publish, import, add_to_team_library, list_team_library, import_from_team_library or publish_to_repo.");
+      return reply(400, "action must be export, publish, import, add_to_team_library, list_team_library, or import_from_team_library.");
     } catch (error) {
       const known = refusal(error);
       if (!known) throw error;

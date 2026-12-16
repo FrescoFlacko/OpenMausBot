@@ -1,9 +1,10 @@
 // A Team Cloud's shared connections and AI, as its team's admins see them on the Admin's Team admin pages.
 // Security invariant: names, states and the identities the providers report only; never a key, token, header or
 // environment value, nor any part of an MCP URL but its host.
-import type { ConnectorServiceState } from "./composio.ts";
 import type { ProviderSnapshot } from "./contracts.ts";
-import type { VaultProviderFailure } from "./vault-failure.ts";
+
+/** Why a linked password manager is not working, as a fixed class for the Admin's report. */
+type VaultProviderFailure = "refused" | "rate-limited" | "cant-connect" | "unavailable" | "unreadable";
 
 export const CLOUD_TEAM_ADMIN_PATH = "/api/cloud/team/admin";
 
@@ -67,7 +68,6 @@ export interface TeamAdminSummary {
 type ListedMcp = { name: string; enabled?: boolean; url?: string; type?: string; command?: string; headerKeys?: string[]; envKeys?: string[]; auth?: string };
 
 export function teamAdminSummary(input: {
-  apps: Record<string, ConnectorServiceState> | null;
   mcp: readonly ListedMcp[];
   status: Record<string, unknown>;
   engines: readonly { instanceId: string; name: string; snapshot: ProviderSnapshot | undefined | null }[];
@@ -78,12 +78,7 @@ export function teamAdminSummary(input: {
   };
   return {
     v: 1,
-    apps: {
-      available: input.apps !== null,
-      services: Object.entries(input.apps ?? {}).filter(([, state]) => state.connected || state.pending || state.accounts.length > 0).map(([slug, state]) => ({
-        slug, status: state.status, accounts: state.accounts.map((account) => ({ id: account.id, alias: account.alias?.trim() || null, status: account.status })),
-      })),
-    },
+    apps: { available: false, services: [] },
     mcp: input.mcp.map((server) => ({
       name: server.name,
       transport: server.url ? (server.type === "sse" ? "sse" : "http") : "stdio",

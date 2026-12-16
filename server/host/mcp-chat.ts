@@ -1,5 +1,5 @@
 // MCP servers from the chat: the mcp_server route for one bot in one conversation, the card a change waits on below Full
-// access, the Sign in card, and the servers as Settings lists them.
+// access, and the servers as Settings lists them.
 import { existsSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 
@@ -11,22 +11,20 @@ import type { ManagedDesktopPolicy } from "../managed-policy.ts";
 import { mcpOAuthRedirectUri, type McpOAuthManager } from "../mcp-oauth.ts";
 import type { LentMcp } from "../lent-mcp.ts";
 import { listMcpServers } from "../mcp-registry.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { applyMcpChange, otherBotsGiven, showMcpActivity, type InternalMcpDeps } from "../routes/internal-mcp.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { workspaceDir } from "../workspace.ts";
 import type { McpConfig } from "./mcp-config.ts";
 import { McpRequestService } from "./mcp-requests.ts";
 import type { McpServersHost } from "./mcp-servers-host.ts";
-import { createMcpSignInCards } from "./mcp-sign-in-cards.ts";
 import type { SecretCards } from "./secret-cards.ts";
-import type { TeamConnectionsHost } from "./team-connections-host.ts";
 
 export interface McpChatDeps {
   store: Store;
   cfg: AppConfig;
   mcpOAuth: McpOAuthManager;
-  teamConnections: TeamConnectionsHost;
+  /** The turn acts for someone who may change the shared servers: anyone off a Team Cloud, an owner or admin on one. */
+  actsForAdmin(threadId: string, generation?: string): boolean;
   mcpServersHost: McpServersHost;
   managedPolicy: ManagedDesktopPolicy;
   /** Built after this module, so read when used. */
@@ -36,13 +34,10 @@ export interface McpChatDeps {
   teamCloud: boolean;
   threadLanguage(threadId: string): string | undefined;
   answerCardNode(threadId: string, messageId: string, text: string): boolean;
-  followCard(threadId: string, from: string, to: string): void;
   fullAccessForSource(botId: string, threadId: string): boolean;
   cloudGuestDriven(threadId: string): boolean;
   liveTurnByThread: ReadonlyMap<string, string>;
   broadcast(payload: Record<string, unknown>): void;
-  publicOrigins(): ReadonlyArray<string | null | undefined>;
-  threadVisible(auth: RequestAuth, threadId: string): boolean;
   /** MCP servers that run on a computer lent here. Built after this module, so read when used. */
   lending?(): Pick<LentMcp, "place" | "principal" | "given">;
 }
@@ -50,7 +45,7 @@ export interface McpChatDeps {
 const mcpServerUrl = (server: object) => ("url" in server && typeof server.url === "string" ? server.url : undefined);
 
 export function createMcpChat(deps: McpChatDeps) {
-  const { store, cfg, mcpOAuth, teamConnections, mcpServersHost, managedPolicy, threadLanguage, answerCardNode, fullAccessForSource, cloudGuestDriven, liveTurnByThread, broadcast } = deps;
+  const { store, cfg, mcpOAuth, mcpServersHost, managedPolicy, threadLanguage, answerCardNode, fullAccessForSource, cloudGuestDriven, liveTurnByThread, broadcast } = deps;
   const mcpRequests = new McpRequestService({
     store, teamCloud: deps.teamCloud, language: threadLanguage,
     apply: async (request, fields) => {
@@ -59,20 +54,6 @@ export function createMcpChat(deps: McpChatDeps) {
     },
     answer: answerCardNode,
     decide: (row) => appendDecision(DATA_DIR, { ...row, botName: store.bot(row.botId)?.name, tool: "mcp_server", source: row.decision === "card-shown" ? "no-grant" : "user" }),
-  });
-
-  const mcpSignInCards = createMcpSignInCards({
-    store, cfg: () => cfg, mcpOAuth,
-    personal: () => teamConnections.personMcp(),
-    turnPerson: (threadId) => teamConnections.turnPerson(threadId),
-    oauthFor: (person) => teamConnections.people.oauth(person),
-    personName: (person) => teamConnections.nameOf(person),
-    publicOrigins: deps.publicOrigins,
-    language: threadLanguage,
-    answer: answerCardNode,
-    followCard: deps.followCard,
-    threadVisible: deps.threadVisible,
-    changed: () => broadcast({ kind: "mcp.changed" }),
   });
 
   async function resolveAndSendMcp(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean> {
@@ -90,16 +71,12 @@ export function createMcpChat(deps: McpChatDeps) {
       sender, threadId,
       fullAccess: () => fullAccessForSource(sender.id, threadId),
       guestDriven: () => cloudGuestDriven(threadId),
-      teamAdmin: () => teamConnections.actsForAdmin(threadId, generation),
+      teamAdmin: () => deps.actsForAdmin(threadId, generation),
       canUse: (name) => canUseMcpServer(sender.toolScope, name),
-      config: deps.mcpConfig(), cfg: () => cfg, personal: () => teamConnections.personMcp(),
+      config: deps.mcpConfig(), cfg: () => cfg, personal: () => [],
       authState: (name, url) => mcpOAuth.authState(name, url),
       managedBy: mcpManagedBy, policyRefusal: mcpPolicyRefusal, addRefusal: () => managedPolicy.botMcpRefusal(),
       signOut: async (name, url) => { await mcpOAuth.signOut(name, url); broadcast({ kind: "mcp.changed" }); },
-      testAs: (name, url) => {
-        const person = teamConnections.turnPerson(threadId, generation);
-        return person ? teamConnections.people.connection(person, name, url) : null;
-      },
       redeem: (body, server) => deps.secretCards().redeemMcpServer(body, sender.id, threadId, server),
       addToBotList: (name) => { const bot = store.bot(sender.id); if (bot?.mcpServers) store.patchBot(bot.id, { mcpServers: [...new Set([...bot.mcpServers, name])] }); },
       botAdd: (current, body) => mcpServersHost.botAdd(current, body, sender.id),
@@ -114,7 +91,7 @@ export function createMcpChat(deps: McpChatDeps) {
           (mcpServersHost.given(bot).includes(name) || Boolean(lent?.given(bot).includes(name))) && canUseMcpServer(bot.toolScope, name));
       },
       requestApproval: ({ action, name, subtitle, targetHash, fields }) => mcpRequests.propose({ action, name, botId: sender.id, threadId, targetHash }, subtitle, fields, from),
-      requestSignIn: (name, server) => mcpSignInCards.request({ bot: sender, threadId, ...(from ? { from } : {}) }, name, server),
+      requestSignIn: (name) => ({ status: 409, error: `Signing in to ${name} from the chat is not available in this app.` }),
       ...lentDeps(sender, threadId, generation),
     };
   }
@@ -148,5 +125,5 @@ export function createMcpChat(deps: McpChatDeps) {
     return managedPolicy.mcpAllowed(name, mcpServerUrl(server), "bot" in server && Boolean(server.bot)) ? undefined : managedPolicy.current()?.organizationName;
   }
 
-  return { mcpRequests, mcpSignInCards, mcpServerDeps, resolveAndSendMcp, mcpServerResponse, mcpPolicyRefusal };
+  return { mcpRequests, mcpServerDeps, resolveAndSendMcp, mcpServerResponse, mcpPolicyRefusal };
 }

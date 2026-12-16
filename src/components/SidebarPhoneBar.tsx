@@ -1,4 +1,4 @@
-import { Blocks, FolderOpen, Hamburger, LayoutGrid, Search, UsersRound, X, Zap } from "lucide-react";
+import { FolderOpen, Hamburger, LayoutGrid, Search, UsersRound, X, Zap } from "lucide-react";
 
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
@@ -13,7 +13,7 @@ import { UpdateIndicator } from "./UpdateIndicator";
 
 /** The phone's bottom bar: a round button for the tools that are rows in the desktop sidebar, and a search pill. */
 export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (query: string) => void }) {
-  const { activeView, pluginsOpen } = useStoreSelector((state) => ({ activeView: state.activeView, pluginsOpen: state.pluginsOpen }), sameFields);
+  const { activeView } = useStoreSelector((state) => ({ activeView: state.activeView }), sameFields);
   const dispatch = useStoreDispatch();
   const automationsNeedYou = useAutomationsNeedYou();
   const filesReady = useCloudFilesReady();
@@ -41,13 +41,6 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
       active: activeView === "files",
       onSelect: () => dispatch({ type: "showFiles" }),
     }] : []),
-    {
-      key: "apps",
-      label: t("sidebar.nav.apps"),
-      icon: <Blocks size={18} />,
-      active: pluginsOpen,
-      onSelect: () => dispatch({ type: "togglePlugins", open: true }),
-    },
     ...(skillBurger ? [{
       key: "skill-burgers",
       label: t("skillBurger.list.title"),

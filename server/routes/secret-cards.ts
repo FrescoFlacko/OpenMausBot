@@ -6,7 +6,7 @@ import { userError } from "../user-errors.ts";
 import { credentialResumeOutcome } from "../../shared/credential-request.ts";
 import type { SecretCards } from "../host/secret-cards.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { VAULT_VALUE_BODY_MAX_BYTES } from "../vault/value-limits.ts";
+import { VAULT_VALUE_BODY_MAX_BYTES } from "../secret-limits.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 /** Whose a conversation is, for who may type a secret into its card. */

@@ -174,7 +174,7 @@ const computersCheck: SelfCheck = {
       lines: computers.map((computer) => computer.online
         ? `${computer.name}: connected.`
         : `${computer.name}: not connected${computer.lastSeenAt ? `, last seen ${ago(now - computer.lastSeenAt)}` : ""}.`),
-      ...(offline.length ? { instruction: `Open OpenMausBot on that computer and check it is awake and online; ${placePath("page:devices")} shows its link.` } : {}),
+      ...(offline.length ? { instruction: `Open OpenMausBot on that computer and check it is awake and online; ${placePath("page:app")} shows its link.` } : {}),
     };
   },
 };
@@ -192,7 +192,7 @@ const placesCheck: SelfCheck = {
         ? `${place.name} (${place.kind}): the app no longer lists it.`
         : place.seen === undefined ? `${place.name} (${place.kind}): the app could not read it yet.`
           : `${place.name} (${place.kind}): last reached ${ago(now - place.seen)}.`),
-      ...(places.some(stale) ? { instruction: `Open the desktop app: it reaches each place again, and ${placePath("page:devices")} shows any that needs signing in again.` } : {}),
+      ...(places.some(stale) ? { instruction: `Open the desktop app: it reaches each place again, and ${placePath("page:app")} shows any that needs signing in again.` } : {}),
     };
   },
 };

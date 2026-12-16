@@ -17,13 +17,11 @@ import {
   LogOut,
   Megaphone,
   MessageSquare,
-  QrCode,
   Sparkles,
   FolderTree,
   Hamburger,
   RefreshCw,
   Settings as SettingsIcon,
-  Smartphone,
   UserPlus,
   UserRound,
   UsersRound,
@@ -32,7 +30,6 @@ import {
 
 import { accountMenuItems, AccountsSheet, useAccounts } from "./AccountMenu";
 import { accountLine, useAccountSummary } from "./settings/account-summary";
-import { usePhonePlaceState, type PhonePlaceState } from "./settings/phone-status";
 import { useSettingsPlace } from "./settings/settings-place";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
@@ -48,10 +45,9 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
-import { api, type Action, type AppSettingsSection } from "@/state/store";
+import { api, type AppSettingsSection } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { serverCheckPhase, serverUpdateRow, type ServerUpdateCheck, type ServerUpdatePhase } from "@/lib/server-update";
-import type { CloudAccountBridge } from "../../electron/cloud-account.mjs";
 import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
 import { cloudColor } from "@/lib/cloud-look";
@@ -60,7 +56,6 @@ import { includedUsePercent, meterPercent, resetLine } from "@/lib/usage-meter";
 import type { CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials, profileLabel } from "@/lib/profile-name";
-import { useCloudPhoneDestination } from "./devices/cloud-phone-destination";
 import type { LocaleKey } from "@/locales";
 import { useTeamPeople } from "@/state/team-people";
 import { useTeamInviteLink } from "./InvitePeople";
@@ -70,14 +65,8 @@ import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { shortcutLabel } from "./ShortcutHint";
 import { useOtherServerName } from "@/lib/other-server"; import { useFeature } from "@/lib/use-feature";
 import { isOwnerOrAdmin, profileForSession, readSessionState, type SessionState } from "@/lib/session";
-import {
-  phonePairingSettingsAction,
-  phonePairNowAction,
-  type PhoneDestination,
-} from "@/lib/phone-pairing";
 
 export { profileInitials, profileLabel };
-export { useCloudPhoneDestination };
 
 export type UpdatePhase =
   | UpdaterState["status"]
@@ -258,44 +247,6 @@ export function useServerUpdateItem(enabled: boolean): UpdateEntry | null {
   };
 }
 
-export function selectPhoneDestination(destination: PhoneDestination, { bridge, dispatch }: { bridge?: Pick<CloudAccountBridge, "connectHomeForPhone">; dispatch: (action: Action) => void }): void {
-  if (destination.id !== "cloud" || !bridge) {
-    dispatch(phonePairingSettingsAction());
-    return;
-  }
-  void bridge.connectHomeForPhone().catch(() => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" }));
-}
-
-/** The menu row's line under Devices: where a phone goes and how it is doing there, in a few words. */
-export function phoneDevicesSubtitle(state: PhonePlaceState, place: string): string {
-  switch (state.kind) {
-    case "paired": return t("sidebar.menu.phoneDevices.paired", { count: state.count, place });
-    case "attention": return t("sidebar.menu.phoneDevices.attention", { place });
-    case "managed": return t("policy.managedBy", { organization: state.organization });
-    case "chat-only": return t("remote.serverPairing.scope.client");
-    case "portal": return t("sidebar.menu.phoneDevices.portal");
-    default: return t("sidebar.menu.phoneDevices.notSetUp", { place });
-  }
-}
-
-export function phoneDevicesItem(state: PhonePlaceState, place: string, onSelect: () => void): SidebarMenuItem {
-  const dot = state.kind === "paired" && state.connected ? "bg-success" : state.kind === "attention" ? "bg-warning" : null;
-  return {
-    key: "phone-devices",
-    label: t("settings.page.devices"),
-    subtitle: phoneDevicesSubtitle(state, place),
-    icon: <Smartphone size={16} />,
-    trailing: dot ? <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", dot)} /> : undefined,
-    onSelect,
-  };
-}
-
-/** Under Devices: straight to the code a phone scans. Not where this place can't pair a phone. */
-export function connectPhoneItem(state: PhonePlaceState, onSelect: () => void): SidebarMenuItem | null {
-  if (state.kind === "managed" || state.kind === "chat-only" || state.kind === "portal") return null;
-  return { key: "connect-phone", label: t("sidebar.menu.connectPhone"), icon: <QrCode size={16} />, onSelect };
-}
-
 export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onCreateTeam, onFiles, onSkillBurgers, onTeamFiles, archived }: {
   activeView: string;
   automationsNeedYou: boolean;
@@ -446,11 +397,9 @@ export function helpMenuItems({ update, onShortcuts, onAbout, onHelp, onFeedback
   ];
 }
 
-/** One menu for Simple, Advanced and phone width: your account, Devices and Settings, Simple's own places to go,
+/** One menu for Simple, Advanced and phone width: your account and Settings, Simple's own places to go,
  * then Plan & billing and Help, with any other accounts and Sign out last. A ready update is raised to the top. */
 export function profileMenuItems({
-  phone,
-  connectPhone = null,
   update,
   updateTop = null,
   move = [],
@@ -471,9 +420,6 @@ export function profileMenuItems({
   signOutElsewhere = null,
   sidebarShortcuts = false,
 }: {
-  phone: SidebarMenuItem | null;
-  /** Connect your phone, right under Devices */
-  connectPhone?: SidebarMenuItem | null;
   update: SidebarMenuItem | null;
   updateTop?: { label: string; action: string } | null;
   /** the move to My Cloud's own rows, first of all (AccountMove) */
@@ -526,11 +472,9 @@ export function profileMenuItems({
         trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: signOutElsewhere.open }]
       : accounts.filter((item) => item.key === "accounts-sign-out"))];
   // Plan & billing follows Settings (Simple's own places sit between them); both modes end with Help, then Sign out.
-  // One phone row: "Connect your phone" while none is set up, Devices once there is something to manage.
-  const devices = connectPhone ? null : phone;
   const groups = simple
-    ? [move, present(raised), present(account, inviting), present(devices, connectPhone, settings), simple.tools, present(plan, switchPlace), present(news, support), out]
-    : [move, present(raised), present(account, inviting), present(devices, connectPhone, settings, plan), present(switchPlace, news, support), out];
+    ? [move, present(raised), present(account, inviting), present(settings), simple.tools, present(plan, switchPlace), present(news, support), out]
+    : [move, present(raised), present(account, inviting), present(settings, plan), present(switchPlace, news, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));
 }
@@ -643,11 +587,9 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const hasTeam = teamName !== null;
   const dispatch = useStoreDispatch();
   const simple = account !== undefined;
-  const [menuOpen, setMenuOpen] = useState(false);
   const advancedMode = useAdvancedMode(), skillBurger = useFeature("skillBurger");
   const teamRole = useTeamPeople()?.me?.role, invite = useTeamInviteLink();
   const automationsNeedYou = useAutomationsNeedYou();
-  const phoneState = usePhonePlaceState(menuOpen);
   const place = useSettingsPlace();
   const summary = useAccountSummary();
   const update = useUpdateEntry(cloudHome);
@@ -667,13 +609,11 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const filesReady = useCloudFilesReady();
   const desktop = Boolean(window.ogb);
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
-  const move = useAccountMove(cloudHome, { onOpen: () => openSettings("plan"), onPairPhone: () => dispatch(phonePairingSettingsAction()) });
+  const move = useAccountMove(cloudHome, { onOpen: () => openSettings("plan") });
   const accounts = useAccounts();
   const openSource = desktop && !window.ogb?.cloudAccount && !window.ogb?.cloudPlan;
 
   const items = profileMenuItems({
-    phone: remote ? null : phoneDevicesItem(phoneState, place.name, () => openSettings("phone")),
-    connectPhone: remote ? null : connectPhoneItem(phoneState, () => dispatch(phonePairNowAction())),
     update: update?.item ?? null,
     updateTop: simpleUpdateTop(update),
     move: move.items,
@@ -738,7 +678,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         width={272}
         items={items}
         ariaLabel={name}
-        onOpenChange={setMenuOpen}
         triggerClassName={iconOnly || simple ? cn("shrink-0", circle || simple ? "rounded-full" : "rounded-xl") : "w-full"}
         triggerTitle={iconOnly || simple ? label : undefined}
         triggerLabel={label}

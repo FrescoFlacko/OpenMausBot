@@ -39,7 +39,6 @@ export interface ReportedBot {
   effort?: string;
   variant?: string;
   health?: string;
-  apps?: string;
 }
 
 export interface DevsReportInput {
@@ -144,7 +143,6 @@ function diagnose(input: DevsReportInput, redact: (text: string) => string): str
   for (const bot of input.bots) {
     lines.push(`Bot: ${bot.name} (${bot.id})`, `  Engine: ${bot.engine} (${bot.instanceId}), model ${bot.model || "default"}${bot.effort ? `, effort ${bot.effort}` : ""}${bot.variant ? `, variant ${bot.variant}` : ""}`);
     if (bot.health) lines.push(`  Engine status: ${bot.health}`);
-    if (bot.apps) lines.push(`  Connected apps: ${bot.apps}`);
   }
   lines.push("", "## Recent problems in this conversation, newest last");
   const problems = input.problems.slice(-DEVS_REPORT_LIMITS.problems).map((line) => oneLine(redact(line), DEVS_REPORT_LIMITS.problemChars));

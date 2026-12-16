@@ -27,8 +27,7 @@
 // until the move goes on or (My Cloud's hold) lapses, or between the two switch steps, from where the move only goes
 // forward. Between moves it is live in exactly one, and a try always finishes (bot-moves.test.ts, "the invariant").
 import type { BotMovedTo } from "../shared/wire.ts";
-import { peerKey } from "./bot-link/protocol.ts";
-import type { AppTriggerManager } from "./app-triggers.ts";
+import { peerKey } from "./linked-ids.ts";
 import type { Arrivals, ArrivedFacts, MovedAutomation, StaysOnCloud } from "./move-back.ts";
 import type { RoutineManager } from "./routines.ts";
 import type { BotRecord, GroupRecord } from "./store.ts";
@@ -57,7 +56,6 @@ export interface BotMovesDeps {
     bots?: readonly BotRecord[]; groups?: ReadonlyArray<Pick<GroupRecord, "id" | "memberIds" | "dm">>; patchGroup?(id: string, patch: { memberIds: string[] }): unknown };
   routines(): Pick<RoutineManager, "listRoutines" | "update" | "removeForBot"> | null;
   webhooks(): Pick<WebhookManager, "list" | "update"> | null;
-  appEvents(): Pick<AppTriggerManager, "list" | "update"> | null;
   waits(): Pick<WaitManager, "all" | "cancel"> | null;
   /** A turn or a routine run of this bot is going. */
   busy(botId: string): boolean;
@@ -129,17 +127,15 @@ export function createBotMoves(deps: BotMovesDeps) {
   const automations = (botId: string) => [
     ...(deps.routines()?.listRoutines() ?? []).filter((routine) => routine.botId === botId).map((routine) => ({ key: `routine:${routine.id}`, on: routine.enabled })),
     ...(deps.webhooks()?.list() ?? []).filter((hook) => hook.botId === botId).map((hook) => ({ key: `webhook:${hook.id}`, on: hook.enabled })),
-    ...(deps.appEvents()?.list() ?? []).filter((trigger) => trigger.botId === botId).map((trigger) => ({ key: `app-event:${trigger.id}`, on: trigger.enabled })),
   ];
   async function switchTo(key: string, on: boolean): Promise<void> {
     const [kind, id] = key.split(":") as [string, string];
     if (kind === "routine") deps.routines()?.update(id, { enabled: on });
     else if (kind === "webhook") deps.webhooks()?.update(id, { enabled: on });
-    else if (kind === "app-event") await deps.appEvents()?.update(id, { enabled: on });
   }
   /** Each kind's keeper is there to switch these back on: none is dropped unswitched while the server starts. */
   const ready = (keys: readonly string[]) => keys.every((key) => (key.startsWith("routine:") ? deps.routines() : key.startsWith("webhook:") ? deps.webhooks()
-    : key.startsWith("app-event:") ? deps.appEvents() : true) !== null);
+    : true) !== null);
   const movedOf = (bot: BotRecord | null | undefined): Held | undefined => (bot as (BotRecord & { movedTo?: Held }) | null | undefined)?.movedTo;
   const cancelWaits = (botId: string) => {
     const waits = deps.waits();
@@ -220,7 +216,7 @@ export function createBotMoves(deps: BotMovesDeps) {
     const keys = new Set(on);
     const routines = named(deps.routines()?.listRoutines(), bot.id, keys, "routine");
     const webhooks = named(deps.webhooks()?.list(), bot.id, keys, "webhook");
-    const appEvents = named(deps.appEvents()?.list(), bot.id, keys, "app-event");
+    const appEvents: MovedAutomation[] = [];
     const mcpServers = guarded ? newCommandServers(bot, held.had) : [];
     return { v: 1, from: held.team, hold: held.at, at: now(), place: selfKind,
       on: { routines, webhooks: guarded ? [] : webhooks, appEvents: guarded ? [] : appEvents },
@@ -321,7 +317,6 @@ export function createBotMoves(deps: BotMovesDeps) {
       switchOffServers(bot, facts.offHere.mcpServers);
       for (const routine of facts.on.routines) await switchTo(`routine:${routine.id}`, true);
       for (const hook of facts.on.webhooks) await switchTo(`webhook:${hook.id}`, true);
-      for (const trigger of facts.on.appEvents) await switchTo(`app-event:${trigger.id}`, true);
       set(botId, undefined, { hidden: held.archived ?? false });
       return { arrived: facts };
     },

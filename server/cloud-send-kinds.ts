@@ -12,13 +12,11 @@ import { z } from "zod";
 import { BOT_PARTS, EMPTY, MOVE_BOT_PARTS, itemKey } from "../electron/cloud-send-parts.mjs";
 import { DEFAULT_BOT_COLOR } from "../shared/default-bot.ts";
 import type { MoveKind } from "../electron/cloud-send-parts.mjs";
-import type { AppTrigger } from "../shared/app-triggers.ts";
 import { canonicalJson } from "../shared/package-format.ts";
 import { isSkillName } from "../shared/skill-md.ts";
 import { EFFORT_LEVELS, type InstalledPlaybook, type InstalledPackageMetadata } from "../shared/wire.ts";
 import { isModelVariant } from "./contracts.ts";
 import type { WebhookTrigger } from "../shared/webhooks.ts";
-import type { AppTriggerManager } from "./app-triggers.ts";
 import type { CalendarCall, CalendarCallManager } from "./calendar-calls.ts";
 import type { CloudOwner } from "./cloud-owner-lines.ts";
 import { partHash, type CloudSendItem } from "./cloud-send.ts";
@@ -50,7 +48,6 @@ const ROUTINE_FIELDS = ["name", "prompt", "target", "botId", "botIds", "groupId"
   "overlap", "runOnStartup", "pushLine", "sourceThreadId", "resultsThreadId", "createdAt", "checks", "access", "deliver"] as const;
 const CALL_FIELDS = ["name", "description", "botIds", "schedule", "durationMinutes", "attachments", "roomId", "createdAt"] as const;
 const WEBHOOK_FIELDS = ["name", "prompt", "botId", "runOn", "delivery", "groupId", "eventTypes", "payloadFilter", "maxPendingRuns", "sameConversation", "resultsThreadId", "createdAt"] as const;
-const APP_EVENT_FIELDS = ["name", "prompt", "botId", "runOn", "app", "event", "accountId", "config", "filter", "sourceThreadId", "sameConversation"] as const;
 /** Prose that may name this computer's data folder. */
 const TEXTS = ["prompt", "description", "output", "error"] as const;
 export const MOVE_BOT_FIELDS: readonly string[] = Object.values(MOVE_BOT_PARTS).flat();
@@ -61,7 +58,6 @@ export interface MoveKindsDeps {
   routines(): Pick<RoutineManager, "listRoutines" | "listRuns" | "adopt"> | null;
   calls(): Pick<CalendarCallManager, "list" | "adopt"> | null;
   webhooks(): Pick<WebhookManager, "list" | "adopt"> | null;
-  appEvents(): Pick<AppTriggerManager, "list" | "adopt" | "remove" | "service"> | null;
   /** The person's Claude Code skills while this server uses them where they are; a move keeps them as imported skills. */
   claudeCodeSkills(): ImportedSkillInput[];
   instanceExists(id: string): boolean;
@@ -179,23 +175,19 @@ export function moveItems(deps: MoveKindsDeps, bots: ReadonlySet<string>, only?:
   for (const webhook of deps.webhooks()?.list() ?? []) {
     if (bots.has(webhook.botId)) add("webhook", webhook.id, webhook.name, { def: definitionHash(webhook, WEBHOOK_FIELDS, deps.dataDir) }, webhook.botId);
   }
-  for (const trigger of deps.appEvents()?.list() ?? []) {
-    if (bots.has(trigger.botId)) add("app-event", trigger.id, trigger.name, { def: definitionHash(trigger, APP_EVENT_FIELDS, deps.dataDir) }, trigger.botId);
-  }
   for (const skill of importedSkills(deps)) add("imported-skill", skill.name, skill.name, { files: importedSkillHash(skill) });
   for (const { entry } of librarySkills()) add("library-skill", entry.name, entry.name, { text: entry.sha256.slice(0, 24) || EMPTY, state: entry.reviewState });
   return items;
 }
 
 /** The bot has an automation here the person set up: a routine that names it (one of several bots included) other than
- * the watch as it was made, a call it is in, a webhook or an app event of its own. A move or a copy counts it as in use,
+ * the watch as it was made, a call it is in, or a webhook of its own. A move or a copy counts it as in use,
  * so the automation goes with all its bots; otherwise an automation of a bot nobody wrote to would never go, and
  * nothing would say so. */
-export function automatedBot(deps: Pick<MoveKindsDeps, "routines"> & Partial<Pick<MoveKindsDeps, "calls" | "webhooks" | "appEvents">>, botId: string): boolean {
+export function automatedBot(deps: Pick<MoveKindsDeps, "routines"> & Partial<Pick<MoveKindsDeps, "calls" | "webhooks">>, botId: string): boolean {
   return (deps.routines()?.listRoutines() ?? []).some((routine) => routineBots(routine).includes(botId) && !watchAsMade(routine))
     || (deps.calls?.()?.list() ?? []).some((call) => call.botIds.includes(botId))
-    || (deps.webhooks?.()?.list() ?? []).some((webhook) => webhook.botId === botId)
-    || (deps.appEvents?.()?.list() ?? []).some((trigger) => trigger.botId === botId);
+    || (deps.webhooks?.()?.list() ?? []).some((webhook) => webhook.botId === botId);
 }
 
 /** Each automation here and whether it is on, for the switch that turns on there what was on here; `bot`: that bot's
@@ -206,7 +198,6 @@ export function automationSwitches(deps: MoveKindsDeps, bot?: string): Array<{ k
     ...(deps.routines()?.listRoutines() ?? []).map((routine) => ({ key: itemKey.moved("routine", routine.id), on: routine.enabled })),
     ...(deps.calls()?.list() ?? []).map((call) => ({ key: itemKey.moved("call", call.id), on: call.nextRunAt !== null })),
     ...(deps.webhooks()?.list() ?? []).map((webhook) => ({ key: itemKey.moved("webhook", webhook.id), on: webhook.enabled })),
-    ...(deps.appEvents()?.list() ?? []).map((trigger) => ({ key: itemKey.moved("app-event", trigger.id), on: trigger.enabled })),
   ];
 }
 
@@ -238,7 +229,6 @@ export function kindRecord(deps: MoveKindsDeps, kind: Kind, id: string): { recor
   }
   if (kind === "call") { const call = deps.calls()?.list().find((candidate) => candidate.id === id); return call ? { record: call } : null; }
   if (kind === "webhook") { const webhook = deps.webhooks()?.list().find((candidate) => candidate.id === id); return webhook ? { record: webhook } : null; }
-  if (kind === "app-event") { const trigger = deps.appEvents()?.list().find((candidate) => candidate.id === id); return trigger ? { record: trigger } : null; }
   if (kind === "imported-skill") { const skill = importedSkills(deps).find((candidate) => candidate.name === id); return skill ? { record: skill } : null; }
   const skill = librarySkills().find((candidate) => candidate.entry.name === id);
   return skill ? { record: skill } : null;
@@ -309,7 +299,7 @@ function placeUntouched(deps: MoveKindsDeps, arriving: string, bringing: readonl
   // A room the person made here is use too.
   if ((deps.store.groups ?? []).some((group) => !group.dm)) return false;
   if ((deps.routines()?.listRoutines() ?? []).some((routine) => !watchAsMade(routine)) || (deps.calls()?.list() ?? []).length > 0
-    || (deps.webhooks()?.list() ?? []).length > 0 || (deps.appEvents()?.list() ?? []).length > 0) return false;
+    || (deps.webhooks()?.list() ?? []).length > 0) return false;
   const brought = new Set([...bringing, ...Object.keys(copiedBots(deps.dataDir))]);
   return deps.store.bots.every((bot) => bot.id === starter.id || bot.id === arriving || (brought.has(bot.id) && !spokenTo(deps.store, bot)));
 }
@@ -421,15 +411,6 @@ async function adopt(deps: MoveKindsDeps, kind: Kind, id: string, raw: unknown, 
     webhooks.adopt({ ...rebased(raw as unknown as WebhookTrigger, from, deps.dataDir), id });
     return;
   }
-  if (kind === "app-event") {
-    const triggers = deps.appEvents() ?? refuse(503, "My Cloud's app events are not ready yet.");
-    const service = triggers.service();
-    if (!service.available) refuse(409, service.reason === "self-hosted"
-      ? "This app automation stays on the computer it came from: My Cloud uses its own Composio key, so it cannot watch apps. Use a schedule or a webhook here instead."
-      : "This app automation stays on the computer it came from: connected apps are not set up on My Cloud. Set them up here, then make it again.", true);
-    await triggers.adopt({ ...rebased(raw as unknown as AppTrigger, from, deps.dataDir), id });
-    return;
-  }
   if (kind === "imported-skill") {
     const parsed = importedSkillSchema.safeParse(raw);
     if (!parsed.success || parsed.data.name !== id) refuse(400, "send the skill's files as this computer holds them");
@@ -460,7 +441,6 @@ function holds(deps: MoveKindsDeps, kind: Kind, id: string): boolean {
   if (kind === "routine") return (deps.routines()?.listRoutines() ?? []).some((routine) => routine.id === id);
   if (kind === "call") return (deps.calls()?.list() ?? []).some((call) => call.id === id);
   if (kind === "webhook") return (deps.webhooks()?.list() ?? []).some((webhook) => webhook.id === id);
-  if (kind === "app-event") return (deps.appEvents()?.list() ?? []).some((trigger) => trigger.id === id);
   if (kind === "imported-skill") return Object.hasOwn(readImportedSkills(), id) || existsSync(join(IMPORTED_SKILLS_DIR, id));
   if (kind === "library-skill") return Object.hasOwn(readSkillLibraryIndex(), id) || existsSync(librarySkillDirectory(skillsLibraryRoot(), id));
   return false;
@@ -502,12 +482,6 @@ export async function moveKindsRoute(deps: MoveKindsDeps, context: RouteContext)
       if (body.data.absent && holds(deps, key.kind, key.id)) { json(res, 409, { error: "My Cloud has its own of this already.", held: true }); return true; }
       await adopt(deps, key.kind, key.id, body.data.record, body.data.runs, body.data.dataDir, owner, { computer: body.data.computer, defaultBot: body.data.sourceDefault, copy: body.data.copy, first: body.data.first, bringing: body.data.bringing, owns: body.data.owned === true });
       json(res, 200, { v: 1, ok: true });
-      return true;
-    }
-    if (method === "DELETE") {
-      const key = parseKey(url.searchParams.get("key"));
-      if (key?.kind !== "app-event") { json(res, 400, { error: "only an app event My Cloud now collects is let go of here" }); return true; }
-      json(res, 200, { v: 1, removed: await (deps.appEvents()?.remove(key.id) ?? false) });
       return true;
     }
     json(res, 405, { error: "method not allowed" });

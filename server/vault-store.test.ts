@@ -10,7 +10,7 @@ import { openSealedText, sealText } from "./sealed-text.ts";
 import { HeldSecrets, LOGINS_FILE, LOGINS_KEY_FILE, MEMBER_SECRETS_FILE, TEAM_READER, VaultStore, secretForms } from "./vault-store.ts";
 import { redactBotAuthored } from "./message-redaction.ts";
 import { parseTotpKey } from "./totp.ts";
-import { VAULT_VALUE_MAX_BYTES } from "./vault/value-limits.ts";
+import { VAULT_VALUE_MAX_BYTES } from "./secret-limits.ts";
 
 // Obvious fakes only: nothing here is anyone's real login.
 const PASSWORD = "fake-Pa55word&<\"quoted\">";

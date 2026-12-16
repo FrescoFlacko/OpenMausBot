@@ -8,15 +8,12 @@ import { t } from "@/lib/i18n";
 import { saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { api, ApiError, type OptionCardData } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { appWaitingLine } from "@/lib/app-automations";
-import { useAppTriggers } from "@/lib/app-triggers";
 import { useMinuteTick } from "@/lib/minute-tick";
 import { useAllAutomationActions } from "./automations/app-actions";
 
 // The editors live with the Automations page; a chat only loads one when Edit is pressed.
 const RoutineEditor = lazy(async () => ({ default: (await import("./RoutinesPage")).RoutineEditor }));
 const WebhookEditor = lazy(async () => ({ default: (await import("./WebhookTrigger")).WebhookEditor }));
-const AppEventEditor = lazy(async () => ({ default: (await import("./automations/AppEventEditor")).AppEventEditor }));
 
 const ACTION = "rounded-md px-1.5 py-0.5 font-medium hover:bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
 
@@ -25,17 +22,15 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
   const dispatch = useStoreDispatch();
   const actions = useAllAutomationActions();
   useMinuteTick();
-  const appTriggers = useAppTriggers();
   const [editing, setEditing] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState<string>();
   const ref = cardAutomation(card);
-  const appTrigger = ref?.kind === "app" ? appTriggers.triggers.find((trigger) => trigger.id === ref.id) : undefined;
   const { routine, webhook, routineRuns, routinesLoadState, botExists, targetBotName, visibleBots } = useStoreSelector((state) => {
     if (!ref) return { routine: undefined, webhook: undefined, routineRuns: state.routineRuns, routinesLoadState: state.routinesLoadState, botExists: false, targetBotName: undefined, visibleBots: undefined };
     const foundRoutine = ref.kind === "schedule" ? state.routines.find((entry) => entry.id === ref.id) : undefined;
     const foundWebhook = ref.kind === "webhook" ? state.webhooks.find((entry) => entry.id === ref.id) : undefined;
-    const targetBotId = foundRoutine?.botId ?? foundWebhook?.botId ?? appTrigger?.botId;
+    const targetBotId = foundRoutine?.botId ?? foundWebhook?.botId;
     const targetBot = targetBotId ? state.bots.find((bot) => bot.id === targetBotId) : undefined;
     return {
       routine: foundRoutine,
@@ -48,19 +43,17 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
     };
   }, sameFields);
   if (!ref) return null;
-  const targetBotId = routine?.botId ?? webhook?.botId ?? appTrigger?.botId;
+  const targetBotId = routine?.botId ?? webhook?.botId;
   const automation = automationFor(ref, {
     routines: routine ? [routine] : [],
     webhooks: webhook ? [webhook] : [],
-    appTriggers: appTrigger ? [appTrigger] : [],
     runs: routineRuns,
     bots: botExists && targetBotId ? [{ id: targetBotId }] : [],
   });
-  const fallbackName = card.routineRequest?.undo?.name ?? card.webhookRequest?.undo?.name ?? card.appTriggerRequest?.undo?.name ?? card.title;
+  const fallbackName = card.routineRequest?.undo?.name ?? card.webhookRequest?.undo?.name ?? card.title;
 
   if (card.undone || !automation) {
     if (!card.undone && ref.kind === "schedule" && routinesLoadState === "loading") return null;
-    if (!card.undone && ref.kind === "app" && !appTriggers.loaded) return null;
     return (
       <div data-trigger-card={ref.id} className="flex w-full max-w-[840px] items-center gap-2 text-[13px] text-ink-tertiary">
         {card.undone ? <Undo2 size={13} /> : <Zap size={13} />}
@@ -80,7 +73,7 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
   else if (status.state === "done") line = [statusWord(status), lastRan].filter(Boolean).join(" · ");
   else if (status.state === "needs-you") line = t("automations.needsYou", { reason: status.reason ?? "" });
   else if (lastRan) line = [lastRan, next && t("automations.next", { when: next })].filter(Boolean).join(" · ");
-  else line = firstRunLine(automation) ?? (next ? t("automations.card.next", { when: next }) : automation.appTrigger ? appWaitingLine(automation.appTrigger) : capital(t("automations.notRunYet")));
+  else line = firstRunLine(automation) ?? (next ? t("automations.card.next", { when: next }) : capital(t("automations.notRunYet")));
 
   const undo = () => {
     if (!threadId || !card.requestId || undoing) return;
@@ -114,7 +107,7 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
       {/* On the page, not in the transcript: the transcript's scroller would clip it and the composer would cover Save. */}
       {editing && createPortal(
         <Suspense fallback={null}>
-          {automation.kind === "app" ? <AppEventEditor trigger={automation.appTrigger} bots={visibleBots ?? []} onClose={() => setEditing(false)} /> : automation.kind === "schedule"
+          {automation.kind === "schedule"
             ? <RoutineEditor routine={routine} bots={visibleBots ?? []} plain onClose={() => setEditing(false)} />
             : <WebhookEditor webhook={webhook} bots={visibleBots ?? []} onClose={() => setEditing(false)} onCredential={(credential, id) => saveWebhookCredential(webhookCredentialStore(), id, credential)} />}
         </Suspense>,

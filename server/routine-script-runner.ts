@@ -10,7 +10,6 @@ import { Worker } from "node:worker_threads";
 import { appRefusal } from "./routine-script-globals.ts";
 import { boundedOutput, readResult, SCRIPT_MEMORY_MB, SCRIPT_TIMEOUT_MS, type ScriptInput, type ScriptOutcome, type ScriptTools } from "./routine-script.ts";
 import type { WorkerCall, WorkerEnd, WorkerReply, WorkerStart } from "./routine-script.worker.ts";
-import { appFrame } from "./skill-burger/executors.ts";
 
 /** Tool calls one run may have going at once; later ones wait for one to end. */
 export const SCRIPT_CALLS_AT_ONCE = 8;
@@ -108,22 +107,13 @@ function deadlineRun(deadline: CallDeadline, run: (signal: AbortSignal) => Promi
   });
 }
 
-function slugThatRuns(tool: string): string {
-  try {
-    return appFrame(tool, {}, undefined, 0).slug;
-  } catch {
-    return tool;
-  }
-}
-
 /** Why the call may not run, checked here on the server's thread whatever the program's thread let through; `known`,
  * the connected apps' toolkits, tells which app a slug belongs to. */
 export function callRefusal(uses: ReadonlySet<string>, call: Pick<WorkerCall, "tool" | "input">, known: readonly string[] = []): string | null {
   if (call.tool === "app") {
     const input = (call.input ?? {}) as Partial<AppInput>;
     if (typeof input.app !== "string" || typeof input.tool !== "string") return "tools.app needs the app and the tool.";
-    // The slug that really runs: a plain tool's name (gmail.search_emails) becomes its connected-app slug.
-    return appRefusal(uses, input.app, input.tool, known) ?? appRefusal(uses, input.app, slugThatRuns(input.tool), known);
+    return appRefusal(uses, input.app, input.tool, known);
   }
   return uses.has(call.tool) ? null : `This script was approved without ${call.tool}.`;
 }

@@ -14,11 +14,9 @@ import { greetingName } from "../../shared/greeting-name";
 import { followupText, type HelperFollowupFacts } from "../../shared/helper-followup";
 import { BotAvatar } from "./Avatar";
 import { joinedCorners, SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX } from "./chat-bubble";
-import { loadAppCards } from "./bot-settings/useBotApps";
 import { engineReady } from "./EngineLibrary";
 import { IntroChips } from "./HelperSetup";
 import { usePrefersReducedMotion } from "./mascot-clock";
-import { preloadConnectedApps } from "@/lib/connected-apps";
 
 /** How long after the part before each part arrives, when a first run has just landed here: the three lines, the typing
  * row, the follow-up and its chips. With no AI there is no typing row, and the follow-up comes `noAi` after the last line. */
@@ -55,27 +53,20 @@ function thinksWith(bot: Bot | undefined, instances: readonly InstanceInfo[]): H
 }
 
 interface Look {
-  apps: string[] | null;
-  phonePaired?: boolean;
   importFound?: boolean;
   settled: boolean;
 }
 
-/** A real look around, without asking an AI: the apps connected here, a paired phone, skills to bring in. Settles within
- * LOOK_MS; anything not known by then is left out. `deep` also looks for skills on this computer. */
+/** A real look around, without asking an AI: skills to bring in. Settles within LOOK_MS; anything not known by then is
+ * left out. `deep` looks for skills on this computer. */
 function useLookAround(deep: boolean): Look {
-  const [found, setFound] = useState<Look>({ apps: null, settled: false });
+  const [found, setFound] = useState<Look>({ settled: false });
   useEffect(() => {
     let active = true;
-    const apps = Promise.all([preloadConnectedApps(), loadAppCards()])
-      .then(([inventory, cards]) => Object.entries(inventory.services).filter(([, status]) => status.connected)
-        .map(([slug]) => cards.get(slug)?.label ?? slug))
-      .catch(() => null);
-    const phones = api<{ phones?: unknown[] }>("/api/phones").then((response) => (response.phones?.length ?? 0) > 0).catch(() => undefined);
     const look = deep && localSetupImport(false) ? detectSetupWithin(setupImportApi) : null;
     const timer = setTimeout(() => { if (active) setFound((now) => ({ ...now, settled: true })); }, LOOK_MS);
-    void Promise.all([apps, phones, look?.found ?? null]).then(([appNames, phonePaired, detection]) => {
-      if (active) setFound({ apps: appNames, phonePaired, importFound: Boolean(detection), settled: true });
+    void Promise.resolve(look?.found ?? null).then((detection) => {
+      if (active) setFound({ importFound: Boolean(detection), settled: true });
     });
     return () => {
       active = false;
@@ -151,13 +142,13 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
     asked.current = true;
     void api<{ message?: Message }>(`/api/bots/${encodeURIComponent(botId)}/helper-followup`, {
       method: "POST",
-      body: JSON.stringify({ threadId, ai, apps: look.apps ?? [] }),
+      body: JSON.stringify({ threadId, ai, apps: [] }),
     }).then((answer) => (answer.message?.helperFollowup ? setPosted(answer.message.helperFollowup) : setUnsaved(true)), () => setUnsaved(true));
-  }, [first, look.settled, look.apps, followup, botId, threadId, ai]);
+  }, [first, look.settled, followup, botId, threadId, ai]);
 
   // An intro from before follow-ups were written says what it sees, without saving it.
   const local: HelperFollowupFacts | null = look.settled && (unsaved || !(first || due))
-    ? { ai, apps: look.apps ?? [], bots: state.bots.filter((candidate) => !candidate.hidden && !candidate.defaultBot).length, routines: 0 }
+    ? { ai, apps: [], bots: state.bots.filter((candidate) => !candidate.hidden && !candidate.defaultBot).length, routines: 0 }
     : null;
   const said = followup?.helperFollowup ?? posted ?? local;
   const facts = said && connects !== undefined ? { connects, ...said } : said;
@@ -173,8 +164,6 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
     team: Boolean(state.config?.team),
     remote: typeof window !== "undefined" && window.ogb?.remoteClient?.active === true,
     promotions: promotionsEnabled(state.config),
-    appsConnected: Boolean(look.apps?.length),
-    phonePaired: look.phonePaired,
     importFound: look.importFound,
     notificationsOff: offersNotificationChip(notifications),
   });

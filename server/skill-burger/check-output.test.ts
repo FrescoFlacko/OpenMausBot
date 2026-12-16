@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
-import { createExecutors, type ExecutorContext } from "./executors.ts";
+import { createExecutors } from "./executors.ts";
 import { createRunStates } from "./run-state.ts";
-import { resumeRun, startRun, type RunDeps } from "./runner.ts";
+import { resumeRun, startRun, type RunDeps, type StepExecutors } from "./runner.ts";
 import { readWorkflowSkill, saveWorkflowSkill } from "./store.ts";
 
 const folders: string[] = [];
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
 
-function rig(steps: unknown[], internal: ExecutorContext["internal"] = async () => ({ ok: false, body: {} })) {
+function rig(steps: unknown[], app: StepExecutors["app"] = async () => ({ ok: false, error: "no app here" })) {
   const cwd = mkdtempSync(join(tmpdir(), "burger-check-"));
   folders.push(cwd);
   const root = join(cwd, "skills");
@@ -20,7 +20,7 @@ function rig(steps: unknown[], internal: ExecutorContext["internal"] = async () 
   const workflow = readWorkflowSkill(saved.name, root)!.workflow;
   const states = createRunStates(join(cwd, "runs"));
   const deps: RunDeps = {
-    exec: createExecutors({ botId: "reviewer", cwd, internal }),
+    exec: { ...createExecutors({ botId: "reviewer", cwd, internal: async () => ({ ok: false, body: {} }) }), app },
     events: { started: () => {}, ended: () => {} },
     save: (state) => states.save(state),
   };
@@ -52,9 +52,9 @@ it.each(["pass", "fail: wrong recipient"])("preserves checked app data for a lat
   const h = rig([
     { id: "draft", kind: "app", app: "gmail", tool: "gmail.create_draft", label: "Create draft", args: { to: "priya@example.com", subject: "Weekly report", body: "Ready for review" }, check: { says: "the recipient and subject are right" } },
     { id: "receipt", kind: "file", label: "Keep draft ID", path: "draft-id.txt", content: { $step: "draft", path: "id" } },
-  ], async (_kind, _path, body) => {
-    calls.push(body);
-    return { ok: true, body: { result: { content: [{ type: "text", text: JSON.stringify({ successful: true, data: { id: "draft-current", message: { threadId: "thread-current" } } }) }] } } };
+  ], async (input) => {
+    calls.push(input.args);
+    return { ok: true, output: { id: "draft-current", message: { threadId: "thread-current" } } };
   });
   const paused = await h.start();
   expect(paused.requiresInput).toMatchObject({ type: "check", step: "draft", input: '{"id":"draft-current","message":{"threadId":"thread-current"}}' });

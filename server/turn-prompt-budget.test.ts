@@ -15,7 +15,7 @@ const BOT = { id: "bot-budget", name: "Kiwi" };
 /** The fixed parts every direct chat with the agents tools carries, in the order the harness builds them. */
 function directChatParts(setup: boolean): PromptPart[] {
   return [
-    { id: "setup", label: "Setup", text: setupSystemPrompt(setup, { skills: true, connectedApps: { state: "available" } }) },
+    { id: "setup", label: "Setup", text: setupSystemPrompt(setup, { skills: true }) },
     { id: "credential", label: "Credentials", text: CREDENTIAL_PROMPT },
     { id: "routine", label: "Triggers", text: TRIGGER_PROMPT },
     { id: "profile", label: "Profile changes", text: PROFILE_PROMPT },
@@ -52,14 +52,15 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "chief-of-staff": 4856,
   // +290 on purpose: how to do one kind of task (format, required fields, corrections) goes in that task's skill, not MEMORY.md.
   "memory-rules": 2338,
-  "setup": 2396,
+  // -415: connected apps (Composio) left the setup guidance with the external-apps strip.
+  "setup": 1981,
   "credential": 668,
   // +308 on purpose: a schedule whose check usually finds nothing gets a script, so its quiet ticks cost no AI tokens.
   "routine": 2783,
   "profile": 931,
   "team-memory": 286,
   "direct-chat": 7457,
-  "setup-chat": 9853,
+  "setup-chat": 9438,
   "volatile-note": 178,
 };
 

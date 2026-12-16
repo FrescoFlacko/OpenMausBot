@@ -4,7 +4,6 @@ import { t } from "@/lib/i18n";
 import { BugReportNote } from "./BugReportNote";
 import { BurstCard } from "./BurstCard";
 import { DraftBlockCard } from "./DraftBlockCard";
-import { EmailDraftCard } from "./EmailDraftCard";
 import { GoalRunRow } from "./GoalRunCard";
 import { HelperKeySuggestion } from "./HelperKeySuggestion";
 import { MessageBoundary } from "./MessageBoundary";
@@ -13,7 +12,7 @@ import { SettingsCard } from "./SettingsCard";
 export function richRowKind(message: Message): Message["kind"] {
   // MausBot's follow-up is text the model reads, drawn under its intro's card row (OptionsCardRow).
   if (message.helperFollowup) return "options";
-  if (message.setupSuggestion || message.settingsCard || message.emailDraft || message.draftBlock || (message.kind === "goal.run" && message.goalRun) || (message.kind === "burst" && message.burst)) return "widget";
+  if (message.setupSuggestion || message.settingsCard || message.draftBlock || (message.kind === "goal.run" && message.goalRun) || (message.kind === "burst" && message.burst)) return "widget";
   return message.kind;
 }
 
@@ -27,9 +26,7 @@ export function RichMessageRow({ botId, threadId, message, room }: { botId: stri
   if (!drawsRichRow(message)) return null;
   return (
     <MessageBoundary fallbackText={message.text ?? ""}>
-      {message.emailDraft
-        ? <EmailDraftCard threadId={threadId} message={message} viewOnly={room} />
-        : message.draftBlock
+      {message.draftBlock
         ? <DraftBlockCard botId={botId} threadId={threadId} message={message} viewOnly={room} />
         : message.settingsCard
         ? <SettingsCard message={message} />

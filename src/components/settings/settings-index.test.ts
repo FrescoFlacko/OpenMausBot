@@ -201,10 +201,6 @@ describe("search", () => {
     expect(find("copy my bots", PEOPLE["My Cloud in a browser (owner)"]).some((hit) => hit.entry.id === "copy-to-cloud")).toBe(false);
   });
 
-  it("never lists a row on a page this build hides, not even under On your other places", () => {
-    expect(find("wifi", PEOPLE["My Cloud's page in the desktop window"]).some((hit) => hit.entry.page === "devices")).toBe(false);
-  });
-
   it("finds nothing for nonsense, and never a row whose page can't show here", () => {
     expect(find("zzqx")).toEqual([]);
     for (const hit of find("people", PEOPLE["a team member"])) expect(hit.entry.page).not.toBe("people");

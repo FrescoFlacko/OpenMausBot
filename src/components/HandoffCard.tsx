@@ -13,7 +13,6 @@ import { ASK_DARK_PRIMARY, ASK_QUIET_BUTTON, ASK_SECONDARY_BUTTON, AskCard, AskE
 import { CardLoginSave, canSaveCardLogin } from "./CardLoginSave";
 import { ELEVATED_CARD } from "./elevated";
 import { HandoffPreview } from "./HandoffPreview";
-import { HandoffSuggestion, useSuggestedApp } from "./HandoffSuggestion";
 
 export const placeIcon = (place: Surface) => place === "browser" ? <Globe /> : <Monitor />;
 
@@ -54,7 +53,6 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
   const card = message.signIn!;
   const newest = useStoreSelector((state) => newestWaitingHandoff(state.bots.find((bot) => bot.id === botId)?.messages ?? []));
   const end = handoffEnd(card);
-  const suggested = useSuggestedApp(card.need === "sign_in" && !end ? card.site : "", botId);
   const [pending, setPending] = useState<"done" | "cancel" | null>(null);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState("");
@@ -162,9 +160,6 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
         </>}
         {localError && <AskError>{localError}</AskError>}
       </AskCard>
-      {suggested && (
-        <HandoffSuggestion app={suggested.card} status={suggested.status} request={ref} botName={botName} onSettled={onSettled} />
-      )}
     </>
   );
 }

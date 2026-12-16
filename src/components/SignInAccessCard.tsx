@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
-import type { SessionState } from "../lib/session";
+import { isOwnerOrAdmin, type SessionState } from "../lib/session";
 import { readSharedSessionState } from "../lib/shared-session";
-import { canPairDevices } from "./ServerPairingCard";
 import { Card } from "./SettingsPrimitives";
 import { LICENCE_CHANGED } from "@/lib/licence-state";
 
@@ -58,11 +57,11 @@ export function SignInAccessCard() {
   useEffect(() => {
     void readSharedSessionState().then((state) => {
       setSession(state);
-      if (canPairDevices(state)) void load();
+      if (isOwnerOrAdmin(state)) void load();
     });
   }, []);
 
-  if (!canPairDevices(session) || !lists) return null;
+  if (!isOwnerOrAdmin(session) || !lists) return null;
 
   async function save(next: SignInLists) {
     setBusy(true);

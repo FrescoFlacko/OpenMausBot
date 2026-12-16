@@ -1,4 +1,4 @@
-import { launcherOf } from "./cloud-connections.ts";
+import { launcherOf } from "./address-here.ts";
 
 /** A package runner fetches its program the first time it starts, and later starts are quick: its check waits for that. */
 const PACKAGE_RUNNERS: ReadonlySet<string> = new Set(["uvx", "npx", "bunx", "pipx", "pnpm", "uv"]);

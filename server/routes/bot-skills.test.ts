@@ -6,12 +6,9 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, type AppConfig } from "../config.ts";
-import { provideGithubSignIn } from "../github/token.ts";
 import { json, readBody } from "../harness/http.ts";
 import { IMPORTED_SKILLS_DIR, importedSkillListings, importedSkillsFor, readImportedSkillFile, readImportedSkills, storeImportedSkills } from "../imported-skills.ts";
-import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
 import { listWorkflowSkills, removeWorkflowSkill, saveWorkflowSkill } from "../skill-burger/store.ts";
 import { installLibrarySkill, readLibrarySkillFile, setLibrarySkillEveryBot, setLibrarySkillOptOut } from "../skill-library.ts";
 import type { Store } from "../store.ts";
@@ -27,7 +24,6 @@ const SKILL = "---\nname: pdf-forms\ndescription: Fills PDF forms.\n---\n\n# PDF
 
 const servers: Server[] = [];
 afterEach(async () => {
-  provideGithubSignIn(null);
   vi.unstubAllGlobals();
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
@@ -44,7 +40,6 @@ async function serve(botId: string, cfg = {} as AppConfig) {
     readBotSkillFile: (bot, name) => readSkillFile(bot.id, name),
     toggleWorkspaceSkill: () => null,
     stagedSkillListing: (staged) => staged,
-    team: false,
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -193,18 +188,10 @@ describe("importing a chosen skill folder", () => {
   });
 });
 
-describe("whose GitHub sign-in a bot import uses", () => {
-  const TOKEN = "gho_syntheticSkillImportToken";
-  const OWNER = "gho_ownerSignInMustNotLeak";
+describe("a bot import from GitHub", () => {
   const SKILL_MD = "---\nname: pdf\ndescription: Does pdf things.\n---\n\n# pdf\n";
 
-  async function importAs(auth: RequestAuth, team = false) {
-    const asked: Array<string | null | undefined> = [];
-    provideGithubSignIn({
-      token: async (audience) => { asked.push(audience); return audience ? TOKEN : OWNER; },
-      reportAuthFailure: () => {},
-      signedIn: () => true,
-    });
+  async function importAs(auth: RequestAuth) {
     const botId = `route-auth-${Math.random().toString(36).slice(2, 10)}`;
     const realFetch = globalThis.fetch;
     const github = fakeGitHub({ "acme/skills": { "skills/pdf/SKILL.md": SKILL_MD } });
@@ -222,7 +209,6 @@ describe("whose GitHub sign-in a bot import uses", () => {
       readBotSkillFile: () => null,
       toggleWorkspaceSkill: () => null,
       stagedSkillListing: (staged) => staged,
-      team,
     })];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -236,62 +222,14 @@ describe("whose GitHub sign-in a bot import uses", () => {
       body: JSON.stringify({ source: "acme/skills" }),
     });
     const body = await response.json() as { error?: string };
-    return { status: response.status, body, calls, asked };
+    return { status: response.status, body, calls };
   }
 
-  it("sends the owner sign-in on API requests for an owner or admin", async () => {
-    const { status, body, calls, asked } = await importAs({ kind: "loopback", scopes: ["admin"] } as RequestAuth);
-    expect(status).toBe(201);
-    const api = calls.filter((call) => call.url.startsWith("https://api.github.com/"));
-    const raw = calls.filter((call) => call.url.startsWith("https://raw.githubusercontent.com/"));
-    expect(api.length).toBeGreaterThan(0);
-    expect(raw.length).toBeGreaterThan(0);
-    expect(api.every((call) => call.headers.get("authorization") === `Bearer ${TOKEN}`)).toBe(true);
-    expect(raw.every((call) => call.headers.get("authorization") === null)).toBe(true);
-    expect(asked).toContain("owner");
-    expect(JSON.stringify(body)).not.toContain(TOKEN);
-    expect(calls.every((call) => !call.url.includes(TOKEN))).toBe(true);
-  });
-
-  it("stays anonymous when this request may not use the server sign-in, even if that sign-in exists", async () => {
-    const { status, body, calls, asked } = await importAs({ kind: "loopback", scopes: ["admin"], trust: "service" } as RequestAuth);
+  it("reads a public repository with no sign-in", async () => {
+    const { status, calls } = await importAs({ kind: "loopback", scopes: ["admin"] } as RequestAuth);
     expect(status).toBe(201);
     expect(calls.some((call) => call.url.startsWith("https://api.github.com/"))).toBe(true);
-    expect(calls.every((call) => call.headers.get("authorization") === null)).toBe(true);
-    expect(asked).toEqual([]);
-    expect(JSON.stringify({ body, calls })).not.toContain(OWNER);
-    expect(JSON.stringify({ body, calls })).not.toContain(TOKEN);
-  });
-
-  const memberSession = (email: string): RequestAuth => ({
-    kind: "session",
-    via: "cookie",
-    scopes: ["client"],
-    session: {
-      id: "s-1", tokenHash: "0".repeat(64), label: "Ada", scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000,
-      email, teamRole: "member", membershipAuthority: "team",
-    } as SessionRecord,
-  });
-
-  it("asks for that member's person key on a Team Cloud", async () => {
-    const key = personKey({ id: "", email: "ada@example.com" });
-    const { status, body, calls, asked } = await importAs(memberSession("ada@example.com"), true);
-    expect(status).toBe(201);
-    const api = calls.filter((call) => call.url.startsWith("https://api.github.com/"));
-    const raw = calls.filter((call) => call.url.startsWith("https://raw.githubusercontent.com/"));
-    expect(api.length).toBeGreaterThan(0);
-    expect(raw.length).toBeGreaterThan(0);
-    expect(asked).toEqual([key]);
-    expect(api.every((call) => call.headers.get("authorization") === `Bearer ${TOKEN}`)).toBe(true);
-    expect(raw.every((call) => call.headers.get("authorization") === null)).toBe(true);
-    expect(JSON.stringify(body)).not.toContain(TOKEN);
-  });
-
-  it("does not look up a token on a Team Cloud when this session has no member sign-in", async () => {
-    const { status, calls, asked } = await importAs({ kind: "loopback", scopes: ["admin"] } as RequestAuth, true);
-    expect(status).toBe(201);
-    expect(calls.some((call) => call.url.startsWith("https://api.github.com/"))).toBe(true);
-    expect(asked).toEqual([]);
+    expect(calls.some((call) => call.url.startsWith("https://raw.githubusercontent.com/"))).toBe(true);
     expect(calls.every((call) => call.headers.get("authorization") === null)).toBe(true);
   });
 });
@@ -363,8 +301,7 @@ describe("removing a skill from one bot", () => {
       readBotSkillFile: () => null,
       toggleWorkspaceSkill: () => null,
       stagedSkillListing: (staged) => staged,
-      team: false,
-    })];
+      })];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
       const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
@@ -465,8 +402,7 @@ describe("removing a skill from one bot", () => {
       readBotSkillFile: () => null,
       toggleWorkspaceSkill: () => null,
       stagedSkillListing: (staged) => staged,
-      team: false,
-    })];
+      })];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
       const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;

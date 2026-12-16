@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { AppWindow, Bell, Bot as BotIcon, Cloud, Download, Mail, Smartphone, Sparkles, type LucideIcon } from "lucide-react";
+import { Bell, Bot as BotIcon, Cloud, Download, Sparkles, type LucideIcon } from "lucide-react";
 
 import { track } from "@/lib/analytics";
 import { promotionsEnabled } from "@/lib/feature-flags";
 import { INTRO_CHIPS, setupSteps, type IntroChip, type SetupStep } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
-import { phonePairingSettingsAction } from "@/lib/phone-pairing";
 import type { LocaleKey } from "@/locales";
 import type { Action } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -17,8 +16,6 @@ import { useWelcomeAi } from "./onboarding/welcome-ai";
 const STEPS: Record<SetupStep, { label: LocaleKey; icon: LucideIcon }> = {
   ai: { label: "helperIntro.step.ai", icon: Sparkles },
   bots: { label: "helperIntro.step.bots", icon: BotIcon },
-  apps: { label: "helperIntro.step.apps", icon: AppWindow },
-  phone: { label: "helperIntro.step.phone", icon: Smartphone },
   cloud: { label: "helperIntro.step.cloud", icon: Cloud },
 };
 
@@ -27,8 +24,6 @@ export function setupAction(step: SetupStep): Action {
   switch (step) {
     case "ai": return { type: "toggleAppSettings", open: true, section: "engines" };
     case "bots": return { type: "newBot" };
-    case "apps": return { type: "togglePlugins", open: true, surface: "apps" };
-    case "phone": return phonePairingSettingsAction();
     case "cloud": return { type: "openCloudAdd", source: "app_onboarding" };
   }
 }
@@ -75,9 +70,7 @@ export function HelperSetup() {
 
 const CHIPS: Record<IntroChip, { label: LocaleKey; icon: LucideIcon }> = {
   ai: { label: "helperIntro.chip.ai", icon: Sparkles },
-  apps: { label: "helperIntro.chip.mail", icon: Mail },
   import: { label: "helperIntro.chip.skills", icon: Download },
-  phone: { label: "helperIntro.chip.phone", icon: Smartphone },
   notify: { label: "helperIntro.chip.notify", icon: Bell },
   cloud: { label: "helperIntro.chip.cloud", icon: Cloud },
 };
@@ -85,9 +78,7 @@ const CHIPS: Record<IntroChip, { label: LocaleKey; icon: LucideIcon }> = {
 /** Each chip opens the app's own flow for it; Connect an AI opens its dialog in place (IntroChips). */
 export function chipAction(chip: Exclude<IntroChip, "ai">): Action {
   switch (chip) {
-    case "apps": return { type: "togglePlugins", open: true, surface: "apps" };
     case "import": return { type: "toggleAppSettings", open: true, section: "import" };
-    case "phone": return phonePairingSettingsAction();
     case "notify": return { type: "toggleAppSettings", open: true, section: "notifications" };
     case "cloud": return { type: "openCloudAdd", source: "app_onboarding" };
   }

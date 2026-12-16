@@ -446,7 +446,6 @@ describe("the server's own code", () => {
   const PICKS_FROM_THE_LIST: Record<string, number> = {
     "index.ts": 5,
     "routine-requests.ts": 1,
-    "host/proactive.ts": 1,
     "host/cloud-lending-turns.ts": 1,
     "cloud-home-settle.ts": 0,
     "cloud-send-kinds.ts": 0,
