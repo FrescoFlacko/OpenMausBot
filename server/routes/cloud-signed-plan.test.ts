@@ -18,7 +18,7 @@ function routes(withPlan = true, withLimits = true) {
   const sessions = new SessionRegistry({ file: join(DATA_DIR, "sessions.json"), now });
   const health = createCloudHealth({
     store: { onChange: () => () => {}, botByThread: () => null, bots: [] }, bus: { subscribe: () => () => {} },
-    engines: () => [], dataDir: DATA_DIR, eventsDir: DATA_DIR, version: "0.1.0", image: undefined, connectors: () => null,
+    engines: () => [], dataDir: DATA_DIR, eventsDir: DATA_DIR, version: "0.1.0", image: undefined,
     now,
   });
   const handle = createCloudSignedRoutes({ secret, sessions, health, now, ...(withPlan ? { plan: (cancelled: boolean) => { told.push(cancelled); }, planTier: (tier: string) => { tiers.push(tier); } } : {}),

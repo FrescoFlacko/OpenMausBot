@@ -104,18 +104,15 @@ describe("webhook_payload_filter in the trigger tool", () => {
   });
 
   it("reads a null filter on another kind's update as nothing to change", () => {
-    const update = (kind: "schedule" | "app") => parseTriggerRequest({ fromBotId: "b", fromThreadId: "t", action: "update", triggerId: "r-1", changes: { name: "N", payloadFilter: null } }, () => kind);
-    expect(update("schedule")).toMatchObject({ ok: true, proposal: { changes: { name: "N" } } });
-    expect(update("app")).toMatchObject({ ok: true, operation: { changes: { name: "N" } } });
-    expect(JSON.stringify([update("schedule"), update("app")])).not.toContain("payloadFilter");
+    const update = parseTriggerRequest({ fromBotId: "b", fromThreadId: "t", action: "update", triggerId: "r-1", changes: { name: "N", payloadFilter: null } }, () => "schedule");
+    expect(update).toMatchObject({ ok: true, proposal: { changes: { name: "N" } } });
+    expect(JSON.stringify(update)).not.toContain("payloadFilter");
   });
 
   it("refuses it on other kinds and refuses a malformed filter before anything is sent", async () => {
     const { calls, context: ctx } = context();
     expect((await callTool("trigger", { action: "create", when: "schedule", name: "A", instructions: "B", schedule: { type: "daily", time: "09:00" }, webhook_payload_filter: { a: "b" } }, ctx)).text)
       .toBe("webhook_payload_filter applies only to when=webhook.");
-    expect((await callTool("trigger", { action: "create", when: "app_event", name: "A", instructions: "B", app: "gmail", event: "X", webhook_payload_filter: { a: "b" } }, ctx)).text)
-      .toContain("takes no webhook_payload_filter");
     expect((await callTool("trigger", { action: "create", when: "webhook", name: "A", instructions: "B", webhook_payload_filter: ["a"] }, ctx)).text)
       .toContain("webhook_payload_filter must be an object");
     expect((await callTool("trigger", { action: "create", when: "webhook", name: "A", instructions: "B", webhook_payload_filter: { a: { b: 1 } } }, ctx)).text)

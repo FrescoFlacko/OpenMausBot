@@ -355,20 +355,6 @@ describe("the desktop server's sign-ins, from its environment", () => {
     expect(new McpOAuthManager({ file }).authState("docs", URL_A)).toBe("none");
   });
 
-  it("keeps a Team Cloud member's own sign-ins in their plain .json file, where the team code finds and removes them", async () => {
-    process.env[MCP_SIGN_IN_KEY_ENV] = randomBytes(32).toString("base64");
-    vi.resetModules();
-    const { PeopleConnections } = await import("./team-connections.ts");
-    const people = new PeopleConnections({ dataDir: dir, brokerUrl: () => null, clients: () => undefined, isOwnerLive: () => true });
-    const person = "p_0123456789abcdefghijkl";
-    people.oauth(person).adopt("docs", URL_A, signedIn());
-    const folder = join(dir, "people-connections", "mcp-oauth");
-    expect(readdirSync(folder)).toEqual([`${person}.json`]);
-    expect(people.signedInPeople("docs", URL_A).map((one) => one.person)).toEqual([person]);
-    await people.forgetPerson(person);
-    expect(readdirSync(folder)).toEqual([]);
-  });
-
   it("refuses a sign-in before it starts when sign-ins are locked, in words that say why", async () => {
     new McpOAuthStore(file, seal).put("docs", signedIn());
     process.env[MCP_SIGN_IN_KEY_ENV] = "";

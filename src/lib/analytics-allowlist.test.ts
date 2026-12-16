@@ -3,11 +3,10 @@ import { describe, expect, it } from "vitest";
 import { KEY_CATALOG } from "@/components/keys/key-catalog";
 import { BOT_ROLES } from "@/lib/bot-roles";
 import { BUILT_IN_INSTANCE_DRIVERS } from "@/lib/built-in-instances";
-import { CURATED_CONNECTOR_SLUGS } from "../../shared/connector-curated";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request";
 import { TOOL_SCOPE_SUPPORT } from "../../shared/tool-scope-support";
 import {
-  allow, APP, BOT_TEMPLATE, credentialProvider, ENGINE, engineForDriver, engineSlug, KEY_PROVIDER,
+  allow, BOT_TEMPLATE, credentialProvider, ENGINE, engineForDriver, engineSlug, KEY_PROVIDER,
 } from "./analytics-allowlist";
 
 const HOSTILE = [
@@ -19,7 +18,6 @@ const HOSTILE = [
 describe("allow", () => {
   it("passes a value only when its list has it", () => {
     expect(allow("boat", KEY_PROVIDER)).toBe("boat");
-    expect(allow("gmail", APP)).toBe("gmail");
     for (const value of HOSTILE) expect(allow(value, KEY_PROVIDER), JSON.stringify(value) ?? "undefined").toBe("other");
   });
 });
@@ -57,8 +55,7 @@ describe("engine slugs", () => {
 });
 
 describe("app, role and key lists", () => {
-  it("knows the curated Composio apps and the built-in roles", () => {
-    expect(APP).toEqual([...CURATED_CONNECTOR_SLUGS]);
+  it("knows the built-in roles", () => {
     expect(BOT_TEMPLATE).toEqual(BOT_ROLES.map((role) => role.id));
     expect(BOT_TEMPLATE).toEqual(["assistant", "inbox", "research", "coder", "community", "ops"]);
   });

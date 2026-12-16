@@ -1,10 +1,12 @@
 import type { LocaleKey } from "@/locales";
 import { productName } from "./brand";
-import type { Device } from "./devices";
+import type { ServerStatus } from "../../electron/server-status.mjs";
 import { t } from "./i18n";
 import type { RemoteAccessDiagnosis, RemoteAccessStep, RemoteAccessStepResult } from "./remote-access-diagnosis";
 
-export type PlaceReach = NonNullable<Device["reach"]>;
+export type PlaceReach = NonNullable<ServerStatus["reach"]>;
+
+interface ReachedPlace { name: string; status: string; reach?: PlaceReach; address?: string; version?: string; route?: string }
 
 /** The few words on its row, the rail's tooltip and the page's notice. */
 export const REACH_SHORT: Record<PlaceReach, LocaleKey> = {
@@ -56,7 +58,7 @@ const OK: Record<Exclude<StepId, "network">, LocaleKey> = {
 /** The Connection check's steps for a saved computer or server, from what this computer's own checks saw. Steps after the
  * one that failed weren't reached; the private network is a step only when it is what failed, since nothing here
  * checks it otherwise. */
-export function placeDiagnosis(device: Pick<Device, "name" | "address" | "reach" | "status" | "version"> & Partial<Pick<Device, "route">>, appVersion?: string | null): RemoteAccessDiagnosis | null {
+export function placeDiagnosis(device: ReachedPlace, appVersion?: string | null): RemoteAccessDiagnosis | null {
   const reach = device.reach;
   if (!reach) return null;
   const problem = PROBLEM[reach];

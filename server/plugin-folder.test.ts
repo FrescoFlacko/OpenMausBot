@@ -39,7 +39,7 @@ beforeEach(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "omb-plugin-"));
   const bots = [{ id: "ada" }, { id: "bo" }];
   const store = { bots, bot: (id: string) => bots.find((bot) => bot.id === id) } as never;
-  const routes = [createWorkspaceSkillsRoutes({ store, team: false, localAvailable: false, dataDir })];
+  const routes = [createWorkspaceSkillsRoutes({ store, localAvailable: false, dataDir })];
   server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;

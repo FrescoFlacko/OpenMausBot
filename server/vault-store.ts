@@ -14,7 +14,7 @@ import { writeFileAtomic } from "./atomic.ts";
 import { baseBotId } from "./audience.ts";
 import { openSealedText, sealText } from "./sealed-text.ts";
 import type { TotpKey } from "./totp.ts";
-import { STORED_VAULT_VALUE_MAX_BYTES, VAULT_VALUE_MAX_BYTES } from "./vault/value-limits.ts";
+import { STORED_VAULT_VALUE_MAX_BYTES, VAULT_VALUE_MAX_BYTES } from "./secret-limits.ts";
 
 export const LOGINS_FILE = "logins.json.enc";
 export const LOGINS_KEY_FILE = "logins-key";

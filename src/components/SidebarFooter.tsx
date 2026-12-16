@@ -10,9 +10,7 @@ import { AccountMoveStatus, useAccountMoveLine } from "./AccountMove";
 import { CloudRoomCard } from "./CloudRoomCard";
 import { CloudUsageCard } from "./CloudUsageMeter";
 import { endCloudHowTo, useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitcher";
-import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
-import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { StorageNotice } from "./StorageNotice";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
 import { SIMPLE_TOP_BUTTON } from "./SidebarSimpleTop";
@@ -66,7 +64,6 @@ function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archiv
       <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
       <div className="flex items-center gap-2 not-first:mt-2">
         <SidebarProfileMenu simple={account} />
-        <SidebarConnectApps />
         <SimpleSkillsButton />
         <UpdateIndicator />
       </div>
@@ -103,7 +100,6 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
   toolsCollapsed: boolean;
   onToggleTools?: () => void;
 }) {
-  const dispatch = useStoreDispatch();
   const automationsNeedYou = useAutomationsNeedYou();
   if (simple) return <SimpleSidebarFooter owner={owner} archived={archived} />;
   const icons = density === "icons";
@@ -114,7 +110,6 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
       {toolsOpen && <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />}
       {icons ? (
         <>
-          <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
           <div className="flex flex-col items-center justify-center gap-1">
             <UpdateIndicator />
             <SidebarProfileMenu iconOnly />

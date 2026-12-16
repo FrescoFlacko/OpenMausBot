@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { BotCreateResponse, WireBot } from "../../shared/wire.ts";
 import { freshLook, NEW_BOT_FINISH } from "../bot-look.ts";
-import { LINK_PREFIX } from "../bot-link/protocol.ts";
+import { LINK_PREFIX } from "../linked-ids.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import { parseBotProfilePatch } from "../bot-profile.ts";
 import { parseVisibility } from "../bot-visibility.ts";

@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchOwnHomeFixture, type OwnHomeFixture, type OwnServer } from "../scripts/testing/own-home-fixture.ts";
-import { peerKey } from "./bot-link/protocol.ts";
+import { peerKey } from "./linked-ids.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 let fx: OwnHomeFixture;

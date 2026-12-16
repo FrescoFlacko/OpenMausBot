@@ -107,19 +107,22 @@ afterEach(() => {
 
 describe("named links into the bot panel", () => {
   it("opens on the page a link names, and moves there when a link arrives while it is open", async () => {
-    openBotSettings(fixture.dispatch, "access", { page: "apps" });
+    openBotSettings(fixture.dispatch, "access", { page: "folder" });
     render("access");
     await settle();
-    expect(page()).toBe("apps");
+    expect(page()).toBe("folder");
+
+    flushSync(() => openBotSettings(fixture.dispatch, "access", { page: "routines" }));
+    await settle();
+    expect(page()).toBe("routines");
 
     flushSync(() => openBotSettings(fixture.dispatch, "access", { page: "folder" }));
     await settle();
     expect(page()).toBe("folder");
 
-    // MCP servers are listed on the apps page.
     flushSync(() => openBotSettings(fixture.dispatch, "access", { page: "mcp" }));
     await settle();
-    expect(page()).toBe("apps");
+    expect(page()).toBe("settings");
 
     flushSync(() => openBotSettings(fixture.dispatch, "access"));
     await settle();

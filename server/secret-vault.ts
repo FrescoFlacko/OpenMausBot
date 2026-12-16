@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { SECRET_VALUE_MAX_BYTES } from "../shared/vault.ts";
 import { loginUsableBy, type LoginBots } from "../shared/logins.ts";
 import { baseBotId } from "./audience.ts";
-import { vaultPointer } from "./vault/mcp-keys.ts";
 import { secretForms } from "./vault-store.ts";
 import { HELD_SECRET_MASK } from "./redact.ts";
 import { inSecretFolder, SECRET_FOLDER } from "./secret-folder.ts";
@@ -108,7 +107,7 @@ export class SecretVault {
   mintRef(owner: SecretOwner, label: string, value: string, item?: string): string {
     const ref = `secret-ref:${randomBytes(16).toString("hex")}`;
     const now = this.now();
-    this.refs.set(ref, { owner: { ...owner }, label, value, expiresAt: now + SECRET_REF_TTL_MS, ...(item ? { pointer: { item, text: vaultPointer(item) } } : {}) });
+    this.refs.set(ref, { owner: { ...owner }, label, value, expiresAt: now + SECRET_REF_TTL_MS, ...(item ? { pointer: { item, text: `vault:${item}` } } : {}) });
     this.hold(value, now + SECRET_FILE_TTL_MS, [owner.botId]);
     return ref;
   }

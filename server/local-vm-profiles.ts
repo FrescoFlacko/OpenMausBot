@@ -7,7 +7,6 @@ import { lstat, mkdir, open, readdir, readlink, rename, rm, rmdir, type FileHand
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { shellQuote } from "./github/git-env.ts";
 import type { ContainerComputerStatus, LocalVmTarget } from "./container-computer.ts";
 import { augmentedPath, resolveCliSpawn } from "./env-path.ts";
 
@@ -169,4 +168,8 @@ export async function keepInstalledAppsBeforeRemove(
   if (!status.runtime || status.container === "missing" || !status.managed || status.imageMatches) return "none";
   if (status.container === "running") await stop();
   return rescueInstalledApps(status.runtime, target).catch((error: unknown) => { throw withOwnershipStep(error, target.workspaceDir); });
+}
+
+function shellQuote(word: string): string {
+  return `'${word.replace(/'/g, "'\\''")}'`;
 }

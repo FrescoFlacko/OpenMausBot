@@ -8,7 +8,6 @@ export const WebPanelPage = lazyScreen("WebPanelPage", async () => (await import
 export const TeamWelcome = lazyScreen("TeamWelcome", async () => (await import("./TeamWelcome")).TeamWelcome);
 export const CloudIntent = lazyScreen("CloudIntent", async () => (await import("./CloudIntent")).CloudIntent);
 export const NoEngines = lazyScreen("NoEngines", async () => (await import("./NoEngines")).NoEngines);
-export const MemberApps = lazyScreen("MemberApps", async () => (await import("./MemberApps")).MemberApps);
 export const SkillBurgerSlot = lazyScreen("SkillBurgerSlot", async () => (await import("./skill-burger/SkillBurgerSlot")).SkillBurgerSlot);
 export const SiteFrame = lazyScreen("SiteFrame", async () => (await import("./published-apps/SiteFrame")).SiteFrame);
 // Drawn only once someone opens them: a call with a room, a sidebar search, a new room, About and Sign out.

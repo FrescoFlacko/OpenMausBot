@@ -13,7 +13,6 @@ import { AdvancedSettingTag } from "./AdvancedSection";
 const INTRO: Partial<Record<SettingsPage["id"], Parameters<typeof t>[0]>> = {
   bots: "settings.bots.intro",
   desktops: "settings.desktops.intro",
-  vault: "settings.vault.intro",
   app: "settings.app.intro",
 };
 

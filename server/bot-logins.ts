@@ -1,15 +1,12 @@
 import { createHash } from "node:crypto";
 
-import { browserMatesOf, loginPageCheck, loginPlace, loginSite, loginUsableBy, type LoginBots, type LoginPlace, type LoginSummary } from "../shared/logins.ts";
+import { browserMatesOf, loginPageCheck, loginPlace, loginSite, loginUsableBy, type LoginBots, type LoginPlace } from "../shared/logins.ts";
 import type { LinkedSecret } from "../shared/vault.ts";
 import type { FillCandidate } from "./login-candidate.ts";
 import { receiveLoginHandoff, type ConnectionHandoffAnswer, type ConnectionHandoffWhat, type LoginHandoffResult } from "./login-handoff.ts";
 import type { VaultReader, VaultStore } from "./vault-store.ts";
-import type { LoginRouteDeps } from "./routes/logins.ts";
 import { savedSecretsPrompt } from "./system-prompt.ts";
-import { findLinkedSecret, linkedCandidates, linkedSecretNames, linkedSecrets, linkedSites, readLinkedSecret, type LinkedSecretUse, type VaultProvider } from "./vault/providers.ts";
-import type { BitwardenLogins } from "./host/bitwarden-vault.ts";
-import type { BitwardenSecrets } from "./host/bitwarden-secrets.ts";
+import { findLinkedSecret, linkedCandidates, linkedSecretNames, linkedSecrets, linkedSites, readLinkedSecret, type LinkedSecretUse, type VaultProvider } from "./vault-providers.ts";
 
 const linkedItemId = (secretId: string, field: string | undefined) => `linked-${createHash("sha256").update(`${secretId}\0${field ?? ""}`).digest("hex").slice(0, 32)}`;
 
@@ -53,14 +50,12 @@ export function cardLoginPlace(cardHost: string, observed: ObservedPage | null, 
   return loginPlace(cardHost, [onSite, ...(elsewhere && confirmedHost === elsewhere ? [elsewhere] : [])]);
 }
 
-/** Saved logins and secrets, and a linked password manager's, as each bot may use them. A login kept to some bots is
+/** Saved logins and secrets as each bot may use them. A login kept to some bots is
  * filled only where every bot sharing that browser may use it: a sign-in stays in the browser, so a bot sharing it
  * would be signed in as well. */
 export class BotLogins {
   readonly store: VaultStore;
-  readonly bitwarden: BitwardenLogins | null;
-  readonly bitwardenSecrets: BitwardenSecrets | null;
-  readonly providers: readonly VaultProvider[];
+  readonly providers: readonly VaultProvider[] = [];
   private readonly bots: () => ReadonlyArray<{ id: string; browserProfile?: string | null }>;
   /** Masks a linked value in the text of the bots the item is kept to. */
   private readonly hold: (value: string, bots: LoginBots) => void;
@@ -68,11 +63,8 @@ export class BotLogins {
   private readonly referenced = new Map<string, LinkedSecretUse>();
 
   constructor(store: VaultStore, bots: () => ReadonlyArray<{ id: string; browserProfile?: string | null }> = () => [],
-    hold: (value: string, bots: LoginBots) => void = () => {}, bitwarden: BitwardenLogins | null = null, bitwardenSecrets: BitwardenSecrets | null = null) {
+    hold: (value: string, bots: LoginBots) => void = () => {}) {
     this.store = store;
-    this.bitwarden = bitwarden;
-    this.bitwardenSecrets = bitwardenSecrets;
-    this.providers = [...(bitwarden ? [bitwarden] : []), ...(bitwardenSecrets ? [bitwardenSecrets] : [])];
     this.bots = bots;
     this.hold = hold;
   }
@@ -169,50 +161,4 @@ export class BotLogins {
     }
     return null;
   }
-
-  routes(botExists: (id: string) => boolean): LoginRouteDeps {
-    return {
-      list: () => this.store.list(),
-      create: (input) => this.store.create(input),
-      update: (id, patch) => this.store.update(id, patch),
-      remove: (id) => this.store.remove(id),
-      botExists,
-      bitwarden: this.bitwarden ? bitwardenRoutes(this.store, this.bitwarden) : undefined,
-      bitwardenSecrets: this.bitwardenSecrets ? bitwardenSecretsRoutes(this.store, this.bitwardenSecrets) : undefined,
-    };
-  }
-}
-
-/** Connecting checks the credentials first and keeps them only once Bitwarden accepted them. */
-function bitwardenRoutes(store: VaultStore, bitwarden: BitwardenLogins): NonNullable<LoginRouteDeps["bitwarden"]> {
-  return {
-    status: () => bitwarden.status(),
-    list: () => { void bitwarden.fresh(); return bitwarden.items().flatMap(({ kind, ...item }) => (kind === "login" ? [item as LoginSummary] : [])); },
-    connect: async (credentials) => {
-      await bitwarden.refresh(credentials);
-      store.setBitwardenCredentials(credentials);
-      return bitwarden.status();
-    },
-    refresh: () => bitwarden.refresh(),
-    disconnect: async () => {
-      store.setBitwardenCredentials(null);
-      await bitwarden.disconnect();
-      return bitwarden.status();
-    },
-  };
-}
-
-/** Connecting checks the token first and keeps it only once Bitwarden accepted it. */
-function bitwardenSecretsRoutes(store: VaultStore, secrets: BitwardenSecrets): NonNullable<LoginRouteDeps["bitwardenSecrets"]> {
-  return {
-    status: () => secrets.status(),
-    list: () => { void secrets.fresh(); return secrets.items().flatMap(({ kind, ...item }) => (kind === "login" ? [item as LoginSummary] : [])); },
-    connect: (credentials) => secrets.connect(credentials, () => store.setBitwardenSecretsCredentials(credentials)),
-    refresh: () => secrets.refresh(),
-    disconnect: () => {
-      store.setBitwardenSecretsCredentials(null);
-      secrets.clear();
-      return secrets.status();
-    },
-  };
 }

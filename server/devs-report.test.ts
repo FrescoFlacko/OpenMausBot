@@ -14,7 +14,7 @@ function input(overrides: Partial<DevsReportInput> = {}): DevsReportInput {
     runsOn: "desktop app", node: "v24.1.0", uptimeSeconds: 7_380, language: "en", now: Date.UTC(2026, 9, 27, 9, 30),
     threadId: "thread-1", messageId: "message-1", where: "a chat with Scout",
     message: "@devs the send button froze", words: "the send button froze",
-    bots: [{ id: "bot-1", name: "Scout", engine: "Claude Code", instanceId: "claude", model: "claude-opus-5-5", effort: "high", health: "available, signed in", apps: "not set up" }],
+    bots: [{ id: "bot-1", name: "Scout", engine: "Claude Code", instanceId: "claude", model: "claude-opus-5-5", effort: "high", health: "available, signed in" }],
     problems: [], log: [], ...overrides,
   };
 }

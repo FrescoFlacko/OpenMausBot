@@ -4,7 +4,7 @@
 import type { MoveFacts } from "../shared/move-changes.ts";
 import { canUseMcpServer } from "../shared/tool-scope.ts";
 import { PERSONAL_SECRETS } from "../electron/personal-secrets.mjs";
-import { addressHere, runsHere } from "./cloud-connections.ts";
+import { addressHere, runsHere } from "./address-here.ts";
 import { isRemoteMcpServer, parseStoredMcpServer } from "./mcp-registry.ts";
 import { mentionedBots, sectionKey, type BotRecord } from "./store.ts";
 
@@ -43,7 +43,6 @@ export function hiddenFoldersIn(text: string): string[] {
 export function localEngine(entry: { displayName?: string; config?: unknown } | undefined, instanceId: string): string | null {
   const url = (entry?.config as { url?: unknown } | undefined)?.url;
   if (typeof url !== "string") return null;
-  // The move's own rule for a model that stays on this computer (cloud-connections.ts modelStaysHere).
   if (!url.trim() || !addressHere(url)) return null;
   return entry?.displayName?.trim() || instanceId;
 }

@@ -54,10 +54,10 @@ describe("the Reach line", () => {
     expect(reachLines("public-url", "https://maus.example.com", 8799, "openmausbot", { ok: false, kind: "unreachable", reason: "connection refused" })).toHaveLength(2);
     expect(reachLines("public-url", "https://maus.example.com", 8799, "openmausbot", { ok: false, kind: "other-server" })[0]).toContain("answers as a different server");
     expect(reachLines("lan", "http://192.168.1.20:8799", 8799, "openmausbot")).toEqual(["Reach    http://192.168.1.20:8799   this network only, not encrypted"]);
-    expect(reachLines("tailscale", "https://mini.tail1234.ts.net", 8799, "openmausbot", { ok: true, at: Date.parse("2026-11-07T11:04:00") })[0]).toMatch(/✓ answers as this server \(.+\) · your tailnet$/);
+    expect(reachLines("public-url", "https://maus.example.com", 8799, "openmausbot", { ok: true, at: Date.parse("2026-11-07T11:04:00") })[0]).toMatch(/✓ answers as this server \(.+\)$/);
   });
 
-  it("waits a while for a tunnel or certificate, then gives up on its budget", async () => {
+  it("waits a while for a proxy or certificate, then gives up on its budget", async () => {
     let clock = 0, calls = 0;
     const result = await waitForReach(8799, "https://maus.example.com", 3_000, async () => { calls += 1; return { ok: false, kind: "unreachable" }; }, async (ms) => { clock += ms; }, () => clock);
     expect([result.ok, calls]).toEqual([false, 3]);

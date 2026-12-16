@@ -43,7 +43,6 @@ import { ChatErrorBanner, ChatNotice } from "./ChatErrorBanner";
 import { RoomContextWarnings } from "./ContextWarning"; import { RoomChiefAbsent } from "./RoomChiefAbsent";
 import { ChatFindBar } from "./ChatFindBar";
 import { isPureLeakedSystemHarnessMessage } from "../../shared/system-message-guard.ts";
-import { ConnectorCard } from "./ConnectorCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { SignInRequestCard } from "./SignInRequestCard";
 import { isPinnedSignIn, NO_PINNED_SIGN_INS, PinnedSignInSlot } from "./PinnedSignInSlot";
@@ -255,9 +254,8 @@ export const Transcript = memo(function Transcript({
             <SecretRequestCard botId={m.from.botId} color={m.from.color} threadId={group.threadId} message={m} />
           ) : m.kind === "signin" && m.signIn && m.from?.botId && !pinnedSignInIds.has(m.id) ? (
             <SignInRequestCard botId={m.from.botId} botName={m.from.name} color={m.from.color} threadId={group.threadId} message={m} />
-          ) : m.kind === "connector" && m.connector && m.from?.botId ? (
-            <ConnectorCard botId={m.from.botId} color={m.from.color} threadId={group.threadId} message={m} />
-          ) : m.kind === "options" && isQuestionCard(m.card) ? (
+          ) : m.kind === "connector" ? null
+          : m.kind === "options" && isQuestionCard(m.card) ? (
             <div className="flex justify-start">
               <MessageBoundary fallbackText={m.card?.subtitle || m.card?.title || ""}>
                 <QuestionCard threadId={group.threadId} asker={memberOf(m.from?.botId)} message={m} />

@@ -64,7 +64,7 @@ import {
 import { limitResetWhen } from "@/lib/limit-resets";
 import { LimitResetFields, type LimitResetChoice } from "./routines/LimitResetFields"; import { RecentRunRow } from "./routines/RecentRunRow";
 import { DAY_NAMES, dayName, durationLabel, niceDate, niceTime, scheduleLabel } from "@/lib/schedule-label";
-import { Select } from "./Select"; import { RoutineComputerChoice } from "./routines/RoutineComputerChoice"; import { RoutineCheckAccountsField } from "./routines/RoutineCheckAccounts";
+import { Select } from "./Select"; import { RoutineComputerChoice } from "./routines/RoutineComputerChoice";
 import {
   type Routine,
   type RoutineContextAttachment,
@@ -296,7 +296,7 @@ export function EventEditor({
     existingRoutine?.timeoutMinutes ?? null,
   );
   const [intervalTimeoutDefaultApplied, setIntervalTimeoutDefaultApplied] = useState(Boolean(existingRoutine));
-  const [overlap, setOverlap] = useState<"skip" | "queue">(existingRoutine?.overlap ?? "skip"); const [checkAccounts, setCheckAccounts] = useState(existingRoutine?.accounts ?? {});
+  const [overlap, setOverlap] = useState<"skip" | "queue">(existingRoutine?.overlap ?? "skip"); const checkAccounts = existingRoutine?.accounts ?? {};
   const [continuity, setContinuity] = useState(Boolean(existingRoutine?.continuity));
   const [sameConversation, setSameConversation] = useState(existingRoutine ? existingRoutine.sameConversation === true : true);
   const [runOnStartup, setRunOnStartup] = useState(Boolean(existingRoutine?.runOnStartup)); const [pushLine, setPushLine] = useState(existingRoutine?.pushLine ?? ""); const [lendComputer, setLendComputer] = useState(Boolean(existingRoutine?.useLentComputer));
@@ -948,7 +948,6 @@ export function EventEditor({
             <FileText size={18} className="mt-2.5 shrink-0 text-ink-secondary" />
             <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={5} aria-label={t("routines.editor.descriptionLabel")} placeholder={isRoomMessage ? t("routines.editor.roomMessagePlaceholder") : isRoomGoal ? t("routines.goal.instructionsPlaceholder") : kind === "routine" ? (advanced ? t("routines.event.instructionsPlaceholder") : t("routines.editor.instructionsPlaceholder")) : t("routines.event.agendaPlaceholder")} className="min-w-0 flex-1 resize-y rounded-xl border border-hairline/50 bg-inset px-3.5 py-3 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent" />
           </div>
-          {kind === "routine" && existingRoutine?.checks && <RoutineCheckAccountsField checks={existingRoutine.checks} scopes={bots.find((bot) => bot.id === botIds[0])?.connectorScopes} value={checkAccounts} onChange={setCheckAccounts} />}
           {kind === "routine" && routineTarget === "bot" && recurrence !== "none" && <RoutineOptionCheckbox label={t("routines.continuityLabel")} help={t("routines.continuityHelp")} checked={continuity} onChange={setContinuity} indented={advanced} />}
           {showSameConversation && <RoutineOptionCheckbox label={t("routines.sameConversationLabel")} help={t("routines.sameConversationHelp")} checked={sameConversation} onChange={setSameConversation} indented={advanced} />}
           {showLend && lendAllowed && <RoutineOptionCheckbox label={t("routines.editor.lentComputerLabel")} help={t("routines.editor.lentComputerHelp")} checked={lendComputer} onChange={setLendComputer} indented={advanced} />}

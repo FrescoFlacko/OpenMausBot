@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import type { Bot } from "@/state/store";
 import type { TraceToolIcon } from "../../../shared/usage-trace";
 import { BotAvatar } from "../Avatar";
-import { loadAppCards } from "../bot-settings/useBotApps";
+import { loadAppCards } from "@/lib/app-catalog-cache";
 import { ServiceIcon, type ToolkitCard } from "../ServiceIcon";
 
 const ICONS: Record<Exclude<TraceToolIcon, "app">, LucideIcon> = {

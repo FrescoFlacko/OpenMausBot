@@ -7,15 +7,12 @@ import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, wri
 import { dirname, isAbsolute, relative, resolve as resolvePath, sep } from "node:path";
 
 import { OTHER_COMPUTER, STDERR_TAIL_CHARS, STDOUT_TAIL_CHARS, UNKNOWN_PROCESS } from "../cloud-computer-background.ts";
-import { appToolCall, AppToolRefused } from "../connector-app-tools.ts";
-import { toolData } from "../connected-reads.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { unsafeFileNameProblem } from "../skill-folder.ts";
 import { runComputerStep } from "./computer-step.ts";
 import type { DeskReach } from "./desk-caller.ts";
 import type { ExecResult, JobExecutors, JobFinished, JobStatus, StepExecutors } from "./runner.ts";
 
-const MULTI_EXECUTE = "COMPOSIO_MULTI_EXECUTE_TOOL";
 const FILE_OUTSIDE = "a saved step writes files only inside this conversation's folder";
 const FILE_NAME = "a saved step's file name must be one the folders store as an ordinary file";
 const NO_FOLLOW = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
@@ -297,18 +294,6 @@ function createJobs(context: ExecutorContext): JobExecutors {
   };
 }
 
-/** The connectors gate's call for an app step: a plain app tool by its own name, any other app action through the one
- * multi-execute tool. */
-export function appFrame(tool: string, args: Record<string, unknown>, account: string | undefined, id: number): { slug: string; frame: Record<string, unknown> } {
-  // Recorded plain app tools keep their dotted name (gmail.search_emails); a Composio slug always goes through multi-execute.
-  const plain = tool.includes(".") ? appToolCall(tool, { ...args, ...(account ? { account } : {}) }) : null;
-  if (plain) return { slug: plain.slug, frame: plain.frame(id) };
-  return {
-    slug: tool,
-    frame: { jsonrpc: "2.0", id, method: "tools/call", params: { name: MULTI_EXECUTE, arguments: { tools: [{ tool_slug: tool, arguments: args, ...(account ? { account } : {}) }] } } },
-  };
-}
-
 export function createExecutors(context: ExecutorContext): StepExecutors {
   return {
     ...(context.connected ? { connected: context.connected } : {}),
@@ -338,32 +323,7 @@ export function createExecutors(context: ExecutorContext): StepExecutors {
     },
     shell: (input) => (input.where === "vm" ? runOnVm(context, input) : runInBox(context, input)),
     job: createJobs(context),
-    async app(input) {
-      let call: ReturnType<typeof appFrame>;
-      try {
-        call = appFrame(input.tool, input.args, input.account, rpcId());
-      } catch (error) {
-        if (error instanceof AppToolRefused) return { ok: false, error: error.message };
-        throw error;
-      }
-      const { slug, frame } = call;
-      const answer = await context.internal("connectors", "/api/internal/connectors/mcp", frame, input.signal);
-      if (!answer.ok) return { ok: false, error: String(answer.body.error ?? "the app call was refused") };
-      if (Buffer.byteLength(JSON.stringify(answer.body)) > input.maxBytes) return tooLarge(input.maxBytes);
-      try {
-        return { ok: true, output: toolData(slug, answer.body) };
-      } catch (error) {
-        const content = record(answer.body.result)?.content;
-        const text = Array.isArray(content) ? content.map(record).find((part) => typeof part?.text === "string")?.text : undefined;
-        if (typeof text === "string") {
-          try { JSON.parse(text); } catch {
-            const plain = callText(answer.body);
-            if (plain.ok) return plain;
-          }
-        }
-        return { ok: false, error: error instanceof Error ? error.message : String(error) };
-      }
-    },
+    app: () => Promise.resolve({ ok: false, error: "Connected apps are not available in this app." }),
     async browser(input) {
       const cloud = input.where === "vm";
       const answer = await context.internal(cloud ? "computer" : "browser", cloud ? "/api/internal/computer/mcp" : "/api/internal/browser/mcp", { jsonrpc: "2.0", id: rpcId(), method: "tools/call", params: { name: cloud ? "open_url" : "agent_browser_open", arguments: { url: input.url } } }, input.signal);

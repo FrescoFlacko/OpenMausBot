@@ -4,15 +4,12 @@ import { runsElsewhere, type McpConfig, type McpConfigDeps, type McpConfigResult
 import { McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp-oauth.ts";
 import { isRemoteMcpServer, mcpServerBody, mcpServerNotFound, mcpServerServes, parseMcpServerMutation, parseMcpServersImport, parseStoredMcpServer, type StoredMcpServer } from "../mcp-registry.ts";
 import type { McpProbeResult } from "../mcp-probe.ts";
-import { isVaultItemId } from "../vault/mcp-keys.ts";
-import { personKey } from "../person-key.ts";
+import { isVaultItemId } from "../mcp-keys.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { toolBudgetOf } from "../tool-budgets.ts";
 import { isLoopbackHost, isProxied, provesSameOrigin, requestOrigin } from "../request-auth.ts";
-import { createGoogleRoutes } from "./google-mcp.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { json } from "../harness/http.ts";
-import { sessionMember } from "./team-phone.ts";
 
 type ListedMcpServer = { name: string; enabled: boolean; bot?: string; offFor?: readonly string[] };
 
@@ -35,7 +32,7 @@ const vaultKeysOf = (body: unknown, ownsVault: boolean): string[] | undefined =>
   return ownsVault && Array.isArray(keys) ? keys.filter(isVaultItemId) : undefined;
 };
 
-export interface McpServerRouteDeps extends Pick<McpConfigDeps, "cfg" | "sessions" | "mcpOAuth" | "teamConnections" | "cloudHome" | "fallbackPublicUrl" | "savedCustomDomain" | "appCatalog"> {
+export interface McpServerRouteDeps extends Pick<McpConfigDeps, "cfg" | "sessions" | "mcpOAuth" | "cloudHome" | "fallbackPublicUrl" | "savedCustomDomain" | "appCatalog"> {
   config: McpConfig;
   bot(id: string): { id: string; mcpServers?: readonly string[] | null } | null;
   /** Secrets as booleans, sign-in state attached. */
@@ -47,8 +44,6 @@ export interface McpServerRouteDeps extends Pick<McpConfigDeps, "cfg" | "session
   /** Whoever may change servers here owns every Vault item (not a Team Cloud or a hosted workspace), so a server arriving
    * in a move may be given the items its `vault:<id>` keys name. */
   ownsVault?(): boolean;
-  /** A Team Cloud, where the Google card is not offered (shared/google-mcp.ts). */
-  teamCloud?: boolean;
   /** Who added a server and what Test found, for the team's connections (server/host/connection-health-host.ts). */
   connectionHealth?: {
     added(kind: "mcp", name: string, email: string | null): void;
@@ -62,12 +57,11 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
     const hasApps = deps.appCatalog?.hasApps;
     const servers = (body as { servers?: unknown }).servers;
     if (!Array.isArray(servers)) return body;
-    const personal = deps.teamConnections.personMcp();
     return {
       ...body,
       servers: servers.map((server: { name?: unknown }) => {
         const known = typeof server?.name === "string" ? hasApps?.(server.name) : undefined;
-        return { ...server, scope: typeof server.name === "string" && personal.includes(server.name) ? "person" : "team",
+        return { ...server, scope: "team",
           ...(known === undefined ? {} : { hasApps: known }) };
       }),
     };
@@ -81,10 +75,8 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
     ? send(res, result.status, withServerDetails(result.body))
     : send(res, result.status, { error: result.error, ...userErrorFields(result), ...(result.code ? { code: result.code } : {}) });
   // The Google card's own routes: its services are entries on this list, written through the same config.
-  const google = createGoogleRoutes({ servers: () => cfg.mcpServers, config, mcpOAuth, teamCloud: deps.teamCloud === true });
   return async (context) => {
     const { req, res, path, method, auth, json, readBody } = context;
-    if (path.startsWith("/api/mcp/google")) return google(context);
     if (method === "GET" && path === "/api/mcp/servers") {
       return json(res, 200, withServerDetails(mcpServerResponse()));
     }
@@ -113,10 +105,6 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
         const name = mcpTest[1]!;
         const result = await config.test(name, {
           signal: controller.signal,
-          person: (url) => {
-            const member = auth.kind === "session" ? sessionMember(auth.session) : null;
-            return member ? deps.teamConnections.people.connection(personKey({ id: "", email: member.member.email }), name, url) : null;
-          },
           lender: deps.lender?.(auth) ?? null,
         });
         if ("body" in result && result.status === 200) void deps.connectionHealth?.tested(name, result.body as McpProbeResult).catch(() => {});

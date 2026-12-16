@@ -1,4 +1,4 @@
-import { isLinkedId } from "../bot-link/protocol.ts";
+import { isLinkedId } from "../linked-ids.ts";
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
 import { departmentWallRefusal, peerAllowed, reachRefusal, teamRuleRefusal, type LookedAfterBy } from "../peer-roster.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";

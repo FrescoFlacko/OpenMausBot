@@ -86,17 +86,6 @@ export function readCliStartup(dataDir: string): AppConfig["cliStartup"] {
   return loadConfig().cliStartup;
 }
 
-export function saveCliStartup(dataDir: string, settings: NonNullable<AppConfig["cliStartup"]>): void {
-  assertDataDir(dataDir);
-  const lease = acquireDataDirLease(dataDir);
-  try {
-    checkStoredConfig(dataDir);
-    saveConfig({ cliStartup: settings });
-  } finally {
-    lease.release();
-  }
-}
-
 function rawObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }

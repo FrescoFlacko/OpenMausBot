@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import { TOOL_GROUP_TOKENS, TOOL_GROUPS, type ToolGroup } from "../../shared/tool-groups.ts";
 import { WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
-import { EMAIL_TOOLS } from "../email/tools.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import { CORE_TOOLS, OWN_SWITCH_TOOLS, serverTurnedOff, TOOL_GROUP_MEMBERS, toolsOffNames } from "./agents-tool-groups.ts";
 
@@ -77,15 +76,12 @@ describe("tool groups on the agents server", () => {
 
   it("says roughly what each group costs a request, a token being about four bytes of definitions", () => {
     const full = listed(FULLEST);
-    const bytes: Record<Exclude<ToolGroup, "data">, number> = {
-      meetings: 0, pages: 0, images: 0,
-      email: JSON.stringify(EMAIL_TOOLS).length,
-    };
+    const bytes: Record<Exclude<ToolGroup, "data" | "email">, number> = { meetings: 0, pages: 0, images: 0 };
     for (const group of ["meetings", "pages", "images"] as const) {
       bytes[group] = full.filter((tool) => TOOL_GROUP_MEMBERS[group].tools.has(tool.name)).reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
     }
-    // The Data group is never offered in this build (no Data tools to measure).
-    for (const group of TOOL_GROUPS.filter((group) => group !== "data")) {
+    // Neither the Data nor the Email group has tools in this build to measure.
+    for (const group of TOOL_GROUPS.filter((group): group is Exclude<ToolGroup, "data" | "email"> => group !== "data" && group !== "email")) {
       const tokens = bytes[group] / 4;
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeGreaterThan(tokens * 0.8);
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeLessThan(tokens * 1.25);

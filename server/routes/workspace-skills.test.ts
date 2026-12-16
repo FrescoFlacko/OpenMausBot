@@ -17,7 +17,7 @@ afterEach(() => {
 function routes() {
   const dataDir = mkdtempSync(join(tmpdir(), "omb-workspace-skills-route-"));
   dirs.push(dataDir);
-  return createWorkspaceSkillsRoutes({ store: { bots: () => [], bot: () => undefined } as never, team: false, localAvailable: true, dataDir });
+  return createWorkspaceSkillsRoutes({ store: { bots: () => [], bot: () => undefined } as never, localAvailable: true, dataDir });
 }
 
 // url.pathname keeps the escapes, so a segment that is not valid percent-encoding reaches the handler as typed.

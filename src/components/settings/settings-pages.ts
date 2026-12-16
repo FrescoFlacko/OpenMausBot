@@ -2,11 +2,9 @@ import type { SettingsPageId } from "@/state/store";
 
 export const SETTINGS_PAGE_IDS = [
   "overview",
-  "devices",
   "ai",
   "bots",
   "desktops",
-  "vault",
   "usage",
   "transfer",
   "storage",

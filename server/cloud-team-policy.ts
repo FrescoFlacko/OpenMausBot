@@ -15,7 +15,6 @@ import type { CloudHomeConfig } from "./cloud-home.ts";
 import type { CloudTeam } from "./cloud-team.ts";
 import type { ManagedDesktopPolicy, ManagedPolicy } from "./managed-policy.ts";
 import { CLI_LOGIN_PATH } from "../shared/cli-login.ts";
-import { TEAM_PHONE_PAIRING_PATH } from "./routes/team-phone.ts";
 import type { SessionRegistry } from "./sessions.ts";
 import { cloudSignedTimestamp } from "./cloud-clock.ts";
 import type { TeamCoordinationRules } from "../shared/department-reach.ts";
@@ -122,7 +121,7 @@ export function teamManagedPolicy(document: TeamPolicyDocument, team: Pick<Cloud
  * the Admin itself, reach it, so refusing `/api/auth/pair` would lock the whole team out: there, only what a member's own
  * code opens counts as remote access (the sessions of those codes end when the limit lands: `closeMemberPhones`). */
 export function remoteAccessPaths(team: boolean): readonly string[] {
-  return team ? ["/api/auth/pairing", TEAM_PHONE_PAIRING_PATH, CLI_LOGIN_PATH] : ["/api/auth/pair", "/api/pair", "/api/auth/pairing", "/api/auth/email/start", "/api/auth/email/verify", "/api/auth/email/app-verify", "/pair/extension", "/api/auth/member-code", CLI_LOGIN_PATH];
+  return team ? ["/api/auth/pairing", CLI_LOGIN_PATH] : ["/api/auth/pair", "/api/pair", "/api/auth/pairing", "/api/auth/email/start", "/api/auth/email/verify", "/api/auth/email/app-verify", "/pair/extension", "/api/auth/member-code", CLI_LOGIN_PATH];
 }
 
 /** The roster as sent: a team past the limits sends its first departments and bots. */

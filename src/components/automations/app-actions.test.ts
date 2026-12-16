@@ -23,7 +23,6 @@ const { useAllAutomationActions } = await import("./app-actions");
 
 const schedule = { kind: "schedule", id: "routine-1", enabled: true } as Automation;
 const hook = { kind: "webhook", id: "hook-1", enabled: true } as Automation;
-const app = { kind: "app", id: "acme", enabled: true } as Automation;
 
 let root: Root | null = null;
 let actions: ReturnType<typeof useAllAutomationActions>;
@@ -41,7 +40,7 @@ const refuseWith = (message: string) => fixture.api.mockRejectedValueOnce(new Er
 beforeEach(() => {
   fixture.dispatch.mockReset();
   fixture.api.mockReset();
-  fixture.api.mockResolvedValue({ trigger: { id: "acme", enabled: false }, routine: { id: "routine-1" }, webhook: { id: "hook-1" } });
+  fixture.api.mockResolvedValue({ routine: { id: "routine-1" }, webhook: { id: "hook-1" } });
   fixture.state = { bots: [], routines: [], webhooks: [] };
   const container = document.createElement("div");
   document.body.append(container);
@@ -50,7 +49,7 @@ beforeEach(() => {
 });
 afterEach(() => { root?.unmount(); root = null; document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
-describe("the automation actions with app events added", () => {
+describe("the automation actions with Pause all added", () => {
   it.each([false, true])("opens a scheduled room message in its room with room feed %s instead of the anchor bot's private chat", (roomFeed) => {
     vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
     fixture.state = { bots: [], groups: [{ id: "room", threadId: "main", tasks: [{ threadId: "scheduled" }] }], config: { features: { roomFeed } } };
@@ -61,20 +60,6 @@ describe("the automation actions with app events added", () => {
     ] : [
       { type: "switchGroupTask", groupId: "room", threadId: "scheduled" }, { type: "select", id: "room" },
     ]);
-  });
-
-  it("lets an app's action replace a schedule switch's refusal, and its own refusal is not shown beside the schedule", async () => {
-    refuseWith("The assigned bot no longer exists");
-    flushSync(() => { void actions.toggle(schedule); });
-    expect(await shown()).toEqual({ error: "The assigned bot no longer exists", errorFor: "toggle:routine-1" });
-    flushSync(() => { void actions.toggle(app); });
-    expect(await shown()).toEqual({ error: "", errorFor: null });
-    refuseWith("The assigned bot no longer exists");
-    flushSync(() => { void actions.toggle(schedule); });
-    expect((await shown()).errorFor).toBe("toggle:routine-1");
-    refuseWith("Gmail needs reconnecting");
-    flushSync(() => { void actions.runNow(app); });
-    expect(await shown()).toEqual({ error: "Gmail needs reconnecting", errorFor: null });
   });
 
   it("lets a webhook delete replace a Pause all refusal once the person confirms it, and keeps it when they cancel", async () => {

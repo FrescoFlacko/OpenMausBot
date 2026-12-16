@@ -4,19 +4,19 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { workflowSchema } from "../../shared/skill-burger/format.ts";
-import { createExecutors, type ExecutorContext } from "./executors.ts";
+import { createExecutors } from "./executors.ts";
 import { createRunStates } from "./run-state.ts";
-import { resumeRun, startRun, type RunDeps } from "./runner.ts";
+import { resumeRun, startRun, type RunDeps, type StepExecutors } from "./runner.ts";
 
 const folders: string[] = [];
 afterEach(() => { vi.useRealTimers(); for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
 
-function rig(internal: ExecutorContext["internal"], signal?: AbortSignal) {
+function rig(app: StepExecutors["app"], signal?: AbortSignal) {
   const cwd = mkdtempSync(join(tmpdir(), "burger-execution-error-"));
   folders.push(cwd);
   const states = createRunStates(join(cwd, "runs"));
   const deps: RunDeps = {
-    exec: createExecutors({ botId: "reporter", cwd, internal }),
+    exec: { ...createExecutors({ botId: "reporter", cwd, internal: async () => ({ ok: false, body: {} }) }), app },
     events: { started: () => {}, ended: () => {} },
     save: (state) => states.save(state),
     ...(signal ? { signal } : {}),
@@ -30,9 +30,9 @@ const done = { id: "done", kind: "file", label: "Finish report", path: "done.txt
 
 it.each(["directory target", "file parent"])("persists a thrown file error and resumes without recreating the draft (%s)", async (failure) => {
   const calls: unknown[] = [];
-  const h = rig(async (_kind, _path, body) => {
-    calls.push(body);
-    return { ok: true, body: { result: { content: [{ type: "text", text: JSON.stringify({ successful: true, data: { id: "draft-current" } }) }] } } };
+  const h = rig(async (input) => {
+    calls.push(input.args);
+    return { ok: true, output: { id: "draft-current" } };
   });
   const obstruction = join(h.cwd, failure === "directory target" ? "draft-id.txt" : "reports");
   if (failure === "directory target") mkdirSync(obstruction);
@@ -58,10 +58,10 @@ it.each([true, false])("keeps an interrupted executor cancellation separate from
   const controller = new AbortController();
   let started!: () => void;
   const entered = new Promise<void>((resolve) => { started = resolve; });
-  const h = rig(async (_kind, _path, _body, signal) => new Promise((resolve, reject) => {
+  const h = rig(async ({ signal }) => new Promise((resolve, reject) => {
     signal.addEventListener("abort", () => {
       if (throws) reject(new DOMException("Stopped", "AbortError"));
-      else resolve({ ok: false, body: { error: "Stopped" } });
+      else resolve({ ok: false, error: "Stopped" });
     }, { once: true });
     started();
   }), controller.signal);
@@ -79,7 +79,7 @@ it("still reports a timeout when the executor rejects as its deadline aborts it"
   vi.useFakeTimers();
   let started!: () => void;
   const entered = new Promise<void>((resolve) => { started = resolve; });
-  const h = rig(async (_kind, _path, _body, signal) => new Promise((_resolve, reject) => {
+  const h = rig(async ({ signal }) => new Promise((_resolve, reject) => {
     signal.addEventListener("abort", () => reject(new DOMException("Deadline", "AbortError")), { once: true });
     started();
   }));

@@ -10,7 +10,6 @@ import type { BotRecord, Store } from "./store.ts";
 const finance = (over: Partial<QuickActionFacts> = {}): QuickActionFacts => ({
   title: "Finance analyst",
   skills: [{ name: "mrr-report", description: "Works out monthly recurring revenue from Stripe" }],
-  apps: ["Stripe"],
   recent: ["Revenue for November"],
   language: "English",
   languageCode: "en",
@@ -23,7 +22,6 @@ describe("the facts and the key", () => {
   const bot = { id: "b1", name: "Penny", title: "Finance", description: "Keeps the books", section: "", soul: "Use key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 for nothing" } as unknown as BotRecord;
   const place = {
     skills: [{ name: "mrr-report", description: "MRR", enabled: true }, { name: "old", description: "off", enabled: false }],
-    apps: ["Stripe"],
     tasks: [{ title: "Revenue for November" }, { title: "New task" }, { title: "Private one", private: true as const }, { title: "Daily run", routineRunId: "r1" }],
     shared: false,
     languageCode: "pt-BR",
@@ -97,7 +95,7 @@ describe("the cache", () => {
   it("returns an empty list with nobody to write, nothing to go on, or a failure, and does not retry a failure at once", async () => {
     const none = createQuickActions({ dataDir: dir, store, facts: () => facts, writer: () => null });
     expect(none.read("b1")).toEqual({ actions: [] });
-    facts = { skills: [], apps: [], recent: [], name: "Max", language: "English", languageCode: "en" };
+    facts = { skills: [], recent: [], name: "Max", language: "English", languageCode: "en" };
     expect(make(async () => REPLY).read("b1")).toEqual({ actions: [] });
     facts = finance();
     let at = 0;

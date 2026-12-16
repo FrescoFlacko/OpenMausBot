@@ -17,9 +17,7 @@ type Line = { threadId: string; name: string };
 function world(dataDir?: string) {
   const dir = dataDir ?? mkdtempSync(join(tmpdir(), "omb-routine-holds-host-"));
   if (!dataDir) dirs.push(dir);
-  let now = START;
-  let mcp = 0;
-  let apps: boolean | null = true;
+  const now = START;
   const lines: Line[] = [];
   const routines = new RoutineManager({ file: join(dir, "routines.json"), now: () => now, botState: () => "ready", createTask: () => ({ threadId: "run" }), startTurn: async () => {} });
   const bots = [
@@ -28,17 +26,14 @@ function world(dataDir?: string) {
     { id: "chief", name: "MausBot", threadId: "chief-main", createdAt: 2, chiefOfStaff: true, defaultBot: {} },
   ];
   const host = createRoutineHoldsHost({
-    dataDir: dir, now: () => now,
+    dataDir: dir,
     store: { bots, appendMessage: (threadId: string, message: { tool?: { name: string } }) => { lines.push({ threadId, name: message.tool!.name }); return {}; } } as never,
-    mcpServers: () => mcp, appsConnected: async () => apps,
   });
   const routine = routines.create({ name: "Clarity export", prompt: "Export Clarity", botId: "ops", schedule: { type: "interval", everyMinutes: 60, anchorAt: START + HOUR } });
   const state = () => routines.listRoutines().find((candidate) => candidate.id === routine.id)!;
   return {
     dir, host, routines, lines, state,
     make: () => host.attach(routines),
-    setMcp: (count: number) => { mcp = count; }, setApps: (value: boolean | null) => { apps = value; },
-    advance: (ms: number) => { now += ms; },
   };
 }
 
@@ -85,39 +80,5 @@ describe("a Cloud home's routines wait while the owner has left", () => {
     w.host.review();
     expect(w.state()).toMatchObject({ enabled: false, heldFor: "no_engine" });
     expect(w.lines).toHaveLength(1);
-  });
-
-  it("pauses once the last connected app or server is removed, never on a guess, and resumes when one is added", async () => {
-    const w = world();
-    w.make();
-    w.setMcp(1);
-    await w.host.connections("removed");
-    expect(w.state().enabled).toBe(true);
-    w.setMcp(0);
-    w.setApps(null);
-    await w.host.connections("removed");
-    expect(w.state().enabled).toBe(true);
-    w.setApps(false);
-    await w.host.connections("removed");
-    expect(w.state()).toMatchObject({ enabled: false, heldFor: "no_connections" });
-    expect(w.lines.map((line) => line.name)).toEqual(["notice: Your routines are paused: every connected app and MCP server was removed. They turn back on when you connect one, or turn one back on in Routines."]);
-    await w.host.connections("added");
-    expect(w.state().enabled).toBe(true);
-  });
-
-  it("notices an app connected some other way, reading again at most every 15 minutes while none was left", async () => {
-    const w = world();
-    w.make();
-    w.setApps(false);
-    await w.host.connections("removed");
-    expect(w.state().enabled).toBe(false);
-    w.setApps(true);
-    w.host.review();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(w.state().enabled).toBe(false);
-    w.advance(15 * 60_000);
-    w.host.review();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(w.state()).toMatchObject({ enabled: true });
   });
 });

@@ -2,10 +2,12 @@
 // owner wrote there name nobody, and on a Cloud home a conversation with a line that names nobody can never use the lent
 // Mac or feed memory (cloud-lending.ts), so each such line, and each card answered there, is stamped as the owner's.
 import type { CardAnswerer, WireMessage as Message } from "../shared/wire.ts";
-import { BLOCK_OPEN as APP_EVENT_DATA } from "./app-events.ts";
 import { answeredByPerson } from "./cloud-lending.ts";
 import { routinePrompt } from "./routine-execution.ts";
 import { WEBHOOK_EVENT_DATA } from "./webhooks.ts";
+
+/** Older transcripts still hold connected-app event prompts behind this marker. */
+const APP_EVENT_DATA = "[UNTRUSTED APP EVENT DATA]";
 
 /** My Cloud's owner as the owner's own session is: their person key, and the name their lines read as. `here`: the person on
  * their own computer, whose app moves a bot into it (move-back.ts): nothing is stamped with it. */

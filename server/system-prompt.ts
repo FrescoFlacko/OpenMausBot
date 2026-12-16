@@ -3,12 +3,10 @@ import { soulSystemPrompt } from "./bot-folder.ts";
 import { lentComputersLine, theirComputer } from "./lent-computers.ts";
 import { agentsToolBridged } from "./drivers/agents-bridge.ts";
 import { teammateAvailabilityPrompt, type RosterMember } from "./peer-roster.ts";
-import type { ConnectorToolGrant } from "../shared/wire.ts";
 import { loginLabel, type LoginPlace } from "../shared/logins.ts";
 import { vaultNameKey } from "../shared/vault.ts";
 import { isConversational, type ReplyStyle } from "../shared/reply-style.ts";
 import { replyHabitsPrompt } from "./reply-habits.ts";
-import { EMAIL_SLUG } from "../shared/email.ts";
 
 export type PromptPart = { id: string; label: string; text: string };
 export type PromptSection = PromptPart & { bytes: number };
@@ -248,58 +246,6 @@ function syncedFoldersPrompt(synced: ReadonlyArray<{ computerName: string; pcPat
   const shown = synced.slice(0, 20).map((folder) => `${clean(folder.pcPath, 300)} on ${clean(folder.computerName, 80)} → ${clean(folder.cloudPath, 300)}`).join("; ");
   return ` Folders the person shares from their computer, as read-only copies kept up to date here: ${shown}${synced.length > 20 ? `; and ${synced.length - 20} more` : ""}.`
     + " A path on that computer inside one of these means its copy here. Read from these copies, never change or delete files in them directly: to change a file in a folder lent with editing, use shared_computer edit_file for a passage or write_file for a whole file, which reaches their computer; save other work in your own working folder; the person gets it on their computer in Documents › MausBot.";
-}
-
-/** Composio runs app tools on its own servers; OpenMausBot uploads a local file a tool takes (server/connector-files.ts). */
-const APP_FILE_PROMPT = " A file argument such as file_to_upload takes the full path of a file in your working folder or attached here; OpenMausBot uploads it.";
-
-export const COMPOSIO_PROMPT =
-  " The user's connected apps (Gmail, Calendar, Slack, Notion, and the rest) are reachable through the composio tools — find the right one with COMPOSIO_SEARCH_TOOLS, read its arguments with COMPOSIO_GET_TOOL_SCHEMAS, then run it with COMPOSIO_MULTI_EXECUTE_TOOL. Reach for them before telling the user you have no access to a service." + APP_FILE_PROMPT;
-
-/** The app tools a bot with these apps can call by name, on every engine. */
-const APP_TOOLS_PROMPT: Record<string, { label: string; tools: string; note?: string }> = {
-  gmail: { label: "Gmail", tools: "gmail.search_emails, gmail.read_email, gmail.read_email_thread, gmail.create_draft, gmail.list_drafts, gmail.read_draft and gmail.update_draft", note: "Draft requests never authorize sending. Revisions update the existing draft ID; creation always makes another draft. If an action fails or accidentally sends, report that fact accurately; a later draft does not undo a send" },
-  googlecalendar: { label: "Google Calendar", tools: "googlecalendar.list_events and googlecalendar.list_calendars" },
-};
-
-function appToolsPrompt(apps: readonly string[]): string {
-  const named = apps.filter((app) => Object.hasOwn(APP_TOOLS_PROMPT, app)).map((app) => APP_TOOLS_PROMPT[app]!);
-  if (!named.length) return "";
-  const one = named.length === 1;
-  return ` ${named.map((app) => app.label).join(" and ")}, when connected, ${one ? "has tools of its" : "have tools of their"} own: call ${named.map((app) => app.tools).join(", and ")} directly (your engine may show them behind its own prefix, with _ for the dot), and use the composio tools for everything else.${named.map((app) => (app.note ? ` ${app.note}` : "")).join("")}`;
-}
-
-export function composioSystemPrompt(grants: Record<string, ConnectorToolGrant> | undefined): string {
-  if (grants === undefined) return COMPOSIO_PROMPT + appToolsPrompt(Object.keys(APP_TOOLS_PROMPT));
-  const services = Object.keys(grants);
-  if (services.length === 0) {
-    return " No connected apps are assigned to this bot. If a task needs one, or an app's sign-in has expired, call COMPOSIO_MANAGE_CONNECTIONS to show the user a card that connects it, and ask them to allow that app for this bot in OpenMausBot.";
-  }
-  const named = services.map(connectorServiceLabel).join(", ");
-  return ` The user's connected apps assigned to this bot (${named}) are reachable through the composio tools — find the right one with COMPOSIO_SEARCH_TOOLS, read its arguments with COMPOSIO_GET_TOOL_SCHEMAS, then run it with COMPOSIO_MULTI_EXECUTE_TOOL. Only the tools this bot was granted will run; when a needed tool is refused, tell the user and ask them to grant it in OpenMausBot. Reach for the granted services before telling the user you have no access.${APP_FILE_PROMPT}${appToolsPrompt(services)}`;
-}
-
-/** The note before a message that @-tags connected apps: for that message, the bot uses them first. The slugs come from
- * parseAppMentions, so no words of the person's reach the note. */
-export function appMentionPrompt(slugs: readonly string[] | undefined): string {
-  if (!slugs?.length) return "";
-  const one = slugs.length === 1;
-  const ways = slugs.map((slug) => {
-    if (slug === EMAIL_SLUG) return "Email: use the email tools";
-    const named = APP_TOOLS_PROMPT[slug];
-    const label = named?.label ?? connectorServiceLabel(slug);
-    return named
-      ? `${label}: call ${named.tools} directly, and find its other tools with COMPOSIO_SEARCH_TOOLS (toolkit ${slug})`
-      : `${label}: find its tools with COMPOSIO_SEARCH_TOOLS (toolkit ${slug})`;
-  });
-  return `[The person tagged ${one ? "a connected app" : "connected apps"} in this message. For this message, use ${one ? "its" : "their"} tools first, and other tools only for what ${one ? "it cannot" : "they cannot"} do. ${ways.join("; ")}.]\n\n`;
-}
-
-function connectorServiceLabel(slug: string): string {
-  return slug
-    .split(/[-_]+/)
-    .map((part) => (part ? part[0]!.toUpperCase() + part.slice(1) : part))
-    .join(" ");
 }
 
 export function customMcpPrompt(names: string[], off: ReadonlyArray<{ name: string; error: string; key?: boolean }> = []): string {

@@ -1,7 +1,7 @@
 import { track } from "@/lib/analytics";
 import {
-  allow, APP, BOT_SOURCE, BOT_TEMPLATE, CALL_MODE, CONNECTOR_RESULT, engineSlug, KEY_PROVIDER, KEY_RESULT, KEY_VIA, ROOM_MODE,
-  type BotSource, type ConnectorResult, type KeyProvider, type KeyResult, type KeyVia,
+  allow, BOT_SOURCE, BOT_TEMPLATE, CALL_MODE, engineSlug, KEY_PROVIDER, KEY_RESULT, KEY_VIA, ROOM_MODE,
+  type BotSource, type KeyProvider, type KeyResult, type KeyVia,
 } from "@/lib/analytics-allowlist";
 
 type Instances = ReadonlyArray<{ instanceId: string; driverKind: string }>;
@@ -39,10 +39,6 @@ export function botCreated(source: BotSource, template?: string): void {
   track("bot_created", source === "template"
     ? { source, template: allow(template, BOT_TEMPLATE) }
     : { source: allow(source, BOT_SOURCE) });
-}
-
-export function connectorConnect(app: string, result: ConnectorResult): void {
-  track("connector_connect", { app: allow(app, APP), result: allow(result, CONNECTOR_RESULT) });
 }
 
 export function directMessageSent(instances: Instances, instanceId: unknown, queued: boolean): void {

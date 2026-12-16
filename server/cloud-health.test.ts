@@ -44,7 +44,7 @@ function world(overrides: Partial<CloudHealthDeps> = {}) {
   const health = createCloudHealth({
     store, bus, dataDir: DATA_DIR, eventsDir: EVENTS_DIR, version: "0.1.120", image: `registry.fly.io/omb-cloud-home@sha256:${"b".repeat(64)}`,
     engines: () => [{ instanceId: "claude", driverKind: "claudeAgent", snapshot: { state: "available", authenticated: true, version: "2.1.300" } }],
-    connectors: () => null, now, ...overrides,
+    now, ...overrides,
   });
   const bot = store.createBot({ name: "Tallyspoon Ops" });
   const emit = (threadId: string, event: { type: string } & Record<string, unknown>, provider = "codex") => {
@@ -160,15 +160,6 @@ describe("a Cloud home's speed in its health report", () => {
     expect(Object.keys(speed).sort()).toEqual(["bootMs", "loop", "psi", "steal", "turnStarts", "wakeMs", "windowS"]);
     expect(JSON.stringify(speed)).not.toMatch(/Tallyspoon|inbox/);
     expect(JSON.stringify(speed).length).toBeLessThan(200);
-  });
-});
-
-describe("a new Cloud's first hour in its health report", () => {
-  it("carries the milestones and the Chief's counts, and null where there are none", () => {
-    expect(world().health.report(undefined)).toMatchObject({ firstHour: null, value: null });
-    const firstHour = { startedAt: START, ms: { firstMessage: 40_000, firstApp: 95_000 }, apps: ["gmail" as const] };
-    const value = { sorted: 3, drafted: 1, prepped: 0, routines: 0, minutes: 8 };
-    expect(world({ firstHour: () => ({ firstHour, value }) }).health.report(undefined)).toMatchObject({ firstHour, value });
   });
 });
 
@@ -397,8 +388,6 @@ describe("the report", () => {
     const w = world({
       engines: () => [{ instanceId: "claude", driverKind: "claudeAgent",
         snapshot: { state: "available", authenticated: false, version: "2.1.300", reason: "Quarterly numbers for ACME", account: { email: "owner@example.test", organization: "Ada Org", method: "login" } } }],
-      connectors: () => Promise.resolve({ gmail: { connected: true, accounts: [{ id: "acct-7f3a-secret", alias: "ada.lovelace@example.test" }] }, notion: { connected: false },
-        "https://intranet.acme.test/q3": { connected: false } }),
     });
     const task = w.store.createTask(w.bot.id, "Secret Merger Plans")!;
     w.store.appendMessage(task.threadId, { role: "user", kind: "text", text: "Draft the ACME layoffs memo" });
@@ -413,25 +402,7 @@ describe("the report", () => {
     const report = JSON.parse(body);
     expect(report.incidents.map((incident: { code: string }) => incident.code)).toEqual(["unknown", "cc-provider"]);
     expect(report.engines).toEqual([{ kind: "claudeAgent", used: true, available: true, authenticated: false, version: "2.1.300" }]);
-    expect(report.connectors.items).toEqual([{ slug: "gmail", connected: true }, { slug: "notion", connected: false }]);
-  });
-
-  it("answers at once and looks up connected apps in the background, at most every 30 minutes", async () => {
-    let lookups = 0;
-    let answer: (value: Record<string, { connected: boolean }>) => void = () => {};
-    const w = world({ connectors: () => { lookups++; return new Promise((resolve) => { answer = resolve; }); } });
-    expect(w.health.report(null).connectors).toBeNull();
-    expect(w.health.report(null).connectors).toBeNull();
-    expect(lookups).toBe(1);
-    answer({ slack: { connected: false } });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(w.health.report(null).connectors).toEqual({ checkedAt: START, failed: false, items: [{ slug: "slack", connected: false }] });
-    w.advance(29 * 60_000);
-    w.health.report(null);
-    expect(lookups).toBe(1);
-    w.advance(60_000);
-    w.health.report(null);
-    expect(lookups).toBe(2);
+    expect(report.connectors).toBeNull();
   });
 
   it("stays under 64 KB, and the cursor picks up what did not fit", () => {

@@ -132,7 +132,6 @@ export function installOwnHome({ localRequest, fetch: fetchImpl, environments, h
     handoff,
     store: jsonStore(sendState),
     onChange: () => onChange(),
-    t,
   });
   /** The chosen server as the move sees a Cloud: always ready, and ended only once it is forgotten in this app. Before the
    * switch that ends the move before anything runs there; after it, this computer's own copy opens again and nothing is

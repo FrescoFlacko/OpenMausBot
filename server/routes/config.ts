@@ -9,10 +9,6 @@ import { boatSignIn } from "../boat-sign-in-use.ts";
 import { boatCreateRecoverySnapshot, retireDeletedBoatCreate } from "../boat-create-idempotency.ts";
 import { boatDeletionSnapshot } from "../boat-delete-journal.ts";
 import { boatAccountResourceChangeError, vpsAliasLeftBehindNotice, vpsAliasResourceChangeError } from "../cloud-backend.ts";
-import * as composio from "../composio.ts";
-import { PERSONAL_KEY_SHARED_REFUSAL, composioKeyKindRefusal, personalKeyPatch, userForSavedKey } from "../composio-users.ts";
-import { isPersonalKey, keyFormatRefusal } from "../composio-project.ts";
-import { personalKeysHeld } from "../composio-session.ts";
 import {
   changedInstanceIds,
   engineLaunches,
@@ -70,9 +66,6 @@ export interface ConfigRouteDeps {
   sharedComputerControl: Pick<SharedComputerControl, "close">;
   hostedModels: boolean;
   cloudHome: boolean;
-  /** Security: a Team Cloud, or any server more than one person signs in to, never takes over another Composio user, since
-   * every member's bots would then get that person's apps. */
-  composioProjectShared: () => boolean;
   lendingEnabled(): boolean;
   providerConfigs(): InstanceConfigMap;
   vpsIdleMs(): number;
@@ -121,7 +114,7 @@ function vpsEnvironmentFilter(): string | null {
 export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
   const {
     store, cfg, registry, sessions, decider,
-    sharedComputers, sharedComputerControl, hostedModels, cloudHome: CLOUD_HOME, composioProjectShared, lendingEnabled, providerConfigs,
+    sharedComputers, sharedComputerControl, hostedModels, cloudHome: CLOUD_HOME, lendingEnabled, providerConfigs,
     vpsIdleMs, vpsIdles, localVmIdleMs, localVmIdles, localVmActiveThreads, localVmLifecycleBusy, localVmImageBusy, localVmModeChangeBusy, localVmModeChanging,
     providerConfigBusy, computerProviderConfigTransitions, managedBoatOwners, providerOperationConflict,
     perBotLocalVmCountForModeChange, checkedModelSelection, policyModelRefusal, configStatus,
@@ -377,35 +370,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
             }
           }
         }
-      const requestedComposioKey = patch.composio?.apiKey;
-      if (requestedComposioKey !== undefined) {
-        if (requestedComposioKey.trim()) {
-          try {
-            const malformed = keyFormatRefusal(requestedComposioKey);
-            if (malformed) return json(res, 400, { error: malformed });
-            const wrongKind = composioKeyKindRefusal(requestedComposioKey);
-            if (wrongKind) return json(res, 400, { error: wrongKind, code: "composio_key_kind" });
-            const shared = composioProjectShared();
-            if (isPersonalKey(requestedComposioKey)) {
-              // Security: a personal key opens one person's own apps; on a server several people share, everyone's bots would get them.
-              if (shared || personalKeysHeld()) return json(res, 403, { error: PERSONAL_KEY_SHARED_REFUSAL, code: "composio_personal_key_shared" });
-              patch.composio = { ...patch.composio, ...await personalKeyPatch(requestedComposioKey, cfg.composio, patch.composio?.personal?.orgId) };
-            } else {
-              // A personal key's user is Composio For You's, never one of a project's.
-              const current = isPersonalKey(cfg.composio?.apiKey ?? "") ? undefined : cfg.composio;
-              // Security: on a server several people share, the project's other users hold other people's apps.
-              const chosen = shared ? { current, discovered: false } : await userForSavedKey(requestedComposioKey, current);
-              const prepared = await composio.prepareProjectSession(requestedComposioKey, chosen.current, undefined, { reuseEarlierUser: !shared && !chosen.discovered });
-              patch.composio = { ...patch.composio, ...prepared, personal: {} };
-            }
-          } catch (error) {
-            const { status, code } = error as { status?: unknown; code?: unknown };
-            return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error), ...(typeof code === "string" ? { code } : {}) });
-          }
-        } else {
-          patch.composio = { ...patch.composio, apiKey: "", sessionId: "", personal: {} };
-        }
-      }
+      if (patch.composio !== undefined) return json(res, 400, { error: "Connected apps are not available in this app." });
       const newBoatToken = patch.box?.token;
       if (newBoatToken?.trim()) {
         const check = await boat.verifyToken(newBoatToken);

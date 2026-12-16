@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { AppConfig } from "../config.ts";
 import { pluginCommands, pluginSkills, readPluginUpload, reviewPlugin, withoutPluginFiles } from "../plugin-folder.ts";
-import { fetchSkillFromSource, skillImportToken } from "../skill-fetch.ts";
+import { fetchSkillFromSource } from "../skill-fetch.ts";
 import { SKILL_FOLDER_LIMITS, type SkillFolderFile } from "../skill-folder.ts";
 import { removeSkill, setSkillEnabled } from "../skills.ts";
 import type { Store } from "../store.ts";
@@ -29,7 +29,6 @@ import {
   writeWorkspaceSkillFile,
 } from "../workspace-skills.ts";
 import { ensureSkillFrontmatter, readSkillArchive, splitSkillArchive, splitUploadedSkillFiles } from "../workspace-skills-archive.ts";
-import { githubAudience } from "./github-sign-in.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const scopeSchema = z.object({
@@ -58,7 +57,6 @@ const PLUGIN_CHANGED = "The plugin changed after you reviewed it. Review it agai
 
 export interface WorkspaceSkillsRouteDeps {
   store: Pick<Store, "bots" | "bot">;
-  team: boolean;
   localAvailable: boolean;
   cloudHome?: boolean;
   cfg?: AppConfig;
@@ -67,9 +65,9 @@ export interface WorkspaceSkillsRouteDeps {
 }
 
 export function createWorkspaceSkillsRoutes(deps: WorkspaceSkillsRouteDeps): RouteHandler {
-  const { store, team, localAvailable, cloudHome, cfg, teamComputers, dataDir } = deps;
+  const { store, localAvailable, cloudHome, cfg, teamComputers, dataDir } = deps;
 
-  return async ({ req, res, url, path, method, json, readBody, auth }) => {
+  return async ({ req, res, url, path, method, json, readBody }) => {
     if (!path.startsWith("/api/workspace-skills")) return PASS;
 
     if (path === "/api/workspace-skills" && method === "GET") {
@@ -162,7 +160,7 @@ export function createWorkspaceSkillsRoutes(deps: WorkspaceSkillsRouteDeps): Rou
       };
 
       if (source?.trim()) {
-        const fetched = await fetchSkillFromSource(source.trim(), fetch, undefined, () => skillImportToken(githubAudience(auth, team)));
+        const fetched = await fetchSkillFromSource(source.trim(), fetch);
         if ("error" in fetched) return json(res, 422, { error: fetched.error });
         return installAll(fetched.skills.map((skill) => ({ files: skill.files, source: skill.source, sourceKind: "github" })), "No skills could be imported.");
       }

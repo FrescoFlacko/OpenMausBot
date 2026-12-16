@@ -224,14 +224,11 @@ export function createCloudSend(deps: {
   /** Bring newer chats' copy, for a Cloud too old to take chats by row. */
   store: { read(): unknown; write(value: unknown): void };
   onChange?(snapshot: CloudSendSnapshot): void;
-  t?(key: string, params?: Record<string, string | number>): string;
   now?(): number;
   /** How a check waits before it asks a slow Cloud again; setTimeout's by default. */
   sleep?(ms: number): Promise<void>;
   /** How long a move waits for a Cloud that does not answer: `stallMs` and `waits` in a check, `blips` in a pass. */
   patience?: { stallMs?: number; waits?: number[]; blips?: number[] };
-  /** How long a move waits for My Cloud to run the engines whose keys it just took. */
-  engineWaitMs?: number;
   /** My Cloud's plan disk and the Admin's grow, so a move makes room for the files it carries. */
   space?: { disk(): unknown; grow(sizeGb: number): Promise<unknown> };
   /** A move of this one bot into a team: its own things only, under the name the team gave it (read when it is added);

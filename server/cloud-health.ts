@@ -10,8 +10,6 @@ import { trialCreditKind } from "../shared/trial-credit.ts";
 import type { BoxReport } from "./bot-box/box.ts";
 import type { RoomReport } from "./engine-memory.ts";
 import type { TurnCapReport } from "./host/cloud-turn-cap.ts";
-import type { FirstHourReport } from "./host/first-hour.ts";
-import type { ValueReport } from "./host/value-ledger.ts";
 import type { ProviderSnapshot, RuntimeEvent } from "./contracts.ts";
 import { createCloudSpeed, type CloudSpeed } from "./cloud-speed.ts";
 import { takeStartFailure } from "./engine-start-failures.ts";
@@ -29,12 +27,11 @@ import type { Message, StoreChange } from "./store.ts";
 /** The report's largest JSON body; incidents past it wait for the next poll. */
 export const CLOUD_HEALTH_MAX_BYTES = 64 * 1024;
 export const HEALTH_BUCKET_CAP = 200;
-const ROUTINE_CAP = 100, CONNECTOR_CAP = 100, THREAD_CAP = 2_000, PENDING_CAP = 500;
+const ROUTINE_CAP = 100, THREAD_CAP = 2_000, PENDING_CAP = 500;
 /** A failed row waits this long for its turn's stop reason before it is filed under its own cause. */
 const PENDING_SETTLE_MS = 5_000;
 /** A turn that ends in an engine stop with no failed row of its own counts once, unless its thread just wrote one. */
 const ROW_DEDUPE_MS = 60_000;
-const CONNECTORS_TTL_MS = 30 * 60_000, LOOKUP_TIMEOUT_MS = 30_000;
 const MINUTE = 60_000, WINDOW_15M = 15, WINDOW_24H = 24 * 60;
 
 const CODE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
@@ -219,24 +216,6 @@ export function createCloudHealthLedger(options: { botOf?: (threadId: string) =>
 }
 export type CloudHealthLedger = ReturnType<typeof createCloudHealthLedger>;
 
-/** A lookup that may be slow (a provider call): the last answer at once, refreshed in the background when stale. */
-function backgroundLookup<T>(load: () => Promise<T> | null, ttlMs: number, now: () => number) {
-  let value: T | null = null, checkedAt: number | null = null, failed = false, running = false;
-  return () => {
-    if (!running && (checkedAt === null || now() - checkedAt >= ttlMs)) {
-      const started = load();
-      if (started) {
-        running = true;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), LOOKUP_TIMEOUT_MS); timer.unref?.(); });
-        void Promise.race([started, timeout]).then((answer) => { value = answer; failed = false; }, () => { failed = true; })
-          .finally(() => { clearTimeout(timer); checkedAt = now(); running = false; });
-      }
-    }
-    return { value, checkedAt, failed };
-  };
-}
-
 function memoryBytes(): { totalBytes: number; availableBytes: number } {
   const totalBytes = totalmem();
   try {
@@ -265,12 +244,8 @@ export interface CloudHealthDeps {
   eventsDir: string;
   version: string;
   image: string | undefined;
-  /** Null when connected apps are not set up here. */
-  connectors: () => Promise<Record<string, { connected: boolean; pending?: boolean }>> | null;
   /** The bot box (server/bot-box): whether turns run boxed here, and the last self-check's count. */
   box?: () => BoxReport;
-  /** A personal Cloud's milestones since its first boot, and the work its Chief did: times and counts only. */
-  firstHour?: () => { firstHour?: FirstHourReport; value?: ValueReport };
   /** The last day's memory pressure (engine-memory.ts), where this home watches it. */
   room?: () => RoomReport;
   /** This hour's and the last's turns at once against the limit on them (host/cloud-turn-cap.ts): numbers only. */
@@ -320,7 +295,6 @@ export function createCloudHealth(deps: CloudHealthDeps) {
   const speed = deps.speed ?? createCloudSpeed({ now });
   deps.store.onChange((change) => { if (change.type === "message") { ledger.noteMessage(change.threadId, change.message); speed.noteMessage(change.threadId, change.message); } });
   deps.bus.subscribe((event) => { ledger.noteEvent(event); speed.noteEvent(event); });
-  const connectors = backgroundLookup(deps.connectors, CONNECTORS_TTL_MS, now);
   const version = match(VERSION, deps.version) ?? "unknown", image = match(IMAGE, deps.image);
   const warnedAt = new Map<string, number>();
   const leftOut = (part: string, error: unknown) => {
@@ -346,25 +320,19 @@ export function createCloudHealth(deps: CloudHealthDeps) {
         authenticated: typeof snapshot?.authenticated === "boolean" ? snapshot.authenticated : null, version: match(VERSION, snapshot?.version) }] : [];
     });
   };
-  const connectorState = () => {
-    const { value, checkedAt, failed } = connectors();
-    if (checkedAt === null && value === null) return null;
-    const items = Object.entries(value ?? {}).flatMap(([slug, state]) => match(KIND, slug) && !state.pending ? [{ slug, connected: state.connected === true }] : []);
-    return { checkedAt, failed, items: items.slice(0, CONNECTOR_CAP) };
-  };
 
   return {
     ledger,
     speed,
     report(after: string | null | undefined) {
       const read = ledger.read(after);
-      const memory = memoryBytes(), first = deps.firstHour?.();
+      const memory = memoryBytes();
       const base = {
         v: 1 as const, version, image, bootedAt: ledger.bootedAt, at: now(),
         turns: read.turns, routines: guarded(() => deps.routines?.(ROUTINE_CAP) ?? [], []).filter((routine) => match(ID, routine.routineId)), schedule: guarded(() => deps.schedule?.() ?? null, null),
-        engines: engines(), connectors: connectorState(),
+        engines: engines(), connectors: null,
         box: boxSummary(deps.box?.()),
-        firstHour: first?.firstHour ?? null, value: first?.value ?? null, room: deps.room?.() ?? null, turnCap: guarded(() => deps.turnCap?.() ?? null, null), speed: speed.report(), perf: perf(), ...storage(), ...signIns(),
+        room: deps.room?.() ?? null, turnCap: guarded(() => deps.turnCap?.() ?? null, null), speed: speed.report(), perf: perf(), ...storage(), ...signIns(),
         // The data checks of this version's first start: check ids and counts (server/doctor/start.ts).
         doctor: doctorHealth(),
         dataFormat: { marker: folderDataFormat(deps.dataDir), reads: DATA_FORMAT.reads, writes: DATA_FORMAT.writes },

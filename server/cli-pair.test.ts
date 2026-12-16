@@ -6,23 +6,12 @@ import { removeTempDir } from "./testing/cleanup.ts";
 
 const mocks = vi.hoisted(() => ({
   readCliStartup: vi.fn(),
-  createTunnelAccount: vi.fn(), describeTunnelAccount: vi.fn(), tailscaleStatus: vi.fn(),
   ui: { log: vi.fn(), choose: vi.fn(), ask: vi.fn(), secret: vi.fn(), confirm: vi.fn() },
 }));
 vi.mock("./cli-setup.ts", () => ({ readCliStartup: mocks.readCliStartup }));
 vi.mock("./cli-prompts.ts", async (original) => ({
   ...await original<typeof import("./cli-prompts.ts")>(), defaultSetupIo: () => mocks.ui,
 }));
-vi.mock("./tailscale.ts", () => ({
-  tailscaleStatus: mocks.tailscaleStatus,
-  tailscaleServe: vi.fn(), clearLeftoverTailscaleServe: vi.fn(), explainTailscaleFailure: vi.fn(),
-}));
-vi.mock("./tunnel.ts", () => ({
-  createTunnelAccount: mocks.createTunnelAccount, describeTunnelAccount: mocks.describeTunnelAccount,
-  cleanupTunnelOrigin: vi.fn(), createTunnelOrigin: vi.fn(), describeTunnelState: vi.fn(),
-  ensureCloudflared: vi.fn(), guardianEntry: vi.fn(), startTunnel: vi.fn(), tunnelAccess: vi.fn(),
-}));
-
 const advertisedOrigin = "https://current.example.test";
 const explicitOrigin = "https://override.example.test";
 const workspaceId = "4e406646-1030-4613-8878-e227ab722ffc";
@@ -39,14 +28,11 @@ beforeEach(() => {
   // The shared test setup supplies a throwaway HOME before module imports.
   dataDir = mkdtempSync(join(process.env.HOME!, "cli-pair-"));
   vi.stubEnv("OMB_DATA_DIR", dataDir);
-  options = { command: "pair", port: 18451, dataDir, tailscale: false, tunnel: false, client: false, pair: true, json: false };
+  options = { command: "pair", port: 18451, dataDir, client: false, pair: true, json: false };
   publicUrl = advertisedOrigin;
   remoteWorkspaceId = workspaceId;
   for (const stream of [process.stdin, process.stdout]) Object.defineProperty(stream, "isTTY", { value: true, configurable: true });
   mocks.ui.choose.mockResolvedValue(0);
-  mocks.createTunnelAccount.mockReturnValue({ credentials: { read: () => ({}) } });
-  mocks.describeTunnelAccount.mockReturnValue({ address: "https://old-tunnel.example.test", email: "fixture@example.test" });
-  mocks.tailscaleStatus.mockResolvedValue({ status: { dnsName: "old-tailnet.example.test" } });
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   fetchMock.mockImplementation(async (input, init) => {
@@ -82,17 +68,15 @@ afterEach(async () => {
 const printed = () => vi.mocked(console.log).mock.calls.map(([line]) => String(line)).join("\n");
 
 describe("openmausbot pair", () => {
-  it("never asks anything: one code, the running server's own link, a QR, and the phone command", async () => {
+  it("never asks anything: one code, the running server's own link, and the chat-only command", async () => {
     expect(await runPair(options)).toBe(0);
     expect(mocks.ui.choose).not.toHaveBeenCalled();
     expect(mocks.readCliStartup).not.toHaveBeenCalled();
-    expect(mocks.tailscaleStatus).not.toHaveBeenCalled();
     const posted = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(JSON.parse(String(posted![1]!.body))).toEqual({});
     expect(printed()).toMatch(new RegExp(`Pairing code {3}${code} {3}works once, until .+ · everything`));
     expect(printed()).toContain(`Link           ${advertisedOrigin}/pair#code=${code}`);
-    expect(printed()).toMatch(/[▀▄█]/);
-    expect(printed()).toContain("For a phone (chat and approvals only)   openmausbot pair --phone");
+    expect(printed()).toContain("For chat and approvals only   openmausbot pair --client");
     expect(printed()).not.toContain("doesn't reach");
   });
 
@@ -101,12 +85,12 @@ describe("openmausbot pair", () => {
     expect(printed()).toContain(`Link           ${explicitOrigin}/pair#code=${code}`);
   });
 
-  it("--phone mints a chat-only code", async () => {
-    expect(await runPair({ ...options, phone: "ios" })).toBe(0);
+  it("--client mints a chat-only code", async () => {
+    expect(await runPair({ ...options, client: true })).toBe(0);
     const posted = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(JSON.parse(String(posted![1]!.body))).toEqual({ scopes: ["client"] });
     expect(printed()).toContain("· chat and approvals");
-    expect(printed()).not.toContain("For a phone");
+    expect(printed()).not.toContain("For chat and approvals only");
   });
 
   it("still prints the code when the address answers as another server, and says what to fix", async () => {
@@ -128,7 +112,6 @@ describe("openmausbot pair", () => {
     expect(await runPair(options)).toBe(0);
     expect(printed()).toContain(`http://127.0.0.1:${options.port}/pair#code=${code}`);
     expect(printed()).toContain("pick a way in first: openmausbot serve --help");
-    expect(printed()).not.toMatch(/[▀▄█]/);
   });
 
   it("when the desktop app owns the server, says to pair from the app instead of showing the raw refusal", async () => {
@@ -146,7 +129,7 @@ describe("openmausbot pair", () => {
     expect(failure).toBeInstanceOf(Error);
     const message = (failure as Error).message;
     expect(message).toContain("The OpenMausBot desktop app runs this server");
-    expect(message).toContain("Settings → Devices");
+    expect(message).toContain("press Allow in the app");
     // A terminal `serve` would not get the keys the app keeps in its own credential store, so it is not offered.
     expect(message).not.toContain("openmausbot serve");
     expect(message).not.toContain("server refused to mint a pairing code");
@@ -159,37 +142,27 @@ describe("openmausbot pair", () => {
   });
 });
 
-describe("the phone-app link `openmausbot pair --phone android` scans", () => {
-  const credential = `omb_pair_${"b".repeat(43)}`;
-  const serverName = "Miguel's computer";
+describe("pairing links", () => {
   const pairingResponse = (fields: Record<string, unknown>) => {
     fetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
       if (url === `http://127.0.0.1:${options.port}/api/health`) return Response.json({ app: "openmausbot", pid: 12345 });
       if (url === `http://127.0.0.1:${options.port}/api/auth/pairing`) {
-        return init?.method === "POST" ? Response.json({ code, expiresAt: Date.now() + 300_000, credential, serverName, ...fields }) : Response.json({ pairings: [], publicUrl: null });
+        return init?.method === "POST" ? Response.json({ code, expiresAt: Date.now() + 300_000, ...fields }) : Response.json({ pairings: [], publicUrl: null });
       }
       throw new Error(`Unexpected fixture request: ${url}`);
     });
   };
 
-  it("builds the invite for --public-url from the server's credential and name, and never prints it as text", async () => {
-    pairingResponse({ url: null, inviteUrl: null });
-    expect(await runPair({ ...options, phone: "android", publicUrl: explicitOrigin })).toBe(0);
-    expect(printed()).not.toContain("openmausbot://");
-    expect(printed()).not.toContain(credential);
-    expect(printed()).toContain("scan this with the MausBot app");
-  });
-
   it("keeps a proxy path in the web link", async () => {
-    pairingResponse({ url: `https://proxy.example.test/omb/pair#code=${code}`, inviteUrl: null });
+    pairingResponse({ url: `https://proxy.example.test/omb/pair#code=${code}` });
     expect(await runPair({ ...options, label: "Pixel" })).toBe(0);
     expect(printed()).toContain(`https://proxy.example.test/omb/pair#code=${code}`);
   });
 
-  it("gives the code the admin's --label, which names the person once their phone redeems it", async () => {
-    pairingResponse({ url: null, inviteUrl: null });
-    expect(await runPair({ ...options, phone: "ios", label: "Jessica" })).toBe(0);
+  it("gives the code the admin's --label", async () => {
+    pairingResponse({ url: null });
+    expect(await runPair({ ...options, client: true, label: "Jessica" })).toBe(0);
     const posted = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith("/api/auth/pairing") && init?.method === "POST");
     expect(JSON.parse(String(posted![1]!.body))).toEqual({ label: "Jessica", scopes: ["client"] });
   });

@@ -8,9 +8,8 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { formatUsd, hasFiniteCost } from "@/lib/usage";
 import { LICENCE_CHANGED } from "../lib/licence-state";
 import { readMembership, type Membership } from "../lib/membership";
-import type { SessionState } from "../lib/session";
+import { isOwnerOrAdmin, type SessionState } from "../lib/session";
 import { readSharedSessionState } from "../lib/shared-session";
-import { canPairDevices } from "./ServerPairingCard";
 import { normalizeAccessEntry, withEntry, withoutEntry, type SignInLists } from "./SignInAccessCard";
 import { Card } from "./SettingsPrimitives";
 import { Select } from "./Select";
@@ -229,7 +228,7 @@ export function PeopleSection({ simple = false, startOpen = false }: { simple?: 
   useEffect(() => {
     void readSharedSessionState().then((state) => {
       setSession(state);
-      if (canPairDevices(state)) void load();
+      if (isOwnerOrAdmin(state)) void load();
     });
   }, [load]);
 
@@ -263,7 +262,7 @@ export function PeopleSection({ simple = false, startOpen = false }: { simple?: 
     setLink(inviteLink(base, entry));
   };
 
-  if (!canPairDevices(session)) return null;
+  if (!isOwnerOrAdmin(session)) return null;
   const portal = membership?.authority === "portal" ? <PortalPeople peopleUrl={membership.peopleUrl} people={people} /> : null;
   const content = (
     <>

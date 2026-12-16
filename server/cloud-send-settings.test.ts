@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { adoptConversationSettings, conversationSettings } from "./cloud-send-chats.ts";
-import { listConnections, connectionFingerprints, answerConnection } from "./cloud-connections.ts";
-import type { AppConfig } from "./config.ts";
 
 /** A bot with one conversation, and a room with one, as My Cloud holds them; each change is recorded. */
 function held(task: Record<string, unknown> = {}, room: Record<string, unknown> = {}) {
@@ -48,16 +46,5 @@ describe("a conversation's own settings", () => {
     const wide = held();
     adoptConversationSettings(wide.store, [{ threadId: "t-room", settings: { audienceFloor: "admins" } }], allowed);
     expect(wide.changes).toEqual([["room", { audienceFloor: "admins" }]]);
-  });
-});
-
-describe("a model on this computer's own network", () => {
-  it("stays here: its key is neither listed for a move, handed over, nor fingerprinted", () => {
-    const config = { openaiCompat: { key: "sk-home", url: "http://192.168.1.20:11434/v1" }, openrouter: { key: "sk-or" }, groq: { key: "gk", url: "http://localhost:9000" },
-      xai: { key: "xk", url: "https://api.x.ai/v1" } } as unknown as AppConfig;
-    const listed = listConnections({ config, mcpAuth: () => "signed-out" as never, composio: null }).map((item) => item.id);
-    expect(listed).toEqual(["key:openrouter", "key:xai"]);
-    expect(Object.keys(connectionFingerprints("n".repeat(43), { config }))).toEqual(["key:openrouter", "key:xai"]);
-    expect(answerConnection("key:openaiCompat", { config, mcpSignIn: () => undefined })).toEqual({ ok: false, error: "This key's model is on this computer's own network, so it stays here." });
   });
 });

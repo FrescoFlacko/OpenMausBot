@@ -12,13 +12,12 @@ import type { HelperFollowupFacts } from "../../shared/helper-followup";
 
 const f = vi.hoisted(() => ({
   state: {} as Record<string, unknown>, dispatch: vi.fn(), advanced: false, local: false, reduced: false,
-  services: {} as Record<string, { connected: boolean }>, phones: [] as unknown[], found: null as unknown, detect: vi.fn(),
+  found: null as unknown, detect: vi.fn(),
   followups: [] as unknown[], saves: true, bots: 0, routines: 0,
 }));
 vi.mock("@/state/store", () => ({
   useStore: () => ({ state: f.state, dispatch: f.dispatch }),
   api: async (path: string, init?: { body?: string }) => {
-    if (path === "/api/phones") return { phones: f.phones };
     if (path.endsWith("/helper-followup")) {
       const body = JSON.parse(init?.body ?? "{}");
       f.followups.push(body);
@@ -28,8 +27,6 @@ vi.mock("@/state/store", () => ({
     return {};
   },
 }));
-vi.mock("./PluginsPanel", () => ({ preloadConnectedApps: async () => ({ services: f.services, authoritative: true }) }));
-vi.mock("./bot-settings/useBotApps", () => ({ loadAppCards: async () => new Map([["gmail", { label: "Gmail" }], ["github", { label: "GitHub" }]]) }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null }));
 vi.mock("./mascot-clock", () => ({ usePrefersReducedMotion: () => f.reduced }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => f.advanced }));
@@ -81,8 +78,6 @@ beforeEach(() => {
   f.advanced = false;
   f.local = false;
   f.reduced = false;
-  f.services = {};
-  f.phones = [];
   f.found = null;
   f.followups = [];
   f.saves = true;
@@ -137,15 +132,14 @@ describe("what MausBot says first", () => {
 
 describe("in the chat (Simple mode)", () => {
   it("draws its lines and follow-up as the chat's own bubbles, with chips for only what is missing", async () => {
-    f.services = { gmail: { connected: false } };
     await show(false, saved({ ai: "own", apps: [], bots: 0, routines: 0 }));
     expect(lines()).toHaveLength(4);
     expect(host.querySelector("[data-helper-followup]")?.textContent).toContain("nothing's waiting on you yet");
     const first = host.querySelector<HTMLElement>('[data-helper-line="0"]')!;
     expect(first.dataset.chatBubble, "the chat's own Simple bubble").toBe("simple");
     expect(first.className).toContain(SIMPLE_BOT_BUBBLE);
-    expect(chips()).toEqual(["apps", "phone", "cloud"]);
-    expect([...host.querySelectorAll("[data-helper-step]")].map((node) => node.textContent)).toEqual(["Connect email & calendar", "Connect your phone", "Run bots 24/7"]);
+    expect(chips()).toEqual(["cloud"]);
+    expect([...host.querySelectorAll("[data-helper-step]")].map((node) => node.textContent)).toEqual(["Run bots 24/7"]);
     expect(f.followups, "only a first run asks for a follow-up").toEqual([]);
   });
 
@@ -166,14 +160,14 @@ describe("in the chat (Simple mode)", () => {
     setTeamPeople(null);
   });
 
-  it("shows three chips at most, AI first, and one tapped makes room for the next", async () => {
+  it("puts AI first, and a chip tapped leaves", async () => {
     f.state = { ...f.state, instances: [claude(false)] };
     await show();
     expect(lines()[3]).toBe(t("helperIntro.followup.noAi"));
-    expect(chips()).toEqual(["ai", "apps", "phone"]);
-    await act(async () => { host.querySelector<HTMLElement>('[data-helper-step="phone"]')!.click(); });
-    expect(f.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "toggleAppSettings", section: "phone" }));
-    expect(chips()).toEqual(["ai", "apps", "cloud"]);
+    expect(chips()).toEqual(["ai", "cloud"]);
+    await act(async () => { host.querySelector<HTMLElement>('[data-helper-step="cloud"]')!.click(); });
+    expect(f.dispatch).toHaveBeenCalledWith({ type: "openCloudAdd", source: "app_onboarding" });
+    expect(chips()).toEqual(["ai"]);
   });
 
   it("opens the Connect an AI dialog in place from its chip, not Settings", async () => {
@@ -196,7 +190,7 @@ describe("in the chat (Simple mode)", () => {
     f.local = true;
     f.found = { skills: [{ name: "pdf", source: "claudeCode" }], tools: [] };
     await show();
-    expect(chips()).toEqual(["apps", "import", "phone"]);
+    expect(chips()).toEqual(["import", "cloud"]);
     expect(chipAction("import")).toEqual({ type: "toggleAppSettings", open: true, section: "import" });
   });
 
@@ -215,16 +209,14 @@ describe("in the chat (Simple mode)", () => {
     expect(f.dispatch).toHaveBeenCalledWith({ type: "openCloudAdd", source: "app_onboarding" });
   });
 
-  it("offers no Cloud chip with Promotional messages off; the other chips stay", async () => {
+  it("offers no Cloud chip with Promotional messages off", async () => {
     f.state = { ...f.state, config: { profile: { name: "" }, features: { promotions: false } } };
     await show();
-    expect(chips()).toEqual(["apps", "phone"]);
+    expect(chips()).toEqual([]);
     expect(host.textContent).not.toContain("Run bots 24/7");
   });
 
   it("opens the app's own flow for each chip", () => {
-    expect(chipAction("apps")).toEqual({ type: "togglePlugins", open: true, surface: "apps" });
-    expect(chipAction("phone")).toMatchObject({ type: "toggleAppSettings", section: "phone", phonePairing: true });
     expect(chipAction("cloud")).toEqual({ type: "openCloudAdd", source: "app_onboarding" });
   });
 
@@ -259,7 +251,7 @@ describe("as a first run lands in the chat", () => {
     expect(host.querySelector("[data-helper-typing]")).toBeNull();
     expect(chips()).toEqual([]);
     await tick(INTRO_TIMING.chips);
-    expect(chips()).toEqual(["apps", "phone", "cloud"]);
+    expect(chips()).toEqual(["cloud"]);
     await show();
     expect(f.followups, "never asked twice").toHaveLength(1);
   });
@@ -309,7 +301,7 @@ describe("as a first run lands in the chat", () => {
     await show();
     expect(f.followups).toHaveLength(1);
     expect(lines()).toHaveLength(4);
-    expect(chips()).toEqual(["apps", "phone", "cloud"]);
+    expect(chips()).toEqual(["cloud"]);
   });
 });
 
@@ -321,7 +313,7 @@ describe("in Advanced mode", () => {
     expect(host.textContent).toContain(t("helperIntro.title", { name: "MausBot" }));
     expect(host.textContent).toContain(t("helperIntro.chief"));
     expect(host.querySelector('[data-helper-ask="helperIntro.ask.overview"]')).not.toBeNull();
-    expect(chips()).toEqual(["bots", "apps", "phone", "cloud"]);
+    expect(chips()).toEqual(["bots", "cloud"]);
     expect(host.querySelector('[data-helper-step="cloud"]')?.textContent).toBe("Run your bots 24/7 with MausBot Cloud");
     expect(host.querySelector("[data-helper-line]"), "no Simple bubbles").toBeNull();
     expect(f.followups).toEqual([]);
@@ -330,7 +322,7 @@ describe("in Advanced mode", () => {
   it("offers no Cloud step with Promotional messages off, and counts the step it does offer as open", async () => {
     f.state = { ...f.state, config: { profile: { name: "" }, features: { promotions: false } } };
     await show();
-    expect(chips()).toEqual(["bots", "apps", "phone"]);
+    expect(chips()).toEqual(["bots"]);
     await act(async () => root.unmount());
     root = createRoot(host);
     f.state = { ...f.state, config: { profile: { name: "" } } };
@@ -349,8 +341,6 @@ describe("in Advanced mode", () => {
   it("opens the app's own flow for each setup step", () => {
     expect(setupAction("ai")).toEqual({ type: "toggleAppSettings", open: true, section: "engines" });
     expect(setupAction("bots")).toEqual({ type: "newBot" });
-    expect(setupAction("apps")).toEqual({ type: "togglePlugins", open: true, surface: "apps" });
-    expect(setupAction("phone")).toMatchObject({ type: "toggleAppSettings", section: "phone", phonePairing: true });
     expect(setupAction("cloud")).toEqual({ type: "openCloudAdd", source: "app_onboarding" });
   });
 });

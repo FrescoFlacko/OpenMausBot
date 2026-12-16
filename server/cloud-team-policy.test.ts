@@ -228,27 +228,11 @@ describe("the managed policy with a team's rules", () => {
     expect(managed.mcpRefusal("other")).toBe("Acme allows only MCP servers it has approved. Ask a team admin to add this one.");
     expect(managed.computerRefusal("box")).toBe("Acme does not allow bots to use cloud computers. Ask a team admin.");
     expect(managed.remoteAccessRefusal()).toBe("Acme does not allow opening this Cloud on a phone or with a link. Ask a team admin.");
-    expect(managed.appRefusal("google_sheets")).toBe("Acme does not allow bots to use Google Sheets. Ask a team admin.");
     for (const line of [managed.modelRefusal({ driverKind: "claudeAgent", displayName: "Claude" }, false)!, managed.computerRefusal("thisComputer")!, managed.remoteAccessRefusal()!]) {
       expect(line.length).toBeLessThanOrEqual(160);
       expect(line).not.toMatch(/\bserver\b/i);
     }
     managed.close();
-  });
-  it("apps: a tool runs only for an allowed app, a batch is refused whole, code that could reach any app is refused, and a longer slug isn't captured", () => {
-    const managed = managedWith({ allowedApps: ["gmail", "bland"] });
-    expect(managed.appsCallRefusal([{ slug: "GMAIL_SEND_EMAIL" }])).toBeUndefined();
-    expect(managed.appsCallRefusal([{ slug: "GMAIL_SEND_EMAIL" }, { slug: "SLACK_POST" }])).toMatch(/does not allow bots to use Slack/);
-    expect(managed.appsCallRefusal([{ slug: "COMPOSIO_PROXY_EXECUTE" }])).toMatch(/can't run code/);
-    expect(managed.appsCallRefusal([{ slug: "BLAND_AI_CALL" }], ["bland_ai"])).toMatch(/Bland Ai/);
-    expect(managed.appsCallRefusal([{ slug: "BLAND_CALL" }], ["bland_ai"])).toBeUndefined();
-    expect(managed.appsConnectRefusal(["gmail", "notion"])).toMatch(/Notion/);
-    expect(managed.appAllowed("email")).toBe(false);
-    managed.close();
-    const open = managedWith({ allowedEngines: ["codex"] });
-    expect(open.appsCallRefusal([{ slug: "SLACK_POST" }, { slug: "COMPOSIO_PROXY_EXECUTE" }])).toBeUndefined();
-    expect(open.appAllowed("slack")).toBe(true);
-    open.close();
   });
   it("only the team's own servers: what an admin adds stays, a bot's own doesn't start, and a bot can't add one", () => {
     const managed = managedWith({ allowedMcpServers: "team" });

@@ -12,13 +12,12 @@ import { McpHttpError, McpRpcError } from "./mcp-http.ts";
 import type { McpOAuthManager } from "./mcp-oauth.ts";
 import { withMcpSignIn } from "./mcp-oauth.ts";
 import { probeMcpServer, sendsCredentials, type McpProbeOptions } from "./mcp-probe.ts";
-import type { McpKeys } from "./vault/mcp-keys.ts";
+import type { McpKeys } from "./mcp-keys.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredMcpServer } from "./mcp-registry.ts";
 import { lenientToolValidator, schemaProblems } from "./mcp-schema-validator.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { McpRpcAnswer, McpRpcRequest } from "./routes/chat-apps.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
-import type { GateServers } from "./connector-gate.ts";
 
 export const APP_RESOURCE_CACHE_MS = 10 * 60_000;
 const STARTUP_PROBE_DELAY_MS = 20_000;
@@ -76,9 +75,6 @@ export interface ChatAppsMcp {
   turnMounts(custom: Record<string, McpServerSpec>, toolScope?: unknown): { mcpApps?: Record<string, { extension: boolean }> };
   hasApps(name: string): boolean | undefined;
   probeOptions(name: string, server: StoredMcpServer): McpProbeOptions;
-  /** One of the bot's MCP servers for a call made outside a turn, through the same connection an app's own calls use. A
-   * server each person connects for themselves is not reached this way. */
-  openServer: GateServers["open"];
   signedInServer(name: string, server: McpServerSpec): Promise<McpServerSpec | null>;
   serverChanged(name: string): void;
   forgetServer(name: string): void;
@@ -346,37 +342,6 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     return { status: 200, body };
   }
 
-  const openServer: GateServers["open"] = async (bot, _person, name) => {
-    const stored = storedServer(name, deps.storedServers()[name]);
-    const label = name;
-    if (!stored) return { ok: false, reason: "not-granted", label };
-    if (deps.personMcp?.().includes(name) || !stored.enabled) return { ok: false, reason: "not-connected", label };
-    if (isRemoteMcpServer(stored) && deps.oauth.authState(name, stored.url) === "needs-sign-in") return { ok: false, reason: "not-connected", label };
-    const full = store.bot(bot.id);
-    const mounted = full ? deps.mountedServers(full) : {};
-    if (!full || !Object.hasOwn(mounted, name) || !canUseMcpServer(full.toolScope, name)) return { ok: false, reason: "not-granted", label };
-    const server = await signedIn(name, mounted[name]!);
-    if (!server) return { ok: false, reason: "not-connected", label };
-    const extension = extensionFor(name, server);
-    return {
-      ok: true,
-      server: {
-        label,
-        tools: (signal) => connections.tools(name, server, signal, extension),
-        async call(tool, args, signal) {
-          try {
-            const result = await connections.request(name, server, "tools/call", { name: tool, arguments: args }, signal, extension);
-            return { ok: true, body: isRecord(result) ? result : { content: [] } };
-          } catch (error) {
-            if (error instanceof McpRpcError) return { ok: false, text: serverErrorText(error.detail, server, bot.id) };
-            if (error instanceof McpHttpError && error.status === 401) return { ok: false, text: `Sign in to ${name} again.` };
-            throw error;
-          }
-        },
-      },
-    };
-  };
-
   async function rpc(request: McpRpcRequest): Promise<McpRpcAnswer> {
     const { bot, threadId, row, method, params } = request;
     const ref = row.app.mcp;
@@ -479,7 +444,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
   startup?.unref?.();
 
   const service: ChatAppsMcp = {
-    catalog, connections, recordMcpAppCall, access, rpc, turnMounts, probeOptions, serverChanged, openServer, signedInServer: signedIn,
+    catalog, connections, recordMcpAppCall, access, rpc, turnMounts, probeOptions, serverChanged, signedInServer: signedIn,
     hasApps(name) {
       const raw = deps.storedServers()[name];
       return raw && typeof raw === "object" ? catalog.get(name, raw as Record<string, unknown>)?.apps : undefined;

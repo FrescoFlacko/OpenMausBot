@@ -9,11 +9,11 @@ import { audienceOf } from "../department-access.ts";
 import { SERVER_PREFIXES } from "../drivers/agents-bridge.ts";
 import { MCP_CONFIG_BUSY, runsElsewhere, type McpConfig, type McpConfigRefusal } from "../host/mcp-config.ts";
 import { MCP_KEY_EXPIRED, type McpApplied, type McpCardAction, type McpUpdateFields } from "../host/mcp-requests.ts";
-import { holdsVaultPointer } from "../vault/mcp-keys.ts";
+import { holdsVaultPointer } from "../mcp-keys.ts";
 import type { BotKept, BotMcpServerAdd } from "../mcp-bot-servers.ts";
 import { BOT_STRIPPED_KEYS, botChangeLines, botListing, botMayChange, botServerTarget, isSecretRef, mcpOwner, mergeBotUpdate } from "../mcp-bot-rules.ts";
 import { nameList } from "../mcp-health.ts";
-import type { McpAuthState, McpOAuthManager } from "../mcp-oauth.ts";
+import type { McpAuthState } from "../mcp-oauth.ts";
 import type { McpProbeResult } from "../mcp-probe.ts";
 import { publicMcpUrl, type HostLookup } from "../mcp-public-url.ts";
 import { isRemoteMcpServer, parseMcpServerMutation, parseStoredMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "../mcp-registry.ts";
@@ -62,8 +62,6 @@ export interface InternalMcpDeps {
   /** A team that uses only the servers its admins add: no server is added from a chat, whoever asks. */
   addRefusal?(): string | undefined;
   signOut(name: string, url: string): Promise<unknown>;
-  /** The person this turn acts for, testing their own connection to a personal server. */
-  testAs(name: string, url: string): { oauth: McpOAuthManager; key?: { header: string; value: string } } | null;
   /** `server`: the name the redeemed keys are for. A ref kept in the Vault comes back as a `vault:<id>` pointer, never its value. */
   redeem(body: Record<string, unknown>, server: string): { ok: true; value: Record<string, unknown>; commit(): void } | { ok: false; error: string };
   addToBotList(name: string): void;
@@ -447,7 +445,6 @@ async function probe(deps: Deps, name: string, server: StoredMcpServer, signal: 
   const result = await deps.config.test(name, {
     signal,
     asBot: { id: deps.sender.id, cwd: deps.ownCwd() },
-    person: (url) => deps.testAs(name, url),
     lender: deps.lender?.() ?? null,
   });
   if ("error" in result) return { text: `Not tested: ${result.error}`, line: ["server.mcp.testFailed"] };

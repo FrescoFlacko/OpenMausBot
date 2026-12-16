@@ -1,7 +1,6 @@
-import { AppWindow, FolderOpen, FolderTree, Blocks, Globe, Rocket, Sparkles, UsersRound, Zap } from "lucide-react";
+import { AppWindow, FolderOpen, FolderTree, Globe, Rocket, Sparkles, UsersRound, Zap } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
-import { useAppTriggers } from "@/lib/app-triggers";
 import { automationsFrom, hasUnseenProblemRun } from "@/lib/automations";
 import { cn } from "@/lib/cn";
 import { useCloudFilesReady } from "@/lib/cloud-files";
@@ -64,44 +63,19 @@ function NavRow({
   );
 }
 
-export function SidebarAppsButton() {
-  const pluginsOpen = useStoreSelector((state) => state.pluginsOpen);
-  const dispatch = useStoreDispatch();
-  const label = t("sidebar.nav.apps");
-  return (
-    <button
-      type="button"
-      data-tour="nav-apps"
-      data-sidebar-nav="apps"
-      onClick={() => dispatch({ type: "togglePlugins", open: true })}
-      aria-label={label}
-      title={label}
-      aria-pressed={pluginsOpen}
-      className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors",
-        pluginsOpen ? "bg-raised text-accent" : "text-ink-secondary hover:bg-raised/50 hover:text-ink",
-      )}
-    >
-      <Blocks size={16} />
-    </button>
-  );
-}
-
-/** An unseen failed run of an automation the Automations page lists (opening the automation, or leaving that page, marks it seen), or an app trigger in trouble. */
+/** An unseen failed run of an automation the Automations page lists (opening the automation, or leaving that page, marks it seen). */
 export function useAutomationsNeedYou(): boolean {
   const { routines, webhooks, routineRuns, bots } = useStoreSelector((state) => ({ routines: state.routines, webhooks: state.webhooks, routineRuns: state.routineRuns, bots: state.bots }), sameFields);
-  const appTriggers = useAppTriggers();
   const routinesOnly = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const unseenProblem = useMemo(() => hasUnseenProblemRun(automationsFrom({
-    routines, webhooks: routinesOnly ? [] : webhooks, appTriggers: appTriggers.triggers, runs: routineRuns, bots,
-  })), [routines, webhooks, appTriggers.triggers, routineRuns, bots, routinesOnly]);
-  return unseenProblem || appTriggers.triggers.some((trigger) => trigger.enabled && trigger.problem);
+    routines, webhooks: routinesOnly ? [] : webhooks, runs: routineRuns, bots,
+  })), [routines, webhooks, routineRuns, bots, routinesOnly]);
+  return unseenProblem;
 }
 
 export function SidebarBottomButtons() {
   return (
     <div data-sidebar-bottom-buttons="" className="flex shrink-0 items-center gap-0.5">
-      <SidebarAppsButton />
       <UpdateIndicator />
     </div>
   );
@@ -118,7 +92,7 @@ export function SidebarFooterNav({
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
 }) {
-  const { activeView, pluginsOpen, hasTeam, webPanelId } = useStoreSelector((state) => ({ activeView: state.activeView, pluginsOpen: state.pluginsOpen, hasTeam: Boolean(state.config?.team), webPanelId: state.webPanelId }), sameFields);
+  const { activeView, hasTeam, webPanelId } = useStoreSelector((state) => ({ activeView: state.activeView, hasTeam: Boolean(state.config?.team), webPanelId: state.webPanelId }), sameFields);
   const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   const webPanels = useWebPanels();
@@ -149,17 +123,7 @@ export function SidebarFooterNav({
     onClick={() => dispatch({ type: "showFiles" })}
   />;
   if (!advanced && !iconsOnly) return null;
-  const appsRow = iconsOnly && <NavRow
-    id="apps"
-    label={t("sidebar.nav.apps")}
-    tourId="nav-apps"
-    iconsOnly={iconsOnly}
-    rail={rail}
-    active={pluginsOpen}
-    icon={(active) => <Blocks size={iconSize} className={tone(active)} />}
-    onClick={() => dispatch({ type: "togglePlugins", open: true })}
-  />;
-  if (rail) return <nav data-tour="tools" aria-label={t("sidebar.tools")} className="flex flex-col items-center gap-0.5">{appsRow}</nav>;
+  if (rail) return null;
 
   const rows = (
     <>
@@ -172,7 +136,6 @@ export function SidebarFooterNav({
         icon={(active) => <Sparkles size={iconSize} className={tone(active)} />}
         onClick={() => dispatch({ type: "showSkills" })}
       />
-      {appsRow}
       {(advanced || iconsOnly) && (
         <NavRow
           id="team-map"

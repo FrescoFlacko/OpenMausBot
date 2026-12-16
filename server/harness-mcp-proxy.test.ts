@@ -25,7 +25,7 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 afterAll(async () => { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); });
-const connection = (kind: "browser" | "computer" | "email" | "device" = "browser") => ({ url, token: "scoped-capability", kind });
+const connection = (kind: "browser" | "computer" = "browser") => ({ url, token: "scoped-capability", kind });
 const frame = (method: string, params: unknown = {}) => ({ jsonrpc: "2.0", id: 1, method, params });
 
 describe("harness MCP capability proxy", () => {
@@ -50,13 +50,13 @@ describe("harness MCP capability proxy", () => {
     status = 200;
     const tool = { name: "email_search", description: "Search mail. It reads the bot's mailbox.", inputSchema: { type: "object", additionalProperties: true, properties: { query: { type: "string", description: "One query." } } } };
     payload = { result: { tools: [tool], instructions: "Mail" } };
-    await expect(harnessMcpRequest(frame("tools/list"), { ...connection("email"), schemaProfile: "moonshot" })).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { tools: [tool], instructions: "Mail" } });
+    await expect(harnessMcpRequest(frame("tools/list"), { ...connection("computer"), schemaProfile: "moonshot" })).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { tools: [tool], instructions: "Mail" } });
     const shortest = { name: "email_search", description: tool.description, inputSchema: { type: "object", properties: { query: { type: "string" } } } };
     const share = `listShare:${definitionBytes(shortest)}`;
-    await expect(harnessMcpRequest(frame("tools/list"), { ...connection("email"), schemaProfile: share })).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: {
+    await expect(harnessMcpRequest(frame("tools/list"), { ...connection("computer"), schemaProfile: share })).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: {
       instructions: "Mail", tools: [shortest] } });
     payload = { result: { content: [{ type: "text", text: "1 row" }] } };
-    await expect(harnessMcpRequest(frame("tools/call", { name: "email_search", arguments: { query: "invoice" } }), { ...connection("email"), schemaProfile: share }))
+    await expect(harnessMcpRequest(frame("tools/call", { name: "email_search", arguments: { query: "invoice" } }), { ...connection("computer"), schemaProfile: share }))
       .resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "1 row" }] } });
   });
 
@@ -137,7 +137,7 @@ describe("harness MCP capability proxy", () => {
     payload = { result: { tools: [{ name: "agent_browser_snapshot" }] } };
     const child: ChildProcessWithoutNullStreams = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./harness-mcp-proxy.ts", import.meta.url)), "computer"], {
       // Codex hands every server the same environment: each reads only its own family's token.
-      env: { OMB_HARNESS_URL: url, OMB_MCP_TOKEN_COMPUTER: "entrypoint-capability", OMB_MCP_TOKEN_EMAIL: "email-capability" }, stdio: ["pipe", "pipe", "pipe"],
+      env: { OMB_HARNESS_URL: url, OMB_MCP_TOKEN_COMPUTER: "entrypoint-capability", OMB_MCP_TOKEN_BROWSER: "browser-capability" }, stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
     const result = new Promise<unknown>((resolve, reject) => {

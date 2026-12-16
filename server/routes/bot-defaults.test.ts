@@ -44,7 +44,6 @@ async function serve(overrides: Partial<BotDefaultsRouteDeps> = {}) {
     selectableInstances: (list) => [...list],
     selectionContext: {},
     hostedModels: false,
-    cloudTeam: false,
     ...overrides,
   };
   const routes = [createBotDefaultsRoutes(deps)];

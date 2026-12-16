@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { listTriggers, parseTriggerRequest, triggerTarget } from "./trigger-tools.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import type { WebhookTrigger } from "./webhooks.ts";
-import type { AppTrigger } from "../shared/app-triggers.ts";
 import { addHeldSecretScrubber, HELD_SECRET_MASK, redactSecretsInText } from "./redact.ts";
 
 const now = Date.parse("2026-10-17T10:00:00Z");
@@ -20,12 +19,11 @@ const run = (id: string, routineId: string, botId: string, output = "done"): Rou
 });
 
 describe("listTriggers", () => {
-  it.each(["schedule", "webhook", "app_event"])("reads complete %s instructions only for an owned trigger id", (kind) => {
+  it.each(["schedule", "webhook"])("reads complete %s instructions only for an owned trigger id", (kind) => {
     const prompt = "Review the queue.\n".repeat(250) + "Keep this final instruction.";
     const input = {
       botId: "bot-a", routines: kind === "schedule" ? [routine("r1", "bot-a", prompt)] : [],
       webhooks: kind === "webhook" ? [{ ...webhook("r1", "bot-a"), prompt }] : [],
-      appTriggers: kind === "app_event" ? [{ id: "r1", botId: "bot-a", prompt, name: "Mail", app: "gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", delivery: "poll" } as AppTrigger] : [],
       runs: [], timeZone: "UTC", now,
     };
     const preview = listTriggers(input).triggers![0]!;
@@ -95,14 +93,10 @@ describe("listTriggers", () => {
     const listed = listTriggers({
       botId: "bot-a", routines: [{ ...routine("r1", "bot-a"), sameConversation: true }],
       webhooks: [{ ...webhook("w1", "bot-a"), sameConversation: true }, webhook("w2", "bot-a")],
-      appTriggers: [
-        { id: "a1", botId: "bot-a", prompt: "Sort mail.", name: "Mail", app: "gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", delivery: "poll", sameConversation: true } as AppTrigger,
-        { id: "a2", botId: "bot-a", prompt: "Sort mail.", name: "Mail 2", app: "gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", delivery: "poll" } as AppTrigger,
-      ],
       runs: [], timeZone: "UTC", now,
     });
     expect(Object.fromEntries(listed.triggers!.map((trigger) => [trigger.id, trigger.sameConversation])))
-      .toEqual({ r1: true, w1: true, w2: false, a1: true, a2: false });
+      .toEqual({ r1: true, w1: true, w2: false });
   });
 
   it("gives one trigger with its recent fires, and says plainly when the id is not the bot's", () => {
@@ -124,7 +118,7 @@ describe("listTriggers", () => {
 
 describe("parseTriggerRequest", () => {
   const source = { fromBotId: "bot-a", fromThreadId: "thread-a" };
-  const isSchedule = (id: string) => id.startsWith("r") ? "schedule" as const : id.startsWith("a") ? "app" as const : "webhook" as const;
+  const isSchedule = (id: string) => id.startsWith("r") ? "schedule" as const : "webhook" as const;
 
   it("routes a create by its kind and a change by whose id it is", () => {
     expect(parseTriggerRequest({ ...source, action: "create", kind: "schedule", routine: { name: "x" } }, isSchedule))
@@ -135,12 +129,6 @@ describe("parseTriggerRequest", () => {
       .toMatchObject({ ok: true, kind: "schedule", proposal: { action: "pause", routineId: "r1" } });
     expect(parseTriggerRequest({ ...source, action: "update", triggerId: "w1", changes: { name: "y" } }, isSchedule))
       .toMatchObject({ ok: true, kind: "webhook", operation: { action: "update", webhookId: "w1", changes: { name: "y" } } });
-    expect(parseTriggerRequest({ ...source, action: "create", kind: "app", trigger: { name: "x" } }, isSchedule))
-      .toMatchObject({ ok: true, kind: "app", operation: { action: "create", trigger: { name: "x" } } });
-    expect(parseTriggerRequest({ ...source, action: "update", triggerId: "a1", changes: { filter: { from: "acme" } } }, isSchedule))
-      .toMatchObject({ ok: true, kind: "app", operation: { action: "update", triggerId: "a1", changes: { filter: { from: "acme" } } } });
-    expect(parseTriggerRequest({ ...source, action: "update", triggerId: "a1", changes: { sameConversation: true } }, isSchedule))
-      .toMatchObject({ ok: true, kind: "app", operation: { changes: { sameConversation: true } } });
     expect(parseTriggerRequest({ ...source, action: "update", triggerId: "w1", changes: { sameConversation: false } }, isSchedule))
       .toMatchObject({ ok: true, kind: "webhook", operation: { webhookId: "w1", changes: { sameConversation: false } } });
   });
@@ -150,8 +138,7 @@ describe("parseTriggerRequest", () => {
       .toMatchObject({ ok: false, error: expect.stringContaining("has no schedule") });
     expect(parseTriggerRequest({ ...source, action: "update", triggerId: "r1", changes: { eventTypes: ["push"] } }, isSchedule))
       .toMatchObject({ ok: false });
-    expect(parseTriggerRequest({ ...source, action: "update", triggerId: "a1", changes: { event: "SLACK_X" } }, isSchedule))
-      .toMatchObject({ ok: false, error: expect.stringContaining("delete it and create a new one") });
+    expect(parseTriggerRequest({ ...source, action: "create", kind: "app", trigger: { name: "x" } }, isSchedule)).toMatchObject({ ok: false });
     expect(parseTriggerRequest({ ...source, action: "update", triggerId: "r1", changes: { sameConversation: true } }, isSchedule))
       .toMatchObject({ ok: true, kind: "schedule", proposal: { action: "update", routineId: "r1", changes: { sameConversation: true } } });
     expect(parseTriggerRequest({ ...source, action: "create", kind: "email", routine: {} }, isSchedule)).toMatchObject({ ok: false });

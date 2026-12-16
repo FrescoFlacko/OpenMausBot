@@ -3,7 +3,7 @@
 import { allowedServerOrigin, isLoopbackHost } from "../electron/server-address.mjs";
 import { reachableAddresses, type ReachableAddresses } from "./lan-address.ts";
 
-export type Route = "public-url" | "domain" | "tunnel" | "tailscale" | "lan";
+export type Route = "public-url" | "domain" | "lan";
 
 const DESCRIPTOR = "/.well-known/openmausbot/environment";
 
@@ -25,7 +25,7 @@ export function envPublicUrl(env: NodeJS.ProcessEnv, log: (line: string) => void
 
 /** `--lan` on a machine with no private address: say so, and serve on loopback only. */
 export function lanProblem(addresses: ReachableAddresses = reachableAddresses()): string | null {
-  return addresses.lan.length ? null : "--lan: this machine has no private network address, so --lan would reach nobody. Use --public-url, --domain or --tailscale.";
+  return addresses.lan.length ? null : "--lan: this machine has no private network address, so --lan would reach nobody. Use --public-url or --domain.";
 }
 
 export type ReachCheck = { ok: true; at: number } | { ok: false; kind: "other-server" | "unreachable"; reason?: string };
@@ -45,7 +45,7 @@ export async function checkReach(port: number, origin: string, fetchImpl: typeof
   }
 }
 
-/** Checks again for up to `budgetMs`: a tunnel, a certificate or a tailnet name can take a few seconds to answer. */
+/** Checks again for up to `budgetMs`: a proxy, a certificate or a new DNS name can take a few seconds to answer. */
 export async function waitForReach(port: number, origin: string, budgetMs = 15_000, check = checkReach, pause = (ms: number) => new Promise((done) => setTimeout(done, ms)), now = Date.now): Promise<ReachCheck> {
   const deadline = now() + budgetMs;
   let last: ReachCheck = { ok: false, kind: "unreachable" };
@@ -62,8 +62,6 @@ const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-dig
 const NOTE: Record<Route, string> = {
   "public-url": "",
   domain: "",
-  tunnel: "MausBot web address",
-  tailscale: "your tailnet",
   lan: "this network only, not encrypted",
 };
 
@@ -92,9 +90,7 @@ export function noRouteLines(port: number, prefix: string): string[] {
     "Pick a way in and run again:",
     `  ${prefix} serve --public-url https://…     you already have HTTPS in front (cloudflared, Caddy)`,
     `  ${prefix} serve --domain maus.example.com  we get the certificate (ports 80, 443)`,
-    `  ${prefix} serve --tailscale                your tailnet (needs Tailscale)`,
     `  ${prefix} serve --lan                      this network only, not encrypted`,
-    `  ${prefix} serve --tunnel                   a free MausBot web address; sign in first: ${prefix} login`,
     `Sign in from a browser on this machine with the link from: ${prefix} pair`,
   ];
 }

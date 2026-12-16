@@ -11,7 +11,6 @@ import { useStoreDispatch } from "@/state/store-select";
 import { ASK_CHIP, ASK_CHIP_IDLE, askPrimary, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { CardLoginSave, canSaveCardLogin } from "./CardLoginSave";
 import { HandoffCard } from "./HandoffCard";
-import { VaultChoices } from "./VaultChoices";
 
 const WHERE = {
   browser: "signIn.where.browser",
@@ -146,7 +145,6 @@ export function SiteSignInCard({ botId, botName, color, threadId, message, stays
           <bdi dir="auto">“{card.reason}”</bdi> <span className="text-ink-tertiary">— {botName}</span>
         </blockquote>
       )}
-      {canSave && !saving && <div className="mt-2.5"><VaultChoices kind="login" botId={botId} botName={botName} threadId={threadId} messageId={message.id} onUsed={onSettled} /></div>}
       {saving ? (
         <CardLoginSave botId={botId} botName={botName} threadId={threadId} messageId={message.id} url={card.url} site={card.site}
           onClose={() => setSaving(false)} onSaved={onSettled} />

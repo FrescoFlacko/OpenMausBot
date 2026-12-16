@@ -35,7 +35,7 @@ function fixture(selfKind: "computer" | "server" | "cloud", { takesMove = true }
   const moves = createBotMoves({
     store, routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never,
       removeForBot: (botId: string) => { removed.push(botId); } }),
-    webhooks: () => null, appEvents: () => null, waits: () => null, busy: () => false, selfKind, takesMove: () => open.takesMove,
+    webhooks: () => null, waits: () => null, busy: () => false, selfKind, takesMove: () => open.takesMove,
   });
   const handler = createBotMoveRoutes({ moves, enabled: true, owner: (auth) => (auth as { owner?: boolean }).owner === true, dataDir, store });
   const ask = async (method: string, path: string, body?: unknown, auth = OWNER) => {

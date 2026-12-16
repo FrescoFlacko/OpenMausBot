@@ -19,9 +19,7 @@ import type { OneHomeView } from "../../electron/one-home.mjs";
 import { cloudPairingSignature, cloudRequestSignature } from "../../server/cloud-home.ts";
 import type { TeamMember } from "../../server/cloud-team.ts";
 import { hostTimeout } from "../../server/testing/host-timeout.ts";
-import { bitwardenCliPath } from "../../server/host/bitwarden-cli.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
-import type { FakeBwAccount } from "../../server/testing/fake-bw.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
 import type { OwnServer } from "./own-home-fixture.ts";
 
@@ -166,18 +164,6 @@ export interface CloudTeamFixture {
 
 const TEAM_MACHINE_ID = "0d9e8f7a-6b5c-4d3e-9f8a-7b6c5d4e3f2a";
 
-/** The fake `bw` where the server installs the real one (server/host/bitwarden-cli.ts), so it is used as installed. */
-function installFakeBw(dataDir: string, account: FakeBwAccount): void {
-  const tool = bitwardenCliPath(dataDir, { asset: "fake", bytes: 0, sha256: "", executable: process.platform === "win32" ? "bw.exe" : "bw" });
-  mkdirSync(join(tool, ".."), { recursive: true });
-  const vault = join(tool, "..", "fake-bw-vault.json");
-  writeFileSync(vault, JSON.stringify(account));
-  writeFileSync(tool, `#!/usr/bin/env node
-process.env.FAKE_BW_VAULT = ${JSON.stringify(vault)};
-import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-bw-process.ts")).href)});
-`, { mode: 0o755 });
-}
-
 /** `toolCalls`: each turn on this computer makes that many tool calls first, so a
  * few turns make a conversation of several pages. `broker`: the connected-apps service both servers use, this computer
  * with an installation of its own as the desktop app registers one, My Cloud registering itself as a Cloud home does.
@@ -185,8 +171,6 @@ import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-bw-proce
  * script its turns (fake-claude-cli.ts). */
 export async function launchCloudSendFixture(options: {
   onePasswordToken: string; cloudOnePasswordToken?: string; toolCalls?: number;
-  /** A fake Bitwarden tool already in each server's data folder, holding this one account (no download, no network). */
-  bitwarden?: FakeBwAccount;
   /** A Team Cloud too (OMB_CLOUD_ROLE=team), with its own environment and synthetic Claude CLI lines. */
   team?: { id: string; name: string; env?: NodeJS.ProcessEnv; engine?: string; noAi?: boolean;
     /** Its Claude on a subscription sign-in, each person's own, instead of the team's API key. */
@@ -221,7 +205,7 @@ export async function launchCloudSendFixture(options: {
   }
 }
 
-async function startCloudSendFixture({ bitwarden, toolCalls = 0, broker, env = {}, cloudEnv = {}, cloudExecArgv = [], cloudEngine = "", desktopEngine = "", space, cloudSignedIn = true, team }: Parameters<typeof launchCloudSendFixture>[0],
+async function startCloudSendFixture({ toolCalls = 0, broker, env = {}, cloudEnv = {}, cloudExecArgv = [], cloudEngine = "", desktopEngine = "", space, cloudSignedIn = true, team }: Parameters<typeof launchCloudSendFixture>[0],
   root: string, children: Set<ChildProcess>, release: () => Promise<void>): Promise<CloudSendFixture> {
   const secret = randomBytes(32).toString("base64url");
   const ownerCapability = randomBytes(32).toString("base64url");
@@ -234,7 +218,6 @@ async function startCloudSendFixture({ bitwarden, toolCalls = 0, broker, env = {
     const home = join(root, name);
     const dataDir = join(home, ".openmausbot");
     mkdirSync(dataDir, { recursive: true });
-    if (bitwarden) installFakeBw(dataDir, bitwarden);
     const cli = join(home, "fixture-claude.mjs");
     const tools = calls ? JSON.stringify(Array.from({ length: calls }, (_, i) => ({ name: "Bash", input: { command: `echo step ${i}` } }))) : "";
     writeFileSync(cli, `#!/usr/bin/env node
@@ -464,7 +447,6 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     window: () => null,
     localOrigin: () => desktopBase,
     fetch: throughEdge(null) as typeof fetch,
-    engineWaitMs: 2_000,
     patience: { stallMs: 0, waits: [0], blips: [] },
     ...(space ? { space } : {}),
     account: () => ({ state: () => account.state, pairHome: async () => ({ origin: cloudBase, code: await mintCode("OpenMausBot app (Cloud)"), expiresAt: Date.now() + 300_000 }), exportHome: (options) => account.exportHome(options),
@@ -569,8 +551,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
       window: () => null,
       localOrigin: () => base,
       fetch: throughEdge(null) as typeof fetch,
-      engineWaitMs: 2_000,
-      patience: { stallMs: 0, waits: [0], blips: [] },
+        patience: { stallMs: 0, waits: [0], blips: [] },
       account: () => ({ state: () => deskAccount.state, pairHome: async () => ({ origin: cloudBase, code: await mintCode("OpenMausBot app (Cloud)"), expiresAt: Date.now() + 300_000 }), exportHome: (options) => deskAccount.exportHome(options),
         reportMove: async (options) => (deskAccount.reportMove ? deskAccount.reportMove(options) : false), reportKept: async (options) => (deskAccount.reportKept ? deskAccount.reportKept(options) : false),
         pairTeam: (teamId: string) => deskAccount.pairTeam(teamId) }),

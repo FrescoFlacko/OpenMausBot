@@ -101,7 +101,6 @@ export interface DevsReportsDeps {
   /** A routine or webhook run is writing in this conversation, so a line without a sendId is its, not a person's. */
   automated(threadId: string): boolean;
   engine(instanceId: string): { name: string; snapshot?: ProviderSnapshot } | null;
-  appsReady(): boolean;
   sessions(): PublicSession[];
   /** My Cloud's owner key: the owner's lines carry it instead of their session's person key. */
   ownerKey: string | null;
@@ -343,11 +342,8 @@ export function createDevsReports(deps: DevsReportsDeps) {
     const effective = store.projectBotForTask(bot.id, threadId) ?? bot;
     const { instanceId, model, effort, variant } = effective.modelSelection;
     const engine = deps.engine(instanceId);
-    const grants = effective.connectorTools ? Object.keys(effective.connectorTools) : null;
-    const apps = !deps.appsReady() ? "not set up" : effective.composio === false ? "off for this bot"
-      : grants === null ? "on, every connected app" : grants.length ? `on: ${grants.slice(0, 12).join(", ")}` : "on, no app granted";
     return { id: bot.id, name: bot.name, engine: engine?.name ?? "unknown engine", instanceId, model, ...(effort ? { effort } : {}),
-      ...(variant ? { variant } : {}), health: engine ? health(engine.snapshot) : "not installed", apps };
+      ...(variant ? { variant } : {}), health: engine ? health(engine.snapshot) : "not installed" };
   }
 
   /** After the @devs message: the bots that spoke in a group chat, else the conversation's own bot. */

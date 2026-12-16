@@ -17,7 +17,7 @@ const BOT = { id: "bot-budget", name: "Kiwi" };
 /** The fixed parts every direct chat with the agents tools carries, in the order the harness builds them. */
 function directChatParts(setup: boolean): PromptPart[] {
   return [
-    { id: "setup", label: "Setup", text: setupSystemPrompt(setup, { skills: true, connectedApps: { state: "available" } }) },
+    { id: "setup", label: "Setup", text: setupSystemPrompt(setup, { skills: true }) },
     // Both used to ride the volatile note; they are the same every turn, so the stable half carries them now.
     { id: "computer-selection", label: "Choosing a computer", text: computerSelectionPrompt() },
     { id: "credential", label: "Credentials", text: CREDENTIAL_PROMPT },
