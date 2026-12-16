@@ -78,9 +78,9 @@ describe("Settings search in Simple mode", () => {
     // Simple keeps notifications on This app (This browser in a tab), not on General.
     expect(first.textContent, "a browser tab is This browser").toContain("This browser");
     expect(first.textContent).not.toContain("General");
-    type("phone");
-    expect(document.querySelector("[data-settings-hit]")!.getAttribute("data-settings-hit")).toBe("page:devices");
-    expect(document.querySelector("[data-settings-hit]")!.textContent).toContain("Devices");
+    type("spending");
+    expect(document.querySelector("[data-settings-hit]")!.getAttribute("data-settings-hit")).toBe("spending");
+    expect(document.querySelector("[data-settings-hit]")!.textContent).toContain("Spending");
   });
 
   it("tags an Advanced row from Simple; choosing it lands on the row and Simple mode stays on", () => {
@@ -99,9 +99,9 @@ describe("Settings search in Simple mode", () => {
   });
 
   it("puts the nav back when the search is cleared", () => {
-    type("vault");
+    type("appearance");
     expect(document.querySelector("[data-settings-results]")).not.toBeNull();
     type("");
-    expect(document.querySelector('[data-settings-page="vault"]')).not.toBeNull();
+    expect(document.querySelector('[data-settings-page="appearance"]')).not.toBeNull();
   });
 });

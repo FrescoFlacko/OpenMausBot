@@ -122,7 +122,7 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
       try {
         const cfg = deps.config();
         const account = extractorAccount(cfg, { seam: "keyCheck", ...EXTRACT_KEY_CHECK });
-        if (!account) return { ok: false, reason: "no_key" };
+        if (!account || account.included) return { ok: false, reason: "no_key" };
         return await call(account, cfg, "keyCheck", EXTRACT_KEY_CHECK.fields, EXTRACT_KEY_CHECK.input, { timeoutMs: 10_000, ...options });
       } catch {
         return { ok: false, reason: "malformed" };

@@ -1,6 +1,6 @@
 // Which of a person's AIs a new bot uses, and which one the welcome offers first: one ranking for the server's new-bot
-// default and the welcome. A Claude account, then a ChatGPT plan, then Gemini, then Grok, then every other AI in the
-// order the app lists them; OpenCode running only its free no-login models comes last, as a backup.
+// default and the welcome. GitHub Copilot first, then every other AI in the order the app lists them; an engine running
+// only free no-login models comes last, as a backup.
 
 export interface RankableAi {
   driverKind: string;
@@ -19,19 +19,12 @@ export const AI_TEST_REASONS = [
 export type AiTestReason = (typeof AI_TEST_REASONS)[number];
 
 const TIERS: Readonly<Record<string, number>> = {
-  claudeAgent: 0,
-  codex: 1,
-  geminiAgent: 2,
-  antigravityAgent: 2,
-  grokBuild: 3,
-  // Grok (SuperGrok), the Grok CLI: after Grok Build, which stays the default where both are ready.
-  grokAgent: 3.5,
-  grok: 3,
+  copilotAgent: 0,
 };
 const OTHER = 4;
 const FREE_FALLBACK = 5;
 
-/** Ready only through OpenCode's free models: no login, no subscription, no key of the person's own. */
+/** Ready only through an engine's free models: no login, no subscription, no key of the person's own. */
 export function freeFallback(instance: RankableAi): boolean {
   return instance.snapshot?.freeFallback === true;
 }

@@ -121,7 +121,7 @@ beforeAll(async () => {
     }
   `);
   fixture = await launchVerificationServer({}, undefined, undefined, undefined,
-    { dir: layer, licenseKey: "fixture-only" }, undefined, ["codex"]);
+    { dir: layer, licenseKey: "fixture-only" }, undefined, []);
   child = fixture.child;
   primary = await create("Stale selections");
   const control = (args: string[]) => runControlOmb([...args, "--url", fixture!.info.url]);

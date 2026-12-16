@@ -3,7 +3,7 @@
 // often turns had to wait or a spawn was refused. Privacy invariant: numbers and the fixed words below only. Never a
 // command line, an argument, a path, a name or anything a bot or a person wrote.
 import { boxMemory } from "../box-memory.ts";
-import { CHAT_RUNTIME_KINDS, ENGINE_PROCESS_KINDS, engineMemory } from "../engine-memory.ts";
+import { ENGINE_PROCESS_KINDS, engineMemory } from "../engine-memory.ts";
 import { openDescriptors, readCgroupMemory, readCgroupPeaks, readProcessLimits, type ProcessLimits, type Unknown } from "../process-limits.ts";
 import { processBudget, type ProcessCounts } from "../process-room.ts";
 import type { ProcessBucket, ProcessRow } from "./process-buckets.ts";
@@ -47,7 +47,7 @@ export interface ProcessHealth {
   since: { queued: number; starved: number; spawnFailed: ProcessCounts["spawnFailed"]; forceKilled: number; lateReaped: number };
 }
 
-const KNOWN_ENGINES: ReadonlySet<string> = new Set([...ENGINE_PROCESS_KINDS, ...CHAT_RUNTIME_KINDS, "unknown"]);
+const KNOWN_ENGINES: ReadonlySet<string> = new Set([...ENGINE_PROCESS_KINDS, "unknown"]);
 
 /** One sample's rows as counts. A row outside every bucket (not started by this server, or adopted by an init) is "other". */
 export function tally(rows: readonly ProcessRow[], buckets: ReadonlyMap<number, ProcessBucket>, fds: Count, pidsUsed: Count): ProcessTally {

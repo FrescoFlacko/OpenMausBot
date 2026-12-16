@@ -7,7 +7,7 @@ import {
   acpDiscoveryProblem, AcpDiscoveryRpcError, AcpDiscoveryTimeoutError, DISCOVERY_CLIENT_NAME, discoverAcpModels, discoveryCutShort,
   resolveCustomAcpModels,
 } from "./custom-model-catalog.ts";
-import { classifyDevinError } from "./devin.ts";
+import { classifyCopilotError } from "./copilot.ts";
 
 const FAKE_ACP_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
 
@@ -231,13 +231,13 @@ describe("a model list whose per-model effort reads are cut short (shared fake A
     FAKE_ACP_VARIANTS: JSON.stringify(Object.fromEntries(MODELS.map((model) => [model, { currentValue: "low", options: EFFORTS }]))),
     ...extra,
   });
-  // As Devin's driver reads it: its own default first, then each model with the efforts it offers.
-  const DEVIN_LIKE = { passthrough: { id: "agent-default", label: "Default" }, variantLimit: 128, maxModels: 4096 };
+  // An agent's own default first, then each model with the efforts it offers.
+  const WITH_DEFAULT = { passthrough: { id: "agent-default", label: "Default" }, variantLimit: 128, maxModels: 4096 };
   const withEfforts = (catalog: { options: Array<{ id: string; variants?: unknown[] }> }) =>
     catalog.options.filter((option) => option.variants?.length).map((option) => option.id);
 
   it("keeps every listed model when the whole read runs out of time, with efforts only for the models it reached", async () => {
-    const catalog = await discoverAcpModels(env({ FAKE_ACP_HANG_ON_MODEL: MODELS[3] }), FAKE_ACP_CLI, [], { ...DEVIN_LIKE, timeoutMs: 5_000 });
+    const catalog = await discoverAcpModels(env({ FAKE_ACP_HANG_ON_MODEL: MODELS[3] }), FAKE_ACP_CLI, [], { ...WITH_DEFAULT, timeoutMs: 5_000 });
     expect(catalog.default).toBe("agent-default");
     expect(catalog.options.map((option) => option.id)).toEqual(["agent-default", ...MODELS]);
     expect(withEfforts(catalog)).toEqual(MODELS.slice(0, 3));
@@ -246,21 +246,21 @@ describe("a model list whose per-model effort reads are cut short (shared fake A
   }, 20_000);
 
   it("keeps every listed model, and reads the rest, when one switch takes longer than a request may", async () => {
-    const catalog = await discoverAcpModels(env({ FAKE_ACP_HANG_ON_MODEL: MODELS[2] }), FAKE_ACP_CLI, [], { ...DEVIN_LIKE, requestTimeoutMs: 5_000 });
+    const catalog = await discoverAcpModels(env({ FAKE_ACP_HANG_ON_MODEL: MODELS[2] }), FAKE_ACP_CLI, [], { ...WITH_DEFAULT, requestTimeoutMs: 5_000 });
     expect(catalog.options.map((option) => option.id)).toEqual(["agent-default", ...MODELS]);
     expect(withEfforts(catalog)).toEqual(MODELS.filter((model) => model !== MODELS[2]));
     expect(discoveryCutShort(catalog)).toBe(true);
   }, 20_000);
 
   it("keeps every listed model when the agent exits partway through the switches", async () => {
-    const catalog = await discoverAcpModels(env({ FAKE_ACP_EXIT_ON_MODEL: MODELS[3] }), FAKE_ACP_CLI, [], DEVIN_LIKE);
+    const catalog = await discoverAcpModels(env({ FAKE_ACP_EXIT_ON_MODEL: MODELS[3] }), FAKE_ACP_CLI, [], WITH_DEFAULT);
     expect(catalog.options.map((option) => option.id)).toEqual(["agent-default", ...MODELS]);
     expect(withEfforts(catalog)).toEqual(MODELS.slice(0, 3));
     expect(discoveryCutShort(catalog)).toBe(true);
   });
 
   it("marks nothing when every switch answered, or when a model was refused", async () => {
-    const catalog = await discoverAcpModels(env({}), FAKE_ACP_CLI, [], DEVIN_LIKE);
+    const catalog = await discoverAcpModels(env({}), FAKE_ACP_CLI, [], WITH_DEFAULT);
     expect(withEfforts(catalog)).toEqual(MODELS);
     expect(discoveryCutShort(catalog)).toBe(false);
     const fixture = await fake();
@@ -280,10 +280,10 @@ describe("a model list whose per-model effort reads are cut short (shared fake A
   }, 20_000);
 
   it("names a refused sign-in only when the engine's own classifier reads it as one", () => {
-    const loggedOut = new AcpDiscoveryRpcError(-32000, "Please log in to use Devin. Use `/login` to authenticate again.");
-    expect(acpDiscoveryProblem(loggedOut, classifyDevinError)).toBe("signedOut");
+    const loggedOut = new AcpDiscoveryRpcError(-32000, "Not logged in. Run `copilot login` to authenticate.");
+    expect(acpDiscoveryProblem(loggedOut, classifyCopilotError)).toBe("signedOut");
     expect(acpDiscoveryProblem(loggedOut)).toBe("failed");
-    expect(acpDiscoveryProblem(new AcpDiscoveryRpcError(-32603, "Internal error"), classifyDevinError)).toBe("failed");
-    expect(acpDiscoveryProblem(new Error("ACP agent closed during model discovery."), classifyDevinError)).toBe("failed");
+    expect(acpDiscoveryProblem(new AcpDiscoveryRpcError(-32603, "Internal error"), classifyCopilotError)).toBe("failed");
+    expect(acpDiscoveryProblem(new Error("ACP agent closed during model discovery."), classifyCopilotError)).toBe("failed");
   });
 });

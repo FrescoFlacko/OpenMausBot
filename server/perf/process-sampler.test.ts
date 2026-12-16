@@ -12,14 +12,14 @@ const statLine = (pid: number, comm: string, ppid: number, utime: number, stime:
 describe("process buckets, from the executable's name and parent only", () => {
   it("names the server, engines, browsers, a cloud computer, MCP servers, builds and a bot's commands", () => {
     const rows = [
-      row(1, 0, "tini"), row(SERVER, 1, "node"), row(200, SERVER, "claude"), row(201, 200, "node"), row(202, 200, "bash"), row(203, 202, "python3"),
+      row(1, 0, "tini"), row(SERVER, 1, "node"), row(200, SERVER, "copilot"), row(201, 200, "node"), row(202, 200, "bash"), row(203, 202, "python3"),
       row(204, 202, "pnpm"), row(205, 204, "node"), row(300, SERVER, "chrome"), row(301, 300, "chrome"), row(302, 1, "headless_shell"),
-      row(400, 1, "xvfb"), row(401, SERVER, "uvx"), row(500, 1, "sshd"), row(600, SERVER, "codex"),
+      row(400, 1, "xvfb"), row(401, SERVER, "uvx"), row(500, 1, "sshd"), row(600, SERVER, "copilot"),
     ];
     const buckets = classifyProcesses(rows, SERVER, false);
     expect(Object.fromEntries(buckets)).toEqual({
-      1: "other", 100: "server", 200: "engine:claudeAgent", 201: "mcp", 202: "commands", 203: "commands", 204: "build", 205: "build",
-      300: "browser", 301: "browser", 302: "browser", 400: "computer", 401: "mcp", 500: "other", 600: "engine:codex",
+      1: "other", 100: "server", 200: "engine:copilotAgent", 201: "mcp", 202: "commands", 203: "commands", 204: "build", 205: "build",
+      300: "browser", 301: "browser", 302: "browser", 400: "computer", 401: "mcp", 500: "other", 600: "engine:copilotAgent",
     });
     const tree = classifyProcesses(rows, SERVER, true);
     expect([...tree.keys()].sort((a, b) => a - b)).toEqual([100, 200, 201, 202, 203, 204, 205, 300, 301, 401, 600]);
@@ -85,7 +85,7 @@ describe("the sampler", () => {
       serverCpu += 600; total += 600;
       const building = minute % 5 === 1;
       if (building) { buildCpu += 60_000; total += 60_000; }
-      const rows = [row(SERVER, 1, "node", serverCpu), row(200, SERVER, "claude", 1_000)];
+      const rows = [row(SERVER, 1, "node", serverCpu), row(200, SERVER, "copilot", 1_000)];
       if (building) rows.push(row(900 + minute, 200, "make", 60_000));
       await step(rows, total + 1_000 * minute, null);
     }
@@ -94,7 +94,7 @@ describe("the sampler", () => {
     const byName = Object.fromEntries(report.buckets.map((bucket) => [bucket.bucket, bucket]));
     expect(byName.build).toMatchObject({ cpu60mS: 720, peakPct: 100, procs: 0 });
     expect(byName.server).toMatchObject({ cpu60mS: 36, cpu5mS: 3, peakPct: 1, procs: 1, rssMB: 1 });
-    expect(byName["engine:claudeAgent"]).toMatchObject({ cpu60mS: 0, procs: 1 });
+    expect(byName["engine:copilotAgent"]).toMatchObject({ cpu60mS: 0, procs: 1 });
     expect(report.buckets[0]!.bucket).toBe("build");
     expect(report.unseen60mS).toBe(60);
     expect(report.loop).toMatchObject({ eluPct: 5, eluMaxPct: 5 });

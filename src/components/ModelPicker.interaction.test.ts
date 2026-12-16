@@ -112,8 +112,6 @@ function rail(rendered: ReturnType<typeof render>) {
 
 const menu = (html: string) => html.slice(html.indexOf("data-model-picker-content"));
 
-const flush = async () => { for (let index = 0; index < 20; index++) await Promise.resolve(); };
-
 beforeEach(() => {
   fixture.values = [];
   fixture.index = 0;
@@ -125,20 +123,6 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("ModelPicker with a signed-out or missing Claude", () => {
-  it("keeps an empty ChatGPT plan catalog on the cloud rail so sign-in is reachable", () => {
-    const plan: InstanceInfo = { ...codex, instanceId: "chatgpt", displayName: "ChatGPT plan", snapshot: { state: "available", authenticated: false, chatgptPlan: true }, models: { default: "", options: [] }, authentication: { method: "browser-pkce" }, install: { signInCommand: "codex login" } };
-    fixture.instances = [codex, plan];
-    const forBot = bot("codex", "gpt-5.6");
-    const opened = open(forBot);
-    expect(rail(opened)!.props.instances.map((instance) => instance.instanceId)).toContain("chatgpt");
-    rail(opened)!.props.onSelect(plan);
-    const html = menu(render(forBot).html);
-    expect(html).toContain("Continue with ChatGPT");
-    expect(html).toContain("Available models appear after");
-    expect(html).not.toContain("codex login");
-    expect(html).not.toContain("Local models will appear");
-  });
-
   it("keeps a signed-out Claude on the rail and shows its sign-in card instead of pickable cloud models", () => {
     fixture.instances = [codex, signedOut()];
     const onCodex = bot("codex", "gpt-5.6");
@@ -149,7 +133,6 @@ describe("ModelPicker with a signed-out or missing Claude", () => {
     (rail(opened)!.props.onSelect as (instance: InstanceInfo) => void)(fixture.instances[1]);
     const browsing = menu(render(onCodex).html);
     expect(browsing).toContain("Sign in to Claude");
-    expect(browsing).toContain("data-claude-sign-in");
     expect(browsing).toContain("2 models will appear after setup.");
     expect(browsing).not.toContain(">Opus 5.5<");
     expect(browsing).not.toContain(">Sonnet 5<");
@@ -230,43 +213,6 @@ describe("the way into API keys", () => {
 });
 
 describe("the way into local models", () => {
-  it.each([["signed in", signedIn], ["signed out", signedOut]])("shows for a %s Claude with no local models found yet, and re-probes when opened", async (_state, make) => {
-    fixture.instances = [make()];
-    let answer!: () => void;
-    fixture.refreshModels = vi.fn(() => new Promise<void>((resolve) => { answer = resolve; }));
-    const onClaude = bot("claude", "claude-opus-5-5");
-    const opened = open(onClaude);
-    const entry = opened.nodes.find((node) => node.props["data-model-local-entry"]);
-    expect(entry?.props["aria-label"]).toBe("Use a local model");
-    expect(entry?.props.disabled).toBe(false);
-
-    (entry!.props.onClick as () => void)();
-    expect(fixture.refreshModels).toHaveBeenCalledExactlyOnceWith("claude");
-    const looking = render(onClaude).html;
-    expect(looking).toContain("Looking for local models…");
-    expect(looking).toContain('role="status"');
-    expect(looking).not.toContain("No local models found");
-
-    fixture.instances = [make()];
-    fixture.instances[0].models.options = [...official, qwen];
-    answer();
-    await flush();
-    const found = render(onClaude).html;
-    expect(found).not.toContain("Looking for local models…");
-    expect(found).toContain(">qwen3 (Ollama)<");
-  });
-
-  it("says nothing was found once the probe settles empty", async () => {
-    fixture.instances = [signedIn()];
-    const onClaude = bot("claude", "claude-opus-5-5");
-    const entry = open(onClaude).nodes.find((node) => node.props["data-model-local-entry"])!;
-    (entry.props.onClick as () => void)();
-    await flush();
-    const html = render(onClaude).html;
-    expect(html).not.toContain("Looking for local models…");
-    expect(html).toContain("No local models found");
-  });
-
   it("lets a signed-out Claude run a local model it already found", () => {
     fixture.instances = [claude({ state: "available", authenticated: false }, [...official, qwen])];
     const onClaude = bot("claude", "claude-opus-5-5");
@@ -281,11 +227,9 @@ describe("the way into local models", () => {
     }));
   });
 
-  it("is offered by Claude whenever its CLI is present, and by other engines once they list a local model", () => {
-    expect(offersLocalModels(signedIn(), 0)).toBe(true);
-    expect(offersLocalModels(signedOut(), 0)).toBe(true);
-    expect(offersLocalModels(notFound(), 0)).toBe(false);
-    expect(offersLocalModels({ ...signedIn(), policy: { organizationName: "Fixture", reason: "Not allowed" } }, 0)).toBe(false);
+  it("is offered by an engine once it lists a local model", () => {
+    expect(offersLocalModels(signedIn(), 0)).toBe(false);
+    expect(offersLocalModels(signedIn(), 1)).toBe(true);
     expect(offersLocalModels(codex, 0)).toBe(false);
     expect(offersLocalModels(codex, 2)).toBe(true);
     expect(offersLocalModels(undefined, 0)).toBe(false);

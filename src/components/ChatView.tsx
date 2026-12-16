@@ -537,7 +537,7 @@ const MessagesList = memo(function MessagesList({
               if (m.tool && failedTurnCause(m.tool.name) !== null) {
                 return (
                   <FailedTurnRow
-                    tool={m.tool} messageAt={m.at} quiet={m.id !== lookups.retryableId}
+                    tool={m.tool} quiet={m.id !== lookups.retryableId}
                     engine={engine}
                     botId={botId}
                     threadId={threadId}

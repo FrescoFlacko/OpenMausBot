@@ -2,8 +2,8 @@
 // spawn, initializes it, and sends `authenticate`; the engine then opens the person's browser itself and holds that
 // request until the person finishes there. `start` resolves as soon as the engine holds the sign-in open (the
 // browser pops behind it); `get` reports the flow until the authenticate response, a readiness probe, expiry or a
-// cancel decides it; nothing leaves a session running on a failure path. This mirrors DeviceAuthController
-// (see device-auth.ts); the wire follows what a discovery session speaks (see custom-model-catalog.ts).
+// cancel decides it; nothing leaves a session running on a failure path. The wire follows what a discovery session
+// speaks.
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { ProviderAuthenticationStart, ProviderAuthenticationStatus } from "../../contracts.ts";
@@ -66,9 +66,7 @@ type Flow = {
 };
 
 /** The instance surface an ACP driver exposes for its browser sign-in: start/get/cancel, plus `signOut` when the spec
- * can remove the stored sign-in. Marked `browser` so the registry separates it from a device-code flow. Lives beside
- * the controller so the instance wiring stays one line in each driver, like deviceAuthInstanceSurface (see
- * device-auth.ts). */
+ * can remove the stored sign-in. Marked `browser` so the registry separates it from a device-code flow. */
 export function acpBrowserAuthInstanceSurface(auth: AcpBrowserAuth, spec: AcpBrowserSignInSpec) {
   return {
     authenticationMethod: "browser" as const,
@@ -241,7 +239,7 @@ export class AcpBrowserAuth {
       throw new Error(`${this.spec.product} is signed in by an API key here, which signing out cannot remove. Remove the key under Settings → AI to disconnect it.`);
     }
     await this.spec.removeCredentials(env);
-    // Checked again, as device-auth.ts does: a success the engine contradicts is not reported as one.
+    // Checked again: a success the engine contradicts is not reported as one.
     if (this.spec.signedIn?.(env)) {
       throw new Error(`${this.spec.product} still reports a sign-in on this server. Update ${this.spec.product} and check its login status before trying again.`);
     }

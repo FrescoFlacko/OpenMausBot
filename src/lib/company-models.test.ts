@@ -35,7 +35,7 @@ describe("Company switch planning", () => {
       bot("already-company", companyRouter.instanceId), bot("archived", "deleted-instance", { hidden: true }),
     ];
     const plan = planCompanySwitch(bots, instances);
-    expect(plan.target).toBe(companyClaude);
+    expect(plan.target).toBe(companyRouter);
     expect(plan.bots.map((row) => row.id)).toEqual(["signed-out", "missing", "setup", "unavailable"]);
     expect(plan.needsAsk).toEqual([]);
   });

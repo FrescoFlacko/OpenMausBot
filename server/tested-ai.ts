@@ -57,8 +57,8 @@ const SLOW_RETRY_MS = 60 * 60_000;
 const MISSES_TO_FAIL = 2;
 const RESULT_TTL_MS = 24 * 60 * 60_000;
 
-/** On unless OMB_AI_CHECKS=0. Under vitest or a sealed test fixture (env-path.ts) only with OMB_AI_CHECKS=1, as
- * local-inject's probe: a fake engine's turn log then holds only the turns a test sends. */
+/** On unless OMB_AI_CHECKS=0. Under vitest or a sealed test fixture (env-path.ts) only with OMB_AI_CHECKS=1:
+ * a fake engine's turn log then holds only the turns a test sends. */
 export function backgroundAiChecks(env: NodeJS.ProcessEnv = process.env): boolean {
   const flag = env.OMB_AI_CHECKS?.trim();
   if (flag === "0") return false;

@@ -10,10 +10,9 @@ import { writeFileAtomic } from "./atomic.ts";
 import type { InstanceConfig } from "./contracts.ts";
 import { hostTimeZone } from "./turn-clock.ts";
 
-/** An engine instance with one of these keys bills each use instead of drawing on a subscription's limit. */
-const PAY_PER_USE_KEYS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "XAI_API_KEY"];
-/** Engines this app signs in only with a subscription account: no key in their environment makes one bill each use. */
-const ACCOUNT_ONLY_DRIVERS: ReadonlySet<string> = new Set(["antigravityAgent"]);
+/** Engines this app signs in only with a subscription account: a GitHub token in Copilot's environment still draws on
+ * the account's plan. */
+const ACCOUNT_ONLY_DRIVERS: ReadonlySet<string> = new Set(["copilotAgent"]);
 
 type Engine = { instanceId: string; driverKind: string };
 
@@ -27,10 +26,9 @@ export function limitBackupAllowed(from: Engine, to: Engine, toConfig?: Pick<Ins
   return !ACCOUNT_ONLY_DRIVERS.has(to.driverKind) && (billsEachUse(toConfig) || billsEachUse(fromConfig));
 }
 
-/** An engine instance that bills each use (a pay-per-use key, as its access or in its environment) instead of drawing on
- * a plan's limit. */
+/** An engine instance that bills each use (a pay-per-use key as its access) instead of drawing on a plan's limit. */
 export function billsEachUse(config?: Pick<InstanceConfig, "environment" | "access">): boolean {
-  return config?.access === "api" || PAY_PER_USE_KEYS.some((key) => Boolean(config?.environment?.[key]?.trim()));
+  return config?.access === "api";
 }
 
 export function resetClock(at: number, timeZone = hostTimeZone()): string {
@@ -42,7 +40,7 @@ export function resetClock(at: number, timeZone = hostTimeZone()): string {
   }
 }
 
-/** "Claude hit its limit (resets 3:40 PM), so Codex took over." */
+/** "Copilot hit its limit (resets 3:40 PM), so Copilot (work) took over." */
 export function failoverLine(from: string, to: string, resetsAt: number | undefined): string {
   return `${from} hit its limit${resetsAt ? ` (resets ${resetClock(resetsAt)})` : ""}, so ${to} took over.`;
 }
@@ -52,7 +50,7 @@ export function backLine(engine: string, why?: LimitFailover["why"]): string {
     : `${engine}'s limit has reset, so this conversation is back on ${engine}.`;
 }
 
-/** "Claude is signed out, so Codex took over." */
+/** "Copilot is signed out, so Copilot (work) took over." */
 export function signedOutLine(from: string, to: string): string {
   return `${from} is signed out, so ${to} took over.`;
 }

@@ -47,8 +47,6 @@ describe("failed turn text", () => {
     expect(signedOutEngine(loginRow, keyed)).toBeUndefined();
     expect(activityPreview({ name: "error: rate limited", ok: false }, engine())).toBe("rate limited");
     expect(activityPreview(loginRow, undefined)).toBe("Not logged in · Please run /login");
-    expect(activityPreview({ ...loginRow, name: "error: needs a newer Claude Code", claudeUpdate: true }, engine())).toBe("needs a newer Claude Code");
-    expect(signedOutEngine({ ...loginRow, claudeUpdate: true }, engine({ readOnly: true }))).toBeUndefined();
   });
 
   it("previews a plan-limit refusal whole and leaves ordinary steps alone", () => {

@@ -5,7 +5,6 @@ import type { MoveFacts } from "../shared/move-changes.ts";
 import { canUseMcpServer } from "../shared/tool-scope.ts";
 import { PERSONAL_SECRETS } from "../electron/personal-secrets.mjs";
 import { addressHere, runsHere } from "./cloud-connections.ts";
-import { isOllamaServer } from "./drivers/ollama.ts";
 import { isRemoteMcpServer, parseStoredMcpServer } from "./mcp-registry.ts";
 import { mentionedBots, sectionKey, type BotRecord } from "./store.ts";
 
@@ -46,8 +45,7 @@ export function localEngine(entry: { displayName?: string; config?: unknown } | 
   if (typeof url !== "string") return null;
   // The move's own rule for a model that stays on this computer (cloud-connections.ts modelStaysHere).
   if (!url.trim() || !addressHere(url)) return null;
-  const catalog = (entry?.config as { catalog?: unknown } | undefined)?.catalog;
-  return entry?.displayName?.trim() || (isOllamaServer(entry?.config) ? "Ollama" : catalog === "lmstudio" ? "LM Studio" : instanceId);
+  return entry?.displayName?.trim() || instanceId;
 }
 
 const visible = (bot: BotRecord) => !bot.hidden && !bot.movedTo && !bot.home;

@@ -29,14 +29,6 @@ describe("new bot default model selection", () => {
     const preferred = { instanceId: "mistral", model: "selected-model" };
     expect(selectDefaultModelSelection([instance], preferred)).toEqual(preferred);
   });
-  it("starts a new bot on the person's own plan, not a custom endpoint on the same driver", () => {
-    const endpoint = { ...claude, instanceId: "claude-endpoint", access: "custom" as const,
-      models: { default: "deepseek-chat", options: [{ id: "deepseek-chat", label: "deepseek-chat" }] } };
-    // Listed first, so only the rank keeps the plan ahead of it.
-    expect(selectDefaultModelSelection([endpoint, claude])).toEqual({ instanceId: "claude", model: "claude-default" });
-    // Alone it is still the engine a new bot starts on.
-    expect(selectDefaultModelSelection([endpoint])).toEqual({ instanceId: "claude-endpoint", model: "deepseek-chat" });
-  });
   it("keeps a saved custom endpoint even when its account sign-in is false", () => {
     const instance = { ...codex, access: "custom" as const, snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot };
     const preferred = { instanceId: "codex", model: "selected-model" };
@@ -108,12 +100,6 @@ describe("new bot default model selection", () => {
       .toEqual({ instanceId: "", model: "" });
   });
 
-  it("keeps the existing Claude preference when no default was saved", () => {
-    expect(selectDefaultModelSelection([codex, claude])).toEqual({ instanceId: "claude", model: "claude-default" });
-    expect(selectDefaultModelSelection([codex])).toEqual({ instanceId: "codex", model: "codex-default" });
-    expect(selectDefaultModelSelection([])).toEqual({ instanceId: "", model: "" });
-  });
-
   it("treats a fully empty saved default as unset, but keeps incomplete choices intentional", () => {
     expect(selectDefaultModelSelection([codex], { instanceId: "", model: "" }))
       .toEqual({ instanceId: "codex", model: "codex-default" });
@@ -147,16 +133,6 @@ describe("new bot default model selection", () => {
     expect(selectDefaultModelSelection([disabled, signedOutCodex])).toEqual({ instanceId: "codex", model: "codex-default" });
   });
 
-  it("prefers an engine that can run a turn now over a signed-out Claude", () => {
-    const signedOut = { ...claude, snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot };
-    expect(selectDefaultModelSelection([signedOut, codex])).toEqual({ instanceId: "codex", model: "codex-default" });
-    expect(selectDefaultModelSelection([codex, signedOut])).toEqual({ instanceId: "codex", model: "codex-default" });
-    // Nothing can run yet: the first available engine, Claude first.
-    const codexOut = { ...codex, snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot };
-    expect(selectDefaultModelSelection([codexOut, signedOut])).toEqual({ instanceId: "claude", model: "claude-default" });
-    const custom = { ...codexOut, instanceId: "router", access: "custom" as const };
-    expect(selectDefaultModelSelection([signedOut, custom])).toEqual({ instanceId: "router", model: "codex-default" });
-  });
 });
 
 describe("new bot default: one ranking with the welcome, tested AIs first", () => {
@@ -170,14 +146,6 @@ describe("new bot default: one ranking with the welcome, tested AIs first", () =
   const openCodeFree = ready("opencodeGo", "opencodeGo", "opencode/big-pickle", { freeFallback: true });
   const pick = (instances: SelectableInstance[], context = {}) => selectDefaultModelSelection(instances, undefined, context).instanceId;
 
-  it("picks Claude over Grok even though Grok comes first in the app's list", () => {
-    expect(pick([grok, kimi, claudeReady])).toBe("claude");
-  });
-
-  it("picks a ChatGPT plan over Grok", () => {
-    expect(pick([grok, kimi, chatgpt])).toBe("chatgpt");
-  });
-
   it("picks OpenCode on free models only after every other ready AI, and when it is the only one", () => {
     for (const other of [grok, kimi, chatgpt, claudeReady]) expect(pick([openCodeFree, other])).toBe(other.instanceId);
     expect(pick([openCodeFree])).toBe("opencodeGo");
@@ -190,17 +158,6 @@ describe("new bot default: one ranking with the welcome, tested AIs first", () =
       .toEqual(saved);
     expect(selectDefaultModelSelection([claudeReady, grok], { instanceId: "grok", model: "grok-default" }, { answered: () => false }))
       .toEqual({ instanceId: "grok", model: "grok-default" });
-  });
-
-  it("moves off an AI that failed its test to the best one that answered, and keeps the ranking until a test says otherwise", () => {
-    const failed = (...ids: string[]) => (instance: SelectableInstance) => ids.includes(instance.instanceId) ? false : undefined;
-    expect(pick([grok, claudeReady, chatgpt], { answered: failed("claude") })).toBe("chatgpt");
-    expect(pick([grok, claudeReady, chatgpt], { answered: (instance: SelectableInstance) => instance.instanceId === "claude" ? false : instance.instanceId === "grok" })).toBe("grok");
-    expect(pick([grok, claudeReady], { answered: () => undefined })).toBe("claude");
-    // Nothing answered: the ranking still decides, so a new bot is never left without an AI.
-    expect(pick([grok, claudeReady], { answered: () => false })).toBe("claude");
-    // The free backup that answered beats a real AI that didn't.
-    expect(pick([claudeReady, openCodeFree], { answered: (instance: SelectableInstance) => instance.instanceId === "opencodeGo" ? true : false })).toBe("opencodeGo");
   });
 
   it("never prefers the free backup to a real AI that hasn't been tested yet, or can't be", () => {
@@ -219,15 +176,6 @@ describe("new bot default model selection while enrolled in an organisation", ()
     models: { default: "company/router", options: [{ id: "company/router", label: "Router" }] },
   };
   const company = (instanceId: string) => instanceId.startsWith("company.");
-
-  it("picks a Company model that can run over an installed but signed-out personal Claude", () => {
-    expect(selectDefaultModelSelection([signedOut, companyClaude], undefined, { company }))
-      .toEqual({ instanceId: "company.fixture.anthropic", model: "company-claude" });
-    expect(selectDefaultModelSelection([signedOut, companyRouter, companyClaude], undefined, { company }))
-      .toEqual({ instanceId: "company.fixture.anthropic", model: "company-claude" });
-    expect(selectDefaultModelSelection([signedOut, companyRouter], undefined, { company }))
-      .toEqual({ instanceId: "company.fixture.openrouter", model: "company/router" });
-  });
 
   it("keeps a signed-in personal engine, so billing stays the person's choice", () => {
     expect(selectDefaultModelSelection([companyClaude, claude], undefined, { company }))

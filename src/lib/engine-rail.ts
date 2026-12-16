@@ -3,21 +3,15 @@ import type { ConfigStatus } from "@/state/config-status";
 import type { Routine } from "@/lib/routines";
 import type { DepartmentMetaSnapshot } from "../../shared/wire";
 import { otherSignInOfSameSubscription } from "../../shared/limit-backup";
-import { isGlmOrigin } from "../../shared/glm-provider";
 import { recoveryCapabilityProblem } from "../../shared/recovery-compatibility";
 import { t } from "@/lib/i18n";
 
 export { engineDisplayName } from "@/lib/engine-name";
 
-export function isGlmInstance(instance?: InstanceInfo): boolean {
-  return instance?.driverKind === "openai-compat" && isGlmOrigin(instance.url ?? "");
-}
-
 export function configuredModelInstances(instances: readonly InstanceInfo[], selectedInstanceId?: string): InstanceInfo[] {
   return instances.filter((instance) =>
     instance.instanceId === selectedInstanceId
-      || (instance.snapshot.state === "available" && (instance.models.options.length > 0 || instance.snapshot.chatgptPlan === true
-        || (isGlmInstance(instance) && instance.snapshot.authenticated === true))));
+      || (instance.snapshot.state === "available" && instance.models.options.length > 0));
 }
 
 /** The Simple picker's list on a host-side client: the configured engines minus a signed-out one `used` does not name.
@@ -92,22 +86,6 @@ export function modelsAwaitEngine(instance: Pick<InstanceInfo, "modelsUnconfirme
   return instance?.modelsUnconfirmed === true
     && instance.snapshot.state === "available"
     && instance.snapshot.authenticated !== false;
-}
-
-export type SignInFamily = "claude" | "openai";
-
-export function signInFamily(instance: { driverKind: string; access?: InstanceInfo["access"] } | undefined): SignInFamily | undefined {
-  if (!instance || instance.access === "api") return undefined;
-  // A custom Anthropic-compatible endpoint or Bedrock is its own provider, not another Claude sign-in.
-  if (instance.driverKind === "claudeAgent") return instance.access === "custom" ? undefined : "claude";
-  if (instance.driverKind === "codex") return "openai";
-  return undefined;
-}
-
-export const SIGN_IN_FAMILY_LABEL: Record<SignInFamily, string> = { claude: "Claude", openai: "OpenAI" };
-
-export function isClaudeAccount(instance: { driverKind: string; access?: InstanceInfo["access"] } | undefined): boolean {
-  return signInFamily(instance) === "claude";
 }
 
 export function splitEngineRail<T>(instances: readonly T[]): {

@@ -40,7 +40,7 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; routines?: Rec[]; secti
       return state.config;
     }
     if (url.pathname === "/api/bot-defaults") return { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } };
-    if (url.pathname === "/api/instances") return { instances: [{ instanceId: "claude", driverKind: "claudeAgent", snapshot: { state: "available" }, capabilities: { effortLevels: ["low", "medium", "high"] },
+    if (url.pathname === "/api/instances") return { instances: [{ instanceId: "claude", driverKind: "copilotAgent", snapshot: { state: "available" }, capabilities: { effortLevels: ["low", "medium", "high"] },
       models: { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5" }, { id: "claude-haiku-5", effortLevels: [] }] } }] };
     if (url.pathname === "/api/sidebar-sections") {
       if (method === "POST") state.sections.push(body.name);
@@ -271,7 +271,7 @@ describe("team apply", () => {
     const { client, writes } = workspace();
     for (const visitor of [{ ...priya, tools: { deny: ["native:*"] } }, { ...priya, model: { instanceId: "claude", model: "claude-haiku-5" }, tools: { allow: ["native:read"] } }]) {
       await expect(reconcile(client, file({ bots: [lead, visitor] }), options({ apply: false })))
-        .rejects.toThrow('bot "Priya": claudeAgent: this engine excludes native tools by name only');
+        .rejects.toThrow('bot "Priya": copilotAgent: native tool selection is not supported by this engine');
     }
     expect(writes).toEqual([]);
     expect((await reconcile(client, file(), options({ apply: false }))).created).toBe(4);

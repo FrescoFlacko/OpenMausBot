@@ -1,49 +1,11 @@
 // The expected table is written out in full so any change to an engine's flags is a visible diff here.
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { ENGINE_KINDS, engineCapabilities, replaysTranscriptNatively, type EngineCapabilities } from "./capabilities.ts";
 
-const chat: EngineCapabilities = { resume: false, nativeReviewer: false, full: true, edits: false, subagents: false };
-const bare: EngineCapabilities = { resume: true, nativeReviewer: false, full: true, edits: false, subagents: false };
-
 const EXPECTED: Record<string, EngineCapabilities> = {
-  claudeAgent: { resume: true, nativeReviewer: true, full: true, edits: true, subagents: true },
-  codex: { resume: true, nativeReviewer: true, full: true, edits: false, subagents: false },
-  piAgent: bare,
-  ompAgent: bare,
-  mistralVibeAgent: bare,
-  antigravityAgent: { resume: true, nativeReviewer: false, full: true, edits: true, subagents: false },
-  grokAgent: { resume: true, nativeReviewer: true, full: true, edits: true, subagents: false },
-  grokBuild: { ...bare, nativeReviewer: true },
-  geminiAgent: { resume: true, nativeReviewer: false, full: true, edits: true, subagents: false },
-  kimiAgent: bare,
-  droidAgent: bare,
-  museCode: { resume: true, nativeReviewer: false, full: true, edits: false, subagents: false },
-  opencodeGo: { resume: true, nativeReviewer: false, full: true, edits: false, subagents: false },
-  qwenAgent: { resume: true, nativeReviewer: true, full: true, edits: true, subagents: false },
-  hermesAgent: { resume: true, nativeReviewer: false, full: true, edits: true, subagents: false },
-  deepseekAgent: { ...bare, nativeReviewer: true },
-  clineAgent: { resume: true, nativeReviewer: false, full: true, edits: false, subagents: false },
-  copilotAgent: bare,
-  commandCodeAgent: bare,
-  minimaxCodeAgent: bare,
-  qoderAgent: bare,
-  kiroAgent: bare,
-  devinAgent: bare,
-  customAcp: bare,
-  "openai-compat": chat,
-  grok: chat,
-  minimax: chat,
-  mistral: chat,
-  cerebras: chat,
-  groq: chat,
-  greenference: chat,
-  modelgo: chat,
-  meta: chat,
+  copilotAgent: { resume: true, nativeReviewer: false, full: true, edits: false, subagents: false },
 };
 
 describe("engineCapabilities", () => {
@@ -61,40 +23,23 @@ describe("engineCapabilities", () => {
     expect(engineCapabilities(kind)).toEqual(expected);
   });
 
-  it("answers conservatively for an unknown or absent engine, Full aside: every engine runs it", () => {
+  it("answers conservatively for an unknown, retired or absent engine, Full aside: every engine runs it", () => {
     const none: EngineCapabilities = { resume: false, nativeReviewer: false, full: true, edits: false, subagents: false };
     expect(engineCapabilities(undefined)).toEqual(none);
     expect(engineCapabilities("someFutureEngine")).toEqual(none);
+    expect(engineCapabilities("claudeAgent")).toEqual(none);
     expect(engineCapabilities("constructor")).toEqual(none);
     expect(engineCapabilities("__proto__")).toEqual(none);
   });
 
-  it("gives only Claude Code subagents", () => {
-    for (const kind of ENGINE_KINDS) expect(engineCapabilities(kind).subagents).toBe(kind === "claudeAgent");
+  it("gives no engine subagents", () => {
+    for (const kind of ENGINE_KINDS) expect(engineCapabilities(kind).subagents).toBe(false);
   });
 });
 
 describe("replaysTranscriptNatively", () => {
-  const root = fileURLToPath(new URL("../drivers/", import.meta.url));
-  const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? sources(join(dir, entry.name))
-      : entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") ? [join(dir, entry.name)] : []);
-  const chatKinds = sources(root).flatMap((file) => {
-    const text = readFileSync(file, "utf8");
-    if (!text.includes("createOpenAIChatRuntime(")) return [];
-    const kind = /driverKind: "([^"]+)"/.exec(text)?.[1] ?? /DRIVER_KIND = "([^"]+)"/.exec(text)?.[1];
-    expect(kind, `${file} calls createOpenAIChatRuntime but declares no readable driverKind`).toBeDefined();
-    return [kind!];
-  });
-
-  it("finds the chat-completions family", () => {
-    expect(chatKinds.length).toBeGreaterThanOrEqual(7);
-  });
-
-  it("is true for every driver built on createOpenAIChatRuntime, and for no other", () => {
-    for (const kind of BUILT_IN_DRIVERS.map((driver) => driver.driverKind)) {
-      expect(replaysTranscriptNatively(kind), kind).toBe(chatKinds.includes(kind));
-    }
+  it("is false for every registered driver: GitHub Copilot keeps its own session", () => {
+    for (const kind of BUILT_IN_DRIVERS.map((driver) => driver.driverKind)) expect(replaysTranscriptNatively(kind), kind).toBe(false);
     expect(replaysTranscriptNatively("someFutureEngine")).toBe(false);
     expect(replaysTranscriptNatively(undefined)).toBe(false);
   });

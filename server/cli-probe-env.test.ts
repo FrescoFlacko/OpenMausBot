@@ -113,9 +113,3 @@ it("probes a CLI chosen in Settings without handing it any credential the server
   expect(probe.body, JSON.stringify(probe.body)).toMatchObject({ ok: true, version: "9.9.9 (Claude Code)" });
   expectNoCredentials(join(home, "probe-env.json"));
 });
-
-it("updates Claude Code without handing the updater any credential the server holds", async () => {
-  const updated = await post("/api/instances/claude/claude-update", {});
-  expect(updated.body, JSON.stringify(updated.body)).toEqual({ ok: true, version: "9.9.9 (Claude Code)" });
-  expectNoCredentials(join(home, "update-env.json"));
-});

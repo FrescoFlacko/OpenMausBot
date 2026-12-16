@@ -45,7 +45,7 @@ export function engineHint(engine: EngineHintInput): EngineHint {
   const providers = placePath("providers");
   const key = `save its API key in ${placePath("keys")} (use is billed to that key)`;
   const snapshot = engine.snapshot;
-  const keyOnly = keyOnlyEngine({ ...engine, snapshot: snapshot ?? {} }) || engine.install?.settings === "connections";
+  const keyOnly = keyOnlyEngine(engine) || engine.install?.settings === "connections";
   // A named account is a subscription sign-in (Google, ChatGPT, Claude); any other app sign-in only replaces a key.
   const signIn = engine.account
     ? `sign in with your ${engine.account} account in ${providers}; a subscription on that account covers it, no API key`

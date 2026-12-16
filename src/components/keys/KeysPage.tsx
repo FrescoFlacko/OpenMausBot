@@ -10,12 +10,9 @@ import { VoiceCallPauseSetting } from "../VoiceCallPauseSetting";
 import { VoiceEveryReplySetting } from "../VoiceEveryReplySetting";
 import { VoicePlaybackRateSetting } from "../VoicePlaybackRateSetting";
 import { VoiceHearingSetting } from "../VoiceHearingSetting";
-import { BuiltInCustomHeaders } from "../OpenAiCompatCustomHeaders";
-import { BuiltInReplyWait, LmStudioServer, OtherOpenAiCompatServers } from "../OpenAiCompatServers";
-import { OllamaServer } from "../OllamaServer";
 import { KEY_CATALOG, KEY_SECTIONS, keyHidden, keyMatches, savedState, type KeyEntry, type KeyId, type KeySectionId } from "./key-catalog";
 import { finishKeyFocus, useKeyFocus, type KeyFocusRequest } from "./key-focus";
-import { AnthropicEveryClaudeBot, OpenAiCompatUrl, OpenCodeProviderKeys, VoiceServerUrl } from "./KeyPanels";
+import { VoiceServerUrl } from "./KeyPanels";
 import { VpsConnection } from "./VpsServersPanel";
 import { ComposioSignIn } from "./ComposioSignIn";
 import { ComposioUsers } from "./ComposioUsers";
@@ -26,16 +23,11 @@ const CARD = "rounded-xl bg-card in-data-[settings-look=simple]:rounded-[12px] i
 const HIGHLIGHT_MS = 1600;
 
 const PANELS: Partial<Record<KeyId, (visible: boolean) => ReactNode>> = {
-  opencodeProviders: () => <OpenCodeProviderKeys />,
-  ollama: (visible) => <OllamaServer visible={visible} />,
-  lmStudio: () => <LmStudioServer heading={false} />,
   chatterbox: () => <VoiceServerUrl />,
   vps: () => <VpsConnection />,
 };
 
 const EXTRAS: Partial<Record<KeyId, () => ReactNode>> = {
-  anthropic: () => <AnthropicEveryClaudeBot />,
-  openaiCompat: () => <><OpenAiCompatUrl /><BuiltInReplyWait /><BuiltInCustomHeaders /><OtherOpenAiCompatServers /></>,
   liveKey: () => <LiveProviderSettings />,
   composio: () => <><ComposioSignIn /><ComposioUsers /></>,
 };

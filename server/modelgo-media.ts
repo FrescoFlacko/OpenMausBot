@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { plainRefusal } from "./drivers/modelgo.ts";
 import type { VideoModel } from "./video-generation.ts";
 
 export const MODELGO_API = "https://api.modelgo.ai/v1";
@@ -14,6 +13,14 @@ const CATALOG_PAGES_MAX = 10;
 const CATALOG_TTL_MS = 60 * 60_000;
 const CATALOG_FAILED_TTL_MS = 60_000;
 const TIMEOUT_MS = 10_000;
+
+/** ModelGo's billing refusals, by status and the error code its body names, read live on 2026-12-02. */
+const REFUSALS = [
+  { status: 402, code: "billing_insufficient", sentence: "Your ModelGo balance has run out, so billing stopped this request. Top up in the ModelGo console, then run it again." },
+  { status: 403, code: "first_recharge_required", sentence: "ModelGo's free models need a first top-up on your account. Top up in the ModelGo console, then run it again." },
+] as const;
+const plainRefusal = (status: number, body: string) =>
+  REFUSALS.find((refusal) => refusal.status === status && body.includes(refusal.code))?.sentence;
 
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 const listedRow = z.object({ id: z.string().trim().min(1).max(200), output_modalities: z.array(z.string()).optional() });

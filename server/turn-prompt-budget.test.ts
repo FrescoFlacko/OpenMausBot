@@ -1,10 +1,8 @@
-// Pins the bytes of OpenMausBot's own prompt text a turn carries: the fixed sections of a bot's system prompt, what a
-// Claude turn appends with --append-system-prompt-file, and what a Codex turn sets as developer instructions. Each may
-// move at most 2% either way (lower a number to lock in a win); a bigger change moves its baseline by hand.
+// Pins the bytes of OpenMausBot's own prompt text a turn carries: the fixed sections of a bot's system prompt and the
+// stable and volatile halves a turn sends. Each may move at most 2% either way (lower a number to lock in a win); a bigger change moves its baseline by hand.
 import { describe, expect, it } from "vitest";
 import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
-import { codexDeveloperInstructions, syncCodexInstructions } from "./drivers/codex-instructions.ts";
-import { volatileContextNote, withVolatileNote } from "./drivers/prompt-split.ts";
+import { withVolatileNote } from "./drivers/prompt-split.ts";
 import { replyHabitsPrompt } from "./reply-habits.ts";
 import { setupSystemPrompt } from "./setup-mode.ts";
 import { computerSelectionPrompt } from "./surface.ts";
@@ -37,11 +35,6 @@ async function measured(): Promise<Record<string, number>> {
   const chat = buildSystemPrompt(botPersona(BOT), "", directChatParts(false), { env: {} });
   const setup = buildSystemPrompt(botPersona(BOT), "", directChatParts(true), { env: {} });
   const chief = chiefOfStaffSystemPrompt(BOT.id, [{ ...BOT, chiefOfStaff: true }] as never, true, undefined, [] as never);
-  let resumed = "";
-  await syncCodexInstructions("budget", "native-budget", chat.stable, "", true, async (_method, params) => {
-    resumed = (params as { items: Array<{ content: Array<{ text: string }> }> }).items[0]!.content[0]!.text;
-    return {};
-  });
   return {
     "reply-habits": bytes(replyHabitsPrompt(true)),
     "tool-bridge": bytes(AGENTS_TOOL_BRIDGE_PROMPT),
@@ -51,13 +44,9 @@ async function measured(): Promise<Record<string, number>> {
     "memory-rules": bytes(memoryRulesPrompt(BOT.id, { managedWrites: true }).replaceAll(JSON.stringify(workspaceDir(BOT.id)).slice(0, -1), "\"")),
     ...Object.fromEntries(directChatParts(true).map((part) => [part.id, bytes(part.text)])),
     ...Object.fromEntries(KINDS.map((kind) => [`computer:${kind}`, bytes(computerPrompt(kind) + longCommandsPrompt(kind))])),
-    "claude:direct-chat": bytes(chat.stable),
-    "claude:setup-chat": bytes(setup.stable),
-    "claude:volatile-note": bytes(withVolatileNote("", "x", true)) - 1,
-    "codex:direct-chat": bytes(codexDeveloperInstructions({}, chat.stable)),
-    "codex:setup-chat": bytes(codexDeveloperInstructions({}, setup.stable)),
-    "codex:resumed-instructions": bytes(resumed) - bytes(chat.stable),
-    "codex:volatile-note": bytes(volatileContextNote("x", false)) - 1,
+    "direct-chat": bytes(chat.stable),
+    "setup-chat": bytes(setup.stable),
+    "volatile-note": bytes(withVolatileNote("", "x", true)) - 1,
   };
 }
 
@@ -88,13 +77,9 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "computer:box": 4034,
   "computer:vps": 4678,
   "computer:local": 4987,
-  "claude:direct-chat": 9308,
-  "claude:setup-chat": 11704,
-  "claude:volatile-note": 178,
-  "codex:direct-chat": 9308,
-  "codex:setup-chat": 11704,
-  "codex:resumed-instructions": 213,
-  "codex:volatile-note": 97,
+  "direct-chat": 9308,
+  "setup-chat": 11704,
+  "volatile-note": 178,
 };
 
 describe("OpenMausBot's prompt text per turn", () => {

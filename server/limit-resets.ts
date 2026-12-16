@@ -6,10 +6,8 @@ import { readFileSync } from "node:fs";
 import { NEAR_LIMIT_PERCENT, type EngineLimit, type EngineLimitsReport, type LimitWindowName } from "../shared/limit-reset.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { LIMIT_IDLE_POLL_MS, LIMIT_POLL_MS, LIMIT_RECHECK_MS, limitReadDue } from "./limit-poll.ts";
-import { codexHasCreditRoom } from "./codex-credits.ts";
-import { claudeHasExtraUsageRoom, loadPlanUsage, type PlanAccount, type PlanProviderRow, type PlanUsageReport, type PlanWindow } from "./plan-usage.ts";
+import { loadPlanUsage, type PlanAccount, type PlanProviderRow, type PlanUsageReport, type PlanWindow } from "./plan-usage.ts";
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
-import { OPENCODE_GO_MODEL_PREFIX, typedOpenCodeModel } from "../shared/opencode-model-id.ts";
 
 export { LIMIT_POLL_MS };
 /** A refusal's reset is kept a little past its time, so a run due right then still finds it. */
@@ -18,11 +16,6 @@ const SOON_AFTER_REFUSAL_MS = 5_000;
 
 type Driver = EngineLimit["driver"];
 
-/** The drivers whose plan usage gives a limit to show. */
-const REPORTED_DRIVERS: ReadonlySet<string> = new Set(["claude", "codex", "opencode", "antigravity"]);
-/** Shown only: Antigravity's headline windows are its tightest model group's, so a full one says nothing about the account's
- * other models. Its usage never holds the engine, ends a hold or sends a conversation back: only its runtime's refusal does. */
-const SHOWN_ONLY_DRIVERS: ReadonlySet<string> = new Set(["antigravity"]);
 
 function windowLine(name: LimitWindowName, window: PlanWindow): { window: LimitWindowName; used: number; resetsAt: number | null; meter?: string } | null {
   if (!window.available || window.usedPercent === null) return null;
@@ -36,7 +29,7 @@ const meterOf = (line: { meter?: string }) => (line.meter ? { meter: line.meter 
 /** An engine's limit from its plan-usage row. The windows at their limit decide, and all must reset, so the latest of
  * their resets counts; with none at the limit, the fullest window counts. Null when the row has no usage. */
 export function engineLimitFromUsage(row: PlanProviderRow): EngineLimit | null {
-  if (!row.ok || !REPORTED_DRIVERS.has(row.driver)) return null;
+  if (!row.ok) return null;
   const windows = [windowLine("5-hour", row.fiveHour), windowLine("weekly", row.weekly)].filter((line) => line !== null);
   const base = { engine: row.id, name: row.name, driver: row.driver as Driver,
     windows: windows.map(({ window, used, resetsAt, meter }) => ({ window, usedPercent: used, resetsAt, ...meterOf({ meter }) })) };
@@ -45,7 +38,7 @@ export function engineLimitFromUsage(row: PlanProviderRow): EngineLimit | null {
   if (full.length) {
     const latest = full.reduce((left, right) => (right.resetsAt ?? 0) > (left.resetsAt ?? 0) ? right : left);
     // A full window is the meter only: the engine's own refusal still holds it.
-    return { ...base, ...meterOf(latest), window: latest.window, usedPercent: 100, resetsAt: full.some((line) => line.resetsAt === null) ? null : latest.resetsAt, blocked: !SHOWN_ONLY_DRIVERS.has(row.driver) && !claudeHasExtraUsageRoom(row) && !codexHasCreditRoom(row) };
+    return { ...base, ...meterOf(latest), window: latest.window, usedPercent: 100, resetsAt: full.some((line) => line.resetsAt === null) ? null : latest.resetsAt, blocked: true };
   }
   const fullest = [...windows].sort((left, right) => right.used - left.used || (left.resetsAt ?? Infinity) - (right.resetsAt ?? Infinity))[0]!;
   return { ...base, ...meterOf(fullest), window: fullest.window, usedPercent: fullest.used, resetsAt: fullest.resetsAt, blocked: false };
@@ -57,26 +50,24 @@ const SAME_RESET_MS = 5 * 60_000;
 /** A refusal's hold that fresh usage shows is over: no window at its limit, and none near it that resets at the hold's
  * time or names no reset, so the window that refused is gone (a plan upgrade, a reset moved early or done outside the app,
  * a window emptied early that keeps its reset time). Every new turn goes to another AI while the engine is held, so no
- * turn could end the hold. Claude too: if it still refuses on a limit these windows do not show, that refusal holds it
+ * turn could end the hold. If it still refuses on a limit these windows do not show, that refusal holds it
  * again. A guessed hold (no reset named) has no time to compare and runs out in an hour. */
 function holdGone(row: PlanProviderRow, limit: EngineLimit, held: number | undefined, guessed: boolean): boolean {
   if (held === undefined || guessed || limit.blocked || limit.usedPercent === null || limit.usedPercent >= 100) return false;
-  // OpenCode Go also refuses on its month, which its row carries as an extra line: a full month keeps the hold.
-  if (row.driver === "opencode" && row.extra.some((line) => line.label === "Monthly" && line.usedPercent >= 100)) return false;
   const windows = [windowLine("5-hour", row.fiveHour), windowLine("weekly", row.weekly)];
   return windows.every((line) => line === null || line.used < NEAR_LIMIT_PERCENT || (line.resetsAt !== null && Math.abs(line.resetsAt - held) > SAME_RESET_MS));
 }
 
-const PRODUCT_NAMES: Record<string, string> = { claudeAgent: "Claude", codex: "Codex", grokBuild: "Grok Build", opencodeGo: "OpenCode", antigravityAgent: "Antigravity" };
+const PRODUCT_NAMES: Record<string, string> = { copilotAgent: "GitHub Copilot" };
 
-/** "Claude", "Codex", or the name the person gave that engine. */
+/** "GitHub Copilot", or the name the person gave that engine. */
 export function engineLabel(engine: string, instance?: { displayName?: string; driverKind: string }): string {
   return instance?.displayName?.trim() || (instance ? PRODUCT_NAMES[instance.driverKind] ?? instance.driverKind : engine);
 }
 
 /** A line for the turn's text when its engine is nearly out of usage, so the bot can set up its own continuation. */
 export function nearLimitNote(limit: EngineLimit | undefined, name: string, timeZone: string): string {
-  if (!limit || SHOWN_ONLY_DRIVERS.has(limit.driver) || limit.usedPercent === null || limit.usedPercent < NEAR_LIMIT_PERCENT) return "";
+  if (!limit || limit.usedPercent === null || limit.usedPercent < NEAR_LIMIT_PERCENT) return "";
   let resets = "";
   if (limit.resetsAt !== null) {
     try { resets = `; it resets ${new Date(limit.resetsAt).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone })} (${timeZone})`; }
@@ -158,8 +149,7 @@ export class LimitResetClock {
     return usage?.blocked && usage.resetsAt !== null && usage.resetsAt > refused ? usage.resetsAt : refused;
   }
 
-  /** Until when this engine refuses work, as far as is known; null when it should be working. With `model`, for that
-   * model: OpenCode's usage meter is the Go subscription's, so at its limit Zen's free models still run. */
+  /** Until when this engine refuses work, as far as is known; null when it should be working. */
   blockedUntil(engine: string, model?: string): number | null {
     const now = this.now();
     const refused = this.refusal(engine);
@@ -186,25 +176,22 @@ export class LimitResetClock {
     return this.refusal(engine) === null && this.blockedUntil(engine, model) !== null;
   }
 
-  /** What holds this engine for `model` now, as far as is known: `"engine"` when a refusal holds it or its usage meter
-   * covers every model of the account, `"model"` when only a meter that covers some models does (OpenCode's meter is the
-   * Go subscription's, so at its limit the account's other providers still run), null when nothing does. */
+  /** What holds this engine for `model` now, as far as is known: `"engine"` when a refusal or its usage meter holds it,
+   * null when nothing does. */
   holdScope(engine: string, model?: string): "engine" | "model" | null {
     const now = this.now();
     const refused = this.refusal(engine);
     const usage = this.meterFor(engine, model);
     const until = Math.max(refused ?? 0, usage?.blocked && usage.resetsAt !== null ? usage.resetsAt : 0);
     if (until <= now) return null;
-    return refused === null && usage?.driver === "opencode" && model !== undefined ? "model" : "engine";
+    return "engine";
   }
 
-  /** The engine's usage reading when its meter covers `model` (every model when none is named): OpenCode's meter is
-   * the Go subscription's and never covers Zen's free models. */
-  private meterFor(engine: string, model?: string): EngineLimit | undefined {
+  /** The engine's usage reading. A reading kept through a failed read (lastReading) is shown only: whether the engine
+   * is held is left to fresh ones. */
+  private meterFor(engine: string, _model?: string): EngineLimit | undefined {
     const usage = this.reading(engine);
-    // A reading kept through a failed read (lastReading) is shown only: whether the engine is held is left to fresh ones.
-    if (!usage || usage.checkedAt !== undefined || SHOWN_ONLY_DRIVERS.has(usage.driver)) return undefined;
-    return usage.driver !== "opencode" || !model || (typedOpenCodeModel(model) ?? model).startsWith(OPENCODE_GO_MODEL_PREFIX) ? usage : undefined;
+    return usage && usage.checkedAt === undefined ? usage : undefined;
   }
 
   limit(engine: string): EngineLimit | undefined {
@@ -225,11 +212,8 @@ export class LimitResetClock {
     return { checkedAt: this.checkedAt, engines: [...engines.values()] };
   }
 
-  /** A usage reading counts only while its account's usage is read: one taken before its meter was turned off (or a
-   * report fetched before that) says nothing now. A refusal's hold is kept apart and still counts. */
   private reading(engine: string): EngineLimit | undefined {
-    const usage = this.usage.get(engine);
-    return usage && !this.options.accounts().some((account) => account.id === engine && account.noUsage) ? usage : undefined;
+    return this.usage.get(engine);
   }
 
   /** Every runtime event, with the engine its turn runs on when known: a refusal holds the engine, and a turn that
@@ -298,7 +282,7 @@ export class LimitResetClock {
       next.set(limit.engine, limit);
       this.readAt.set(limit.engine, this.now());
       this.fetchedAt.set(limit.engine, fetchedAt);
-      if (!SHOWN_ONLY_DRIVERS.has(row.driver) && fetchedAt >= (this.heldAt.get(limit.engine) ?? 0) && !this.usageMisses.has(limit.engine) && holdGone(row, limit, this.refusals.get(limit.engine), this.guessed.has(limit.engine))) {
+      if (fetchedAt >= (this.heldAt.get(limit.engine) ?? 0) && !this.usageMisses.has(limit.engine) && holdGone(row, limit, this.refusals.get(limit.engine), this.guessed.has(limit.engine))) {
         const heldUntil = this.refusals.get(limit.engine);
         this.refusals.delete(limit.engine);
         this.heldAt.delete(limit.engine);
@@ -442,6 +426,6 @@ export class LimitResetClock {
 
   private unnamed(engine: string): EngineLimit {
     const account = this.options.accounts().find((candidate) => candidate.id === engine);
-    return { engine, name: account?.name ?? engine, driver: account && REPORTED_DRIVERS.has(account.driver) ? account.driver as Driver : "claude", window: null, usedPercent: null, resetsAt: null, blocked: false };
+    return { engine, name: account?.name ?? engine, driver: account?.driver ?? "claude", window: null, usedPercent: null, resetsAt: null, blocked: false };
   }
 }

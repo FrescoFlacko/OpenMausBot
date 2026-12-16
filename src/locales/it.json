@@ -271,8 +271,6 @@
   "server.runs.state.deferred": "è rinviata: la destinazione è occupata",
   "server.runs.state.queued": "è in coda",
   "server.runs.state.running": "è in esecuzione",
-  "server.model.orgBlockedAnswered": "{picked} è disattivato dalla tua organizzazione, quindi ha risposto {answered}. Scegli un altro modello per non vedere più questo avviso.",
-  "server.model.otherAnswered": "Hai scelto {picked}, ma ha risposto {answered}.",
   "server.incidents.where.room": "nella chat di gruppo «{room}»",
   "server.problem.failed": "{bot} ha avuto un problema: la sua esecuzione {where} non è riuscita",
   "server.problem.failedWhy": "{bot} ha avuto un problema: la sua esecuzione {where} non è riuscita: «{detail}»",

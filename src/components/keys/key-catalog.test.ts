@@ -3,7 +3,7 @@ import { setLocale, t } from "@/lib/i18n";
 import type { ConfigStatus } from "@/state/store";
 import { WORKSPACE_CREDENTIAL_ENV } from "../../../server/credential-env.ts";
 import { CREDENTIAL_TARGETS, credentialConfigPatch, desktopCredentialSlot, isConfigCredentialTarget } from "../../../shared/credential-request";
-import { KEY_CATALOG, KEY_SECTIONS, keyEntry, keyForInstance, keyHidden, keyMatches, looksLikeOtherKey, savedState, shownKeyEntry, type KeyId } from "./key-catalog";
+import { KEY_CATALOG, KEY_SECTIONS, keyEntry, keyHidden, keyMatches, looksLikeOtherKey, savedState, shownKeyEntry, type KeyId } from "./key-catalog";
 
 const NOT_A_PERSONS_KEY: Record<string, string> = {
   OMB_ANTHROPIC_API_URL: "the address the Anthropic key goes to, set by a hosted install",
@@ -23,6 +23,9 @@ const NOT_A_PERSONS_KEY: Record<string, string> = {
   OMB_MCP_SIGN_IN_KEY: "the desktop app's own key for its saved sign-ins, never typed by a person",
 };
 
+/** Credentials the server carries with no engine in this build to use them: no row holds them. */
+const NO_ENGINE_ROW = { env: ["OMB_ANTHROPIC_API_KEY", "OPENCODE_API_KEY", "OPENAI_COMPAT_API_KEY", "OPENAI_COMPAT_URL"], slots: ["anthropicApiKey", "opencodeGoApiKey", "openaiCompatApiKey"] };
+
 
 beforeEach(() => setLocale("en"));
 
@@ -30,7 +33,7 @@ describe("every credential has one home on the keys page", () => {
   it("files each workspace credential under exactly one row, in one section", () => {
     for (const env of WORKSPACE_CREDENTIAL_ENV) {
       const rows = KEY_CATALOG.filter((entry) => entry.env.includes(env)).map((entry) => entry.id);
-      if (env in NOT_A_PERSONS_KEY) expect(rows, env).toEqual([]);
+      if (env in NOT_A_PERSONS_KEY || NO_ENGINE_ROW.env.includes(env)) expect(rows, env).toEqual([]);
       else expect(rows, env).toHaveLength(1);
     }
     for (const entry of KEY_CATALOG) expect(KEY_SECTIONS.map((section) => section.id)).toContain(entry.section);
@@ -39,14 +42,14 @@ describe("every credential has one home on the keys page", () => {
 
   // A key saved from a bot's card lands exactly where its Settings row puts it: the same desktop slot, or the same config.
   it("covers every credential a bot can ask for in a chat, saved where Settings saves it", () => {
-    const homes: Record<keyof typeof CREDENTIAL_TARGETS, KeyId> = {
-      xaiApiKey: "xai", boxToken: "box", opencodeGoApiKey: "opencodeGo", ttsKey: "elevenlabs", fishAudioKey: "fishAudio", geminiTtsKey: "geminiTts",
+    const homes: Record<Exclude<keyof typeof CREDENTIAL_TARGETS, "anthropicApiKey" | "opencodeGoApiKey">, KeyId> = {
+      xaiApiKey: "xai", boxToken: "box", ttsKey: "elevenlabs", fishAudioKey: "fishAudio", geminiTtsKey: "geminiTts",
       openaiImageApiKey: "imageOpenai", onePasswordToken: "onePassword", composioApiKey: "composio", openaiApiKey: "openai",
-      anthropicApiKey: "anthropic", openrouterApiKey: "openrouter", mistralApiKey: "mistral", minimaxApiKey: "minimax", cerebrasApiKey: "cerebras", groqApiKey: "groq",
+      openrouterApiKey: "openrouter", mistralApiKey: "mistral", minimaxApiKey: "minimax", cerebrasApiKey: "cerebras", groqApiKey: "groq",
       greenferenceApiKey: "greenference", modelgoApiKey: "modelgo", metaApiKey: "meta", deepseekApiKey: "deepseek",
     };
-    expect(Object.keys(homes).sort()).toEqual(Object.keys(CREDENTIAL_TARGETS).sort());
-    for (const [name, id] of Object.entries(homes) as Array<[keyof typeof CREDENTIAL_TARGETS, KeyId]>) {
+    expect(Object.keys(homes).sort()).toEqual(Object.keys(CREDENTIAL_TARGETS).filter((name) => name !== "anthropicApiKey" && name !== "opencodeGoApiKey").sort());
+    for (const [name, id] of Object.entries(homes) as Array<[keyof typeof homes, KeyId]>) {
       const entry = keyEntry(id);
       if (!entry.target) {
         expect(entry.opens, name).toBe("logins");
@@ -60,7 +63,7 @@ describe("every credential has one home on the keys page", () => {
 
   it("names each section plainly and says what each row is for in one line", () => {
     expect(KEY_SECTIONS.map((section) => t(section.titleKey))).toEqual([
-      "AI providers", "Your own model servers", "Voice and calls", "Computers and browser", "Apps and tools", "Helpers and pictures",
+      "AI providers", "Voice and calls", "Computers and browser", "Apps and tools", "Helpers and pictures",
     ]);
     for (const entry of KEY_CATALOG) {
       const purpose = t(entry.purposeKey);
@@ -99,7 +102,7 @@ describe("searching the keys", () => {
     expect(found("voice")).toEqual(expect.arrayContaining(["liveCalls", "liveKey", "elevenlabs", "fishAudio"]));
     expect(found("openai")).toEqual(expect.arrayContaining(["openai", "liveCalls", "liveKey", "imageOpenai"]));
     expect(found("gmail")).toEqual(["composio"]);
-    expect(found("gemini")).toEqual(["openaiCompat", "geminiTts", "imageGemini"]);
+    expect(found("gemini")).toEqual(["geminiTts", "imageGemini"]);
     expect(found("no such key anywhere")).toEqual([]);
   });
 
@@ -126,7 +129,7 @@ describe("searching the keys", () => {
 
 describe("a key pasted into the wrong row", () => {
   it("names the provider the key belongs to", () => {
-    expect(looksLikeOtherKey(keyEntry("openai"), "sk-ant-api03-abcdefghijkl")?.id).toBe("anthropic");
+    expect(looksLikeOtherKey(keyEntry("openai"), "sk-or-v1-abcdefghijkl")?.id).toBe("openrouter");
     expect(looksLikeOtherKey(keyEntry("box"), "sk-proj-abcdefghijkl")?.id).toBe("openai");
     expect(looksLikeOtherKey(keyEntry("liveCalls"), "gsk_abcdefghijkl")?.id).toBe("groq");
     expect(looksLikeOtherKey(keyEntry("composio"), "boat_abcdefghijkl")?.id).toBe("box");
@@ -141,15 +144,7 @@ describe("a key pasted into the wrong row", () => {
   });
 });
 
-describe("engines that run on a key", () => {
-  it("find the row that holds their key", () => {
-    expect(keyForInstance("claudeApi")).toBe("anthropic");
-    expect(keyForInstance("xaiApi")).toBe("xai");
-    expect(keyForInstance("deepseek")).toBe("deepseek");
-    expect(keyForInstance("claude")).toBeUndefined();
-    expect(keyForInstance(undefined)).toBeUndefined();
-  });
-
+describe("a personal Composio key", () => {
   it("says a personal Composio key is saved, not connected, while it waits for its organization or is held", () => {
     const row = keyEntry("composio");
     const status = (personal: Record<string, unknown>) => ({ composio: { configured: true, mode: "unavailable", last4: "0001", personal } }) as unknown as Parameters<typeof savedState>[1];

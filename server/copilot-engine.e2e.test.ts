@@ -3,8 +3,12 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 
-it("moves one bot and one conversation between Claude, GitHub Copilot and a custom ACP agent through the picker's routes", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, ["copilot", "customAcp"]);
+/** A fixture whose only engine is the fake GitHub Copilot CLI, the default for new bots. */
+const launchCopilotOnly = (configure?: (config: any) => void) => launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, [], undefined, undefined,
+  (config) => { config.defaultModelSelection = { instanceId: "githubCopilot", model: "auto" }; configure?.(config); });
+
+it("moves one bot and one conversation between GitHub Copilot models through the picker's routes", async () => {
+  const fixture = await launchCopilotOnly();
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url },
@@ -28,23 +32,17 @@ it("moves one bot and one conversation between Claude, GitHub Copilot and a cust
     expect(copilot).toMatchObject({ driverKind: "copilotAgent", access: "subscription", snapshot: { state: "available" } });
     expect(copilot.snapshot.authenticated).toBe(true);
     expect(copilot.models.options.map((option: any) => option.id)).toEqual(["auto", "claude-haiku-4.5", "gpt-5.6-luna"]);
-    const custom = (await api("POST", "/api/instances/myAgent/refresh-models", {})).instances
-      .find((entry: any) => entry.instanceId === "myAgent");
-    expect(custom.models.options).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "agent-default", custom: true }), expect.objectContaining({ id: "fixture-deep", custom: true }),
-    ]));
     for (const starter of (await api("GET", "/api/bots")).bots.filter((bot: any) => bot.chiefOfStaff)) {
       await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     }
     const bot = (await cli("new-bot", "--name", "Engine hopper")).bot;
     const thread: string = bot.activeTaskId ?? bot.threadId;
-    const claude = bot.modelSelection;
-    expect(claude.instanceId).toBe("claude");
-    await turn(bot.id, thread, "on claude");
+    expect(bot.modelSelection.instanceId).toBe("githubCopilot");
+    await turn(bot.id, thread, "on the default model");
 
-    // The bot's own engine, as the picker saves it with no conversation open.
+    // The bot's own model, as the picker saves it with no conversation open.
     await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "githubCopilot", model: "gpt-5.6-luna" } });
-    await turn(bot.id, thread, "on copilot");
+    await turn(bot.id, thread, "on luna");
     expect(prompts("copilot-launch.json").at(-1)).toMatchObject({ model: "gpt-5.6-luna" });
     // The strict route checks the id against the refreshed catalog.
     await api("PATCH", `/api/bots/${bot.id}/model`, { instanceId: "githubCopilot", model: "claude-haiku-4.5" });
@@ -53,20 +51,13 @@ it("moves one bot and one conversation between Claude, GitHub Copilot and a cust
     expect(prompts("copilot-launch.json").at(-1)).toMatchObject({ model: "claude-haiku-4.5" });
 
     // One conversation, as the picker saves it with that conversation open.
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${thread}`, { modelSelection: { instanceId: "myAgent", model: "fixture-deep" } });
-    await turn(bot.id, thread, "on custom");
-    expect(prompts("custom-acp-launch.json").at(-1)).toMatchObject({ model: "fixture-deep" });
-
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${thread}`, { modelSelection: claude });
-    const copilotTurns = prompts("copilot-launch.json").length, customTurns = prompts("custom-acp-launch.json").length;
-    await turn(bot.id, thread, "back on claude");
-    expect(prompts("copilot-launch.json")).toHaveLength(copilotTurns);
-    expect(prompts("custom-acp-launch.json")).toHaveLength(customTurns);
-    await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude });
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${thread}`, { modelSelection: { instanceId: "githubCopilot", model: "gpt-5.6-luna" } });
+    await turn(bot.id, thread, "back on luna here");
+    expect(prompts("copilot-launch.json").at(-1)).toMatchObject({ model: "gpt-5.6-luna" });
     const saved = (await api("GET", "/api/bots")).bots.find((row: any) => row.id === bot.id);
-    expect(saved.modelSelection).toMatchObject({ instanceId: "claude", model: claude.model });
+    expect(saved.modelSelection).toMatchObject({ instanceId: "githubCopilot", model: "claude-haiku-4.5" });
     const messages = (await api("GET", `/api/threads/${thread}/messages?limit=50`)).messages;
-    expect(messages.filter((message: any) => message.role === "bot" && message.text?.includes("hello from fake acp")).length).toBeGreaterThanOrEqual(3);
+    expect(messages.filter((message: any) => message.role === "bot" && message.text?.includes("hello from fake acp")).length).toBeGreaterThanOrEqual(4);
   } finally {
     await fixture.close();
   }
@@ -74,8 +65,7 @@ it("moves one bot and one conversation between Claude, GitHub Copilot and a cust
 
 /** Verifies routine create and update calls through Copilot's scoped launcher-owned MCP server. */
 async function createAndUpdateRoutineThroughCopilotTools() {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, ["copilot"], undefined, undefined,
-    (config) => { config.instances.githubCopilot.environment.OMB_COPILOT_CUSTOM_MCP = "1"; });
+  const fixture = await launchCopilotOnly((config) => { config.instances.githubCopilot.environment.OMB_COPILOT_CUSTOM_MCP = "1"; });
   const { url, dataDir, logPath } = fixture.info;
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const api = async (method: string, path: string, body?: unknown) => {

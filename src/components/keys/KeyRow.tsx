@@ -1,7 +1,6 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, CircleAlert, ExternalLink, Eye, EyeOff, Loader2, TriangleAlert } from "lucide-react";
 import { sameFields, useStoreActions, useStoreSelector } from "@/state/store-select";
-import { installCommandFor } from "@/state/engine-install";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
@@ -9,7 +8,7 @@ import type { KeyResult, KeyVia } from "@/lib/analytics-allowlist";
 import { keyRemoved, keySaved, keySaveFailure, savedKeyResult } from "@/lib/product-events";
 import { InstanceProviderMark } from "../ProviderIcons";
 import { FIELD_EDGE, SettingsLook, SettingsMark } from "../SettingsPrimitives";
-import { keyEntry, keyForInstance, looksLikeOtherKey, savedState, shownKeyEntry, type KeyEntry, type KeyId, type SavedState } from "./key-catalog";
+import { keyEntry, looksLikeOtherKey, savedState, shownKeyEntry, type KeyEntry, type KeyId, type SavedState } from "./key-catalog";
 import { checkKey, cleanKey, looksLikeKey, saveKey } from "./key-save";
 import { boatSignInShown } from "@/lib/boat-sign-in";
 import { BoatSignIn } from "./BoatSignIn";
@@ -104,8 +103,8 @@ export function KeyRow({
   className?: string;
   children?: ReactNode;
 }) {
-  const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances }), sameFields);
-  const { dispatch, refreshInstances } = useStoreActions();
+  const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
+  const { dispatch } = useStoreActions();
   const titleId = useId();
   const [draft, setDraft] = useState("");
   const [shown, setShown] = useState(false);
@@ -116,8 +115,6 @@ export function KeyRow({
   const [notice, setNotice] = useState<string | null>(null);
   const [verdict, setVerdict] = useState<string | null>(null);
   const [works, setWorks] = useState(false);
-  const [enginesChecking, setEnginesChecking] = useState(false);
-  const [engineCheckError, setEngineCheckError] = useState<string | null>(null);
   const settings = useContext(SettingsLook) && !bare;
   const busyRef = useRef(false);
   const generation = useRef(0);
@@ -153,18 +150,7 @@ export function KeyRow({
   const pointer = row.id !== entry.id;
   const label = t(entry.labelKey);
   const saved = savedState(entry, state.config);
-  const engineRejected = (state.instances ?? []).some((instance) => instance.access === "api" && keyForInstance(instance.instanceId) === entry.id
-    && instance.snapshot.state === "available" && instance.snapshot.authenticated === false);
-  // A key engine with its own CLI (DeepSeek Harness) can't use a saved key until that CLI runs here.
-  // A saved instance of the retired Grok CLI keeps the `grok` id but never read the xAI key.
-  const keyEngines = saved.configured
-    ? (state.instances ?? []).filter((instance) => instance.driverKind !== "grokAgent" && keyForInstance(instance.instanceId) === entry.id)
-    : [];
-  const missingEngine = keyEngines.some((instance) => instance.snapshot.state === "available")
-    ? undefined
-    : keyEngines.find((instance) => instance.snapshot.state === "unavailable" && installCommandFor(instance.install) !== null);
-  const installCommand = installCommandFor(missingEngine?.install);
-  const rejected = !works && (rejectedHere ?? (saved.configured && engineRejected));
+  const rejected = !works && (rejectedHere ?? false);
   const failure = problem ?? (rejected && !busy ? t("keys.testRejected") : null);
   const editing = !saved.configured || replacing;
   const fieldShown = editing && (!saved.included || saved.configured || ownKey);
@@ -245,17 +231,6 @@ export function KeyRow({
     }
   };
 
-  const checkEngines = async () => {
-    setEnginesChecking(true);
-    setEngineCheckError(null);
-    try {
-      await refreshInstances({ reportErrors: true });
-    } catch (cause) {
-      setEngineCheckError(errorText(cause));
-    } finally {
-      setEnginesChecking(false);
-    }
-  };
 
   const recheck = async () => {
     if (busyRef.current) return;
@@ -447,7 +422,7 @@ export function KeyRow({
             <button type="button" data-key-own className="ui-button" onClick={() => { setOwnKey(true); focusAfter.current = "input"; }}>{t("keys.row.useOwn")}</button>
           </div>
         )}
-        {(notice || failure || other || warning || installCommand || note || verdict || (fieldShown && target.href && !settings) || (!fieldShown && saved.configured && target.test)) && (
+        {(notice || failure || other || warning || note || verdict || (fieldShown && target.href && !settings) || (!fieldShown && saved.configured && target.test)) && (
           <div className="flex flex-col gap-1.5 text-[12px] leading-4">
             {notice && <p role="alert" className="text-danger">{notice}</p>}
             {failure && (
@@ -467,20 +442,6 @@ export function KeyRow({
                 <TriangleAlert size={13} aria-hidden="true" className="mt-px shrink-0" />
                 <span>{warning}</span>
               </p>
-            )}
-            {installCommand && missingEngine && (
-              <div data-key-engine-missing className="flex flex-col gap-1">
-                <p className="flex gap-1.5 text-warning">
-                  <TriangleAlert size={13} aria-hidden="true" className="mt-px shrink-0" />
-                  <span>{t("keys.row.engineMissing", { engine: missingEngine.displayName })}</span>
-                </p>
-                <code className="select-all break-all rounded-md bg-inset px-2 py-1 font-mono text-[12px] text-ink">{installCommand}</code>
-                <button type="button" data-key-engine-check className="cursor-pointer self-start text-ink-secondary hover:text-ink hover:underline disabled:opacity-50" disabled={enginesChecking}
-                  onClick={() => void checkEngines()}>
-                  {enginesChecking ? t("common.checking") : t("common.checkAgain")}
-                </button>
-                {engineCheckError && <p role="alert" className="text-danger">{t("engineSetup.checkFailed", { reason: engineCheckError })}</p>}
-              </div>
             )}
             {note && <p className="text-ink-secondary">{note}</p>}
             {verdict && <p role="status" className="whitespace-pre-line text-ink-secondary">{verdict}</p>}

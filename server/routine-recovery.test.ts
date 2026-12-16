@@ -5,12 +5,11 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import { TRIAL_CREDIT_REFUSED } from "../shared/trial-credit.ts";
+import { chatNotice } from "./chat-notices.ts";
 import {
   classifyRoutineFailure, dispatchRefusal, nextScheduledRun, retryNote, ROUTINE_BUSY_RECHECK_MS, ROUTINE_BUSY_WAIT_MS, weekRuns, type RoutineAlert,
 } from "./routine-recovery.ts";
 import { RoutineManager, type Routine, type RoutineManagerOptions, type RoutineRun } from "./routines.ts";
-import { claudeLimitError } from "./drivers/claude-limits.ts";
-import { codexSignInExpired } from "./drivers/codex-errors.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -99,8 +98,6 @@ describe("classifyRoutineFailure", () => {
     ["Claude is overloaded right now (HTTP 529). This is usually temporary, so try again in a few minutes.", {}, { kind: "retry", cause: "provider" }],
     [ROUTING, {}, { kind: "retry", cause: "provider" }],
     [SIGNED_OUT, { setup: true, stopReason: "auth_required" }, { kind: "owner", cause: "signed_out" }],
-    ["workspace routing discovery unauthorized (401)", {}, { kind: "owner", cause: "signed_out" }],
-    [codexSignInExpired("workspace routing discovery unauthorized (401)"), {}, { kind: "owner", cause: "signed_out" }],
     ["API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"Invalid bearer token\"}}", {}, { kind: "owner", cause: "signed_out" }],
     // A 401, 403 or "forbidden" that is not the engine's own sign-in fails with its own words, never as a sign-out.
     ["unexpected status 403 Forbidden: {\"detail\":{\"code\":\"unsupported_country_region_territory\"}}", {}, { kind: "final" }],
@@ -551,12 +548,13 @@ describe("a coded engine error on a run", () => {
   it("keeps its code while the stored line is whole, and drops it when the 500-character cut leaves params that cannot rebuild it", async () => {
     for (const [said, coded] of [["Weekly limit reached.", true], ["x".repeat(500), false]] as const) {
       const h = harness();
-      const limit = claudeLimitError(null, said, 0, "UTC");
+      const params = { provider: "GitHub Copilot", detail: ` (${said})` };
+      const limit = { message: chatNotice("chat.notice.usageLimitNoPlan", params), text: { key: "chat.notice.usageLimitNoPlan" as const, params } };
       const run = await h.start(h.routine().id);
       h.fail("thread-1", limit.message, { text: limit.text });
       const stored = h.run(run.id);
       expect(stored.error).toBe(limit.message.slice(0, 500));
-      expect(stored.errorCode).toBe(coded ? "chat.notice.claudeLimitSaid" : undefined);
+      expect(stored.errorCode).toBe(coded ? "chat.notice.usageLimitNoPlan" : undefined);
       if (coded) expect(stored.errorParams).toEqual(limit.text!.params);
       else expect(stored.errorParams).toBeUndefined();
     }

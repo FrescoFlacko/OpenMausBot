@@ -7,8 +7,7 @@ import { cn } from "@/lib/cn";
 import { useConnectAiPlace, useConnectAiSteps, useDialogOpened } from "@/lib/connect-ai-events";
 import { t } from "@/lib/i18n";
 import { engineDisplayName } from "@/lib/engine-name";
-import { aiChoices, aiWorks, firstAis, organisationSignIn, signInFollows } from "@/lib/onboarding";
-import { claudeSignInWay } from "@/lib/claude-sign-in";
+import { aiChoices, aiWorks, firstAis, organisationSignIn, plainSignIn } from "@/lib/onboarding";
 import { api, type InstanceInfo } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { freeFallback } from "../../../shared/ai-ranking";
@@ -19,7 +18,7 @@ import type { WelcomeAiNow } from "./welcome-ai";
  * instead of the setup's technical one. */
 function setupFor(instance: InstanceInfo) {
   if (instance.access === "custom") return { intent: "inject" as const };
-  return signInFollows(instance)
+  return plainSignIn(instance)
     ? { intent: "cloud" as const, description: t("onboarding.engines.signInHint", { name: engineDisplayName(instance) }) }
     : { intent: "cloud" as const };
 }
@@ -44,10 +43,9 @@ function OtherWay({ instance, open, onToggle }: { instance: InstanceInfo; open: 
   );
 }
 
-/** Every way to connect an AI, until one has answered a test message (`tested`, from useWelcomeAi): Claude's, ChatGPT's
- * and OpenCode's own setups first (else the recommended one's), then the organization and every other AI. One that
- * didn't answer says why, with Check again; OpenCode's free model is only a backup until the person picks it
- * (`onChoose`). */
+/** Every way to connect an AI, until one has answered a test message (`tested`, from useWelcomeAi): GitHub Copilot CLI's
+ * setup first (else the recommended one's), then the organization and every other AI. One that didn't answer says why,
+ * with Check again; a free backup model is only a backup until the person picks it (`onChoose`). */
 export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boolean; tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void }) {
   const state = useStoreSelector((s) => ({ instances: s.instances, config: s.config }), sameFields);
   const dispatch = useStoreDispatch();
@@ -64,7 +62,7 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
     try {
       const d = await api(fresh ? "/api/instances?fresh=1" : "/api/instances", { signal: AbortSignal.timeout(10_000) });
       if (request !== latestRequest.current) return;
-      dispatch({ type: "instances", instances: d.instances ?? [], claudeSignIn: claudeSignInWay(d.claudeSignIn) });
+      dispatch({ type: "instances", instances: d.instances ?? [] });
       setFailed(false);
     } catch {
       if (request === latestRequest.current) setFailed(true);

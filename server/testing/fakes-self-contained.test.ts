@@ -1,5 +1,5 @@
-// Subprocess fakes run as bare node children, and a test copies the Codex fake out of the repo (to a temp
-// bin dir as `codex`), where any relative import dies at ESM link time.
+// Subprocess fakes run as bare node children, and a test may copy one out of the repo (to a temp bin dir), where any
+// relative import dies at ESM link time.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** Fakes a test copies out of the repo: nothing relative may be imported, not even a sibling. */
-const COPIED_OUT = new Set(["fake-codex-app-server.ts", "fake-acp-cli.ts"]);
+const COPIED_OUT = new Set(["fake-acp-cli.ts"]);
 
 /** Value imports only: `import type` is erased before the file runs. */
 const importSpecifiers = (source: string): string[] =>
@@ -22,8 +22,6 @@ describe("provider fakes stay self-contained", () => {
   );
 
   it("sees the fakes this guard exists for", () => {
-    expect(fakes).toContain("fake-codex-app-server.ts");
-    expect(fakes).toContain("fake-claude-cli.ts");
     expect(fakes).toContain("fake-acp-cli.ts");
   });
 

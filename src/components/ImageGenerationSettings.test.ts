@@ -274,32 +274,19 @@ describe("Image generation settings", () => {
     const NONE = { configured: false, primary: { provider: "openai", model: "gpt-image-2", configured: false }, fallback: null, ready: false } as const;
     const lines = () => [...container.querySelectorAll("[data-image-gen-engine]")].map((line) => line.textContent);
 
-    it("names the Codex and Grok sign-ins that make images with their own tool, and the sign-ins that can't", async () => {
+    it("names the signed-in AIs that need a provider set up here", async () => {
       fixture.instances = [
-        signedIn("codex", "codex", "Codex", { account: { method: "login" } }),
-        signedIn("chatgpt", "codex", "ChatGPT plan", { chatgptPlan: true }),
-        signedIn("grok", "grokAgent", "Grok"),
-        signedIn("claude", "claudeAgent", "Claude"),
-        signedIn("gemini", "geminiAgent", "Gemini", { authenticated: false }),
-        { ...signedIn("claudeApi", "claudeAgent", "Claude (API key)"), access: "api" },
+        signedIn("githubCopilot", "copilotAgent", "GitHub Copilot"),
+        signedIn("work", "copilotAgent", "Work Copilot", { authenticated: false }),
+        { ...signedIn("api", "copilotAgent", "Copilot (API key)"), access: "api" },
       ];
       await mount(NONE);
-      expect(lines()).toEqual([
-        "Bots on Codex can make images with Codex's own image tool, counted against your ChatGPT plan. Free plans can't.",
-        "Bots on Grok can make images with Grok's own image tool if the account has SuperGrok.",
-        "Bots on ChatGPT plan and Claude need a provider set up here: those sign-ins can't make images in this app.",
-      ]);
+      expect(lines()).toEqual(["Bots on GitHub Copilot need a provider set up here: those sign-ins can't make images in this app."]);
     });
 
-    it("drops the line about sign-ins without images once a provider is set up", async () => {
-      fixture.instances = [signedIn("codex", "codex", "Codex"), signedIn("claude", "claudeAgent", "Claude")];
+    it("drops the line once a provider is set up", async () => {
+      fixture.instances = [signedIn("githubCopilot", "copilotAgent", "GitHub Copilot")];
       await mount({ configured: true, primary: { provider: "openai", model: "gpt-image-2", configured: true }, fallback: null, ready: true, openaiConfigured: true });
-      expect(lines()).toEqual(["Bots on Codex can make images with Codex's own image tool, counted against your ChatGPT plan. Free plans can't."]);
-    });
-
-    it("says nothing for a Codex API key or a signed-out engine", async () => {
-      fixture.instances = [signedIn("codex", "codex", "Codex", { account: { method: "api-key" } }), signedIn("grok", "grokAgent", "Grok", { authenticated: false })];
-      await mount(NONE);
       expect(lines()).toEqual([]);
     });
   });

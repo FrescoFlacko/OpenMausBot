@@ -39,7 +39,7 @@ beforeEach(() => {
   setLocale("en");
   fx.saveKey.mockReset();
   fx.dispatch.mockReset();
-  fx.saveKey.mockResolvedValue({ anthropic: { configured: true, last4: "alf1" } } as ConfigStatus);
+  fx.saveKey.mockResolvedValue({ xai: { configured: true, last4: "alf1" } } as ConfigStatus);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -52,7 +52,7 @@ afterEach(() => {
 });
 
 function mount() {
-  flushSync(() => root.render(createElement(KeyRow, { id: "anthropic" })));
+  flushSync(() => root.render(createElement(KeyRow, { id: "xai" })));
   const input = host.querySelector<HTMLInputElement>("[data-key-input]")!;
   flushSync(() => input.focus());
   return input;
@@ -78,19 +78,19 @@ const IME = [
 describe("saving a key with an input method", () => {
   it.each(IME)("does not save on the Enter that belongs to the $name", async ({ init }) => {
     const input = mount();
-    type(input, "sk-ant-half");
+    type(input, "xai-half");
     press(input, { key: "Enter", ...init });
     await Promise.resolve();
     await Promise.resolve();
     expect(fx.saveKey).not.toHaveBeenCalled();
-    expect(input.value).toBe("sk-ant-half");
+    expect(input.value).toBe("xai-half");
   });
 
   it("still saves on a plain Enter", async () => {
     const input = mount();
-    type(input, "sk-ant-half");
+    type(input, "xai-half");
     press(input, { key: "Enter" });
     await vi.waitFor(() => expect(fx.saveKey).toHaveBeenCalledOnce());
-    expect(fx.saveKey).toHaveBeenCalledWith(expect.anything(), "sk-ant-half", true);
+    expect(fx.saveKey).toHaveBeenCalledWith(expect.anything(), "xai-half", true);
   });
 });

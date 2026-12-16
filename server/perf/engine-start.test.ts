@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RuntimeEvent } from "../contracts.ts";
 import { MCP_CLOCK_ENV, noteToolsListed, readMcpClock } from "../mcp-start-clock.ts";
-import { claudeStartup, withMcpClock } from "../drivers/claude-startup.ts";
 import { mcpStartsOf, parseStartMs, startStatsOf } from "./engine-start.ts";
 import { perfLines, turnLine } from "./perf-report.ts";
 import { createTurnTimings } from "./turn-timings.ts";
@@ -17,7 +16,7 @@ describe("how a turn's engine got to its first token", () => {
   it("times the driver, the process's start, each tool server and the first token, from the person's message", () => {
     let clock = 1_800_000_000_000;
     const timings = createTurnTimings({ now: () => clock, botOf: () => "bot_1" });
-    const emit = (event: Record<string, unknown>) => timings.noteEvent({ eventId: "e", provider: "claudeAgent", threadId: "thread_1", createdAt: "", turnId: "turn_1", ...event } as RuntimeEvent);
+    const emit = (event: Record<string, unknown>) => timings.noteEvent({ eventId: "e", provider: "copilotAgent", threadId: "thread_1", createdAt: "", turnId: "turn_1", ...event } as RuntimeEvent);
     timings.noteMessage("thread_1", { at: clock, role: "user", kind: "text" } as never);
     clock += 40;
     timings.noteSetup("thread_1", { total: 40 });
@@ -43,10 +42,10 @@ describe("how a turn's engine got to its first token", () => {
   it("marks a prestarted or warm engine, which has no process start of its own", () => {
     let clock = 0;
     const timings = createTurnTimings({ now: () => clock });
-    timings.noteEvent({ eventId: "e", provider: "claudeAgent", threadId: "t", createdAt: "", turnId: "u", type: "turn.started", engineStart: "prestarted" } as RuntimeEvent);
+    timings.noteEvent({ eventId: "e", provider: "copilotAgent", threadId: "t", createdAt: "", turnId: "u", type: "turn.started", engineStart: "prestarted" } as RuntimeEvent);
     clock += 700;
-    timings.noteEvent({ eventId: "e", provider: "claudeAgent", threadId: "t", createdAt: "", turnId: "u", type: "content.delta", streamKind: "assistant_text", delta: "x" } as RuntimeEvent);
-    timings.noteEvent({ eventId: "e", provider: "claudeAgent", threadId: "t", createdAt: "", turnId: "u", type: "turn.completed", ok: true } as RuntimeEvent);
+    timings.noteEvent({ eventId: "e", provider: "copilotAgent", threadId: "t", createdAt: "", turnId: "u", type: "content.delta", streamKind: "assistant_text", delta: "x" } as RuntimeEvent);
+    timings.noteEvent({ eventId: "e", provider: "copilotAgent", threadId: "t", createdAt: "", turnId: "u", type: "turn.completed", ok: true } as RuntimeEvent);
     expect(timings.recent()[0]!.start).toEqual({ how: "prestarted", firstToken: 700 });
   });
 
@@ -74,16 +73,5 @@ describe("the tool servers' start clock", () => {
     writeFileSync(join(dir, "junk.json"), "{");
     expect(readMcpClock(dir, 1_000)).toEqual([{ server: "phone", ms: 250 }]);
     expect(readMcpClock(join(dir, "missing"), 0)).toEqual([]);
-  });
-
-  it("names the folder in the process's environment, and leaves none behind once the process's own folder is gone", () => {
-    const env: NodeJS.ProcessEnv = { PATH: "/bin" };
-    const dir = withMcpClock(env, "/private/x");
-    expect(env[MCP_CLOCK_ENV]).toBe(dir);
-    const gone = join(tempDir(), "removed", "mcp-clock");
-    noteToolsListed("data", { [MCP_CLOCK_ENV]: gone });
-    expect(readMcpClock(gone, 0)).toEqual([]);
-    expect(withMcpClock({}, null)).toBeNull();
-    expect(claudeStartup(1_000, null, () => 1_900)).toEqual({ initMs: 900 });
   });
 });

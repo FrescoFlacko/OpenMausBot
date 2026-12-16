@@ -36,21 +36,8 @@ const PROCESS_EXIT_WAIT_MS = 30_000;
 /** Homebrew 4: `brew upgrade` also checks and upgrades formulae that depend on the upgraded one unless this is set. */
 const BREW_ENV = { HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1" } as const;
 
-/** The update subcommand each app has: `claude update` and `codex update` find how that copy was installed (npm,
- * Homebrew, the vendor's installer) and update it. */
-const SELF_UPDATE: Readonly<Record<string, readonly string[]>> = {
-  claudeAgent: ["update"],
-  codex: ["update"],
-};
-
-/** The npm package whose `latest` tag follows an app's releases, where its install descriptor is a script instead. */
-const RELEASE_PACKAGE: Readonly<Record<string, string>> = {
-  qwenAgent: "@qwen-code/qwen-code",
-};
-
 const NAMES: Readonly<Record<string, string>> = {
-  claudeAgent: "Claude Code", codex: "Codex", geminiAgent: "Gemini CLI", opencodeGo: "OpenCode", qwenAgent: "Qwen Code",
-  kimiAgent: "Kimi Code", copilotAgent: "GitHub Copilot CLI", clineAgent: "Cline", piAgent: "pi", ompAgent: "OMP",
+  copilotAgent: "GitHub Copilot CLI",
 };
 
 /** One AI whose separately installed command-line app can be checked for a newer release. */
@@ -77,14 +64,13 @@ export function cliPlans(drivers: readonly AnyProviderDriver[], platform: NodeJS
       const value = (driver.defaultConfig() as { cli?: unknown } | undefined)?.cli;
       cli = typeof value === "string" && value ? value : undefined;
     } catch {}
-    const npm = RELEASE_PACKAGE[driver.driverKind] ?? npmPackageOf(driver.install);
+    const npm = npmPackageOf(driver.install);
     if (!cli || !npm) return [];
     const installer = driver.install?.command?.[platform as "darwin" | "win32" | "linux"];
     const formerNpm = ENGINE_VERSIONS[driver.driverKind]?.formerNpm;
     return [{
       driverKind: driver.driverKind, name: NAMES[driver.driverKind] ?? driver.metadata.displayName, cli, npm,
       ...(formerNpm?.length ? { formerNpm } : {}),
-      ...(SELF_UPDATE[driver.driverKind] ? { selfUpdate: SELF_UPDATE[driver.driverKind] } : {}),
       ...(installer ? { installer } : {}),
     }];
   });

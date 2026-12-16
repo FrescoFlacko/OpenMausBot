@@ -25,10 +25,7 @@ export interface ProcessRow {
 
 /** Engine CLIs by executable name, as the drivers' kinds name them. */
 const ENGINE_NAMES: Readonly<Record<string, string>> = {
-  claude: "claudeAgent", codex: "codex", opencode: "opencodeGo", grok: "grokAgent", gemini: "geminiAgent", kimi: "kimiAgent",
-  droid: "droidAgent", qwen: "qwenAgent", hermes: "hermesAgent", cline: "clineAgent",
-  copilot: "copilotAgent", kiro: "kiroAgent", "kiro-cli": "kiroAgent", devin: "devinAgent", pi: "piAgent", omp: "ompAgent",
-  vibe: "mistralVibeAgent", antigravity: "antigravityAgent", goose: "gooseAgent",
+  copilot: "copilotAgent",
 };
 const BROWSER_PREFIXES = ["chrom", "google chrome", "headless_shell", "chrome-headless", "camoufox", "firefox", "msedge", "microsoft edge"];
 const COMPUTER_NAMES = new Set(["xvfb", "xvnc", "x11vnc", "websockify", "vncserver", "novnc", "ssh", "sshpass", "xdotool", "ffmpeg", "xfce4-session", "xfwm4"]);

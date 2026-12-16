@@ -416,9 +416,8 @@ export function createDecider(deps: DeciderDeps): Decider {
       try {
         const cfg = deps.config();
         const account = checkAccount(cfg, input);
-        if (!account) return { ok: false, reason: "no_key" };
+        if (!account || account.included) return { ok: false, reason: "no_key" };
         const questions = { answer: { type: "yesno" as const, instructions: KEY_CHECK_QUESTION } };
-        if (account.included && !relayAccepts("keyCheck", KEY_CHECK_STATE, questions)) return { ok: false, reason: "misconfigured" };
         return single(await call("keyCheck", account, { ...modelRequest(cfg, account, input), state: KEY_CHECK_STATE, questions }, { timeoutMs: KEY_CHECK_TIMEOUT_MS, ...options }));
       } catch {
         return { ok: false, reason: "malformed" };

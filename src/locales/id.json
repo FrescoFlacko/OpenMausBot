@@ -295,8 +295,6 @@
   "server.runs.state.deferred": "ditunda: target sedang sibuk",
   "server.runs.state.queued": "dalam antrean",
   "server.runs.state.running": "berjalan",
-  "server.model.orgBlockedAnswered": "{picked} dinonaktifkan oleh organisasi Anda, sehingga {answered} yang menjawab. Pilih model lain agar pesan ini tidak muncul lagi.",
-  "server.model.otherAnswered": "Anda memilih {picked}, tetapi {answered} yang menjawab.",
   "server.incidents.where.room": "di ruang \"{room}\"",
   "server.problem.failed": "{bot} mengalami masalah: eksekusinya {where} gagal",
   "server.problem.failedWhy": "{bot} mengalami masalah: eksekusinya {where} gagal: \"{detail}\"",

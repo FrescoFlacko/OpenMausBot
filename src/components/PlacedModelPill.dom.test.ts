@@ -96,12 +96,12 @@ describe.each([["Simple", false], ["Advanced", true]])("a My Cloud bot's model b
     expect(whose.querySelector("svg.lucide-cloud")).not.toBeNull();
     expect(shown.textContent).toContain("Cloud Sonnet");
     expect(shown.textContent).not.toContain("Local Opus");
-    engineTab("OpenAI");
+    engineTab("ChatGPT");
     expect(shown.textContent).toContain("Cloud GPT");
     expect(shown.textContent).not.toContain("Local Opus");
     expect(shown.querySelector("[data-simple-model-menu]") === null).toBe(advanced);
     // Nothing that manages engines, signs in or shows this computer's usage for an engine of the same id.
-    for (const gone of ["[data-simple-manage]", "[data-simple-set-up]", "[data-simple-sign-in]", "[data-usage-menu]", "[data-model-refresh]", "[data-model-add-api-keys]", "[data-rail-add-api-key]", "[data-model-glm-setup]", "[data-model-local-entry]"]) expect(shown.querySelector(gone), gone).toBeNull();
+    for (const gone of ["[data-simple-manage]", "[data-simple-set-up]", "[data-simple-sign-in]", "[data-usage-menu]", "[data-model-refresh]", "[data-model-add-api-keys]", "[data-rail-add-api-key]", "[data-model-local-entry]"]) expect(shown.querySelector(gone), gone).toBeNull();
     expect(host.querySelector("[data-usage-glyph], [data-usage-ring]")).toBeNull();
   });
 
@@ -109,7 +109,7 @@ describe.each([["Simple", false], ["Advanced", true]])("a My Cloud bot's model b
     render(scout(), advanced);
     await settle();
     await open();
-    engineTab("OpenAI");
+    engineTab("ChatGPT");
     flushSync(() => row("Cloud GPT").click());
     await settle();
     expect(fixture.dispatch).toHaveBeenCalledTimes(1);

@@ -270,8 +270,6 @@
   "server.runs.state.deferred": "به تعویق افتاد: مقصد مشغول است",
   "server.runs.state.queued": "در صف",
   "server.runs.state.running": "در حال اجرا",
-  "server.model.orgBlockedAnswered": "{picked} توسط سازمان شما خاموش شده، بنابراین {answered} پاسخ داد. برای توقف این پیام مدل دیگری انتخاب کنید.",
-  "server.model.otherAnswered": "شما {picked} را انتخاب کردید، اما {answered} پاسخ داد.",
   "server.incidents.where.room": "در اتاق \"{room}\"",
   "server.problem.failed": "{bot} به مشکل خورد: اجرای آن {where} شکست خورد",
   "server.problem.failedWhy": "{bot} به مشکل خورد: اجرای آن {where} شکست خورد: \"{detail}\"",

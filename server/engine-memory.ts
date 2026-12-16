@@ -59,11 +59,7 @@ const THRASH_PERCENT = 40;
 const BUSY_STOP_GAP_MS = 2 * RELIEF_COOLDOWN_MS;
 const MINUTE_MS = 60_000, DAY_MINUTES = 24 * 60;
 /** Engines that run each thread's turns in processes of their own. */
-export const ENGINE_PROCESS_KINDS: ReadonlySet<string> = new Set(["claudeAgent", "codex", "opencodeGo", "grokBuild", "grokAgent", "geminiAgent", "kimiAgent",
-  "droidAgent", "qwenAgent", "hermesAgent", "clineAgent", "copilotAgent", "commandCodeAgent", "minimaxCodeAgent", "qoderAgent", "kiroAgent", "devinAgent", "customAcp", "piAgent", "ompAgent", "mistralVibeAgent", "antigravityAgent"]);
-
-/** Chat-runtime engines (openai-chat.ts) have no process of their own, but each turn starts its MCP servers, each a Node process. */
-export const CHAT_RUNTIME_KINDS: ReadonlySet<string> = new Set(["openai-compat", "cerebras", "greenference", "grok", "groq", "meta", "minimax", "mistral", "modelgo"]);
+export const ENGINE_PROCESS_KINDS: ReadonlySet<string> = new Set(["copilotAgent"]);
 
 const procText = (path: string) => readFileSync(path, "utf8");
 
@@ -869,17 +865,13 @@ export class EngineMemory {
 const HOST = gateHost();
 export const engineMemory = new EngineMemory({ enabled: HOST !== null, host: HOST ?? "cloud", turns: turnsSetting(process.env.OMB_TURNS_MAX_RUNNING) });
 
-/** Engines that keep a session over stdout and answer first (stream-json's init, JSON-RPC's initialize); every driver
- * that admits its own engines (ACP) does too. */
-const SESSION_KINDS: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
-
 /**
  * One engine's adapter on a Cloud home: a turn that needs a new engine process waits for memory first (saying so in the
  * chat, and again every ten minutes, which also keeps both stall checks from firing), and a turn whose engine was stopped
  * for memory fails with that reason. The instance is changed in place: its `models` may be a getter a copy would freeze.
  */
 export function withEngineMemory(instance: ProviderInstance, memory: EngineMemory = engineMemory): ProviderInstance {
-  if (!memory.enabled || !(ENGINE_PROCESS_KINDS.has(instance.driverKind) || CHAT_RUNTIME_KINDS.has(instance.driverKind))) return instance;
+  if (!memory.enabled || !ENGINE_PROCESS_KINDS.has(instance.driverKind)) return instance;
   const adapter = instance.adapter;
   const listeners = new Set<RuntimeEventListener>();
   type Owner = { turnId?: string; controller?: AbortController; terminal: boolean };
@@ -951,7 +943,7 @@ export function withEngineMemory(instance: ProviderInstance, memory: EngineMemor
         if (memory.limited()) await admit("turn");
         if (!driverAdmits && !memory.hasEngine(threadId)) await admit("process");
         memory.turnStarted(threadId);
-        if (SESSION_KINDS.has(instance.driverKind) || driverAdmits) memory.expectFrame(threadId);
+        if (driverAdmits) memory.expectFrame(threadId);
         const result = await memory.within(threadId, () => adapter.sendTurn(driverAdmits ? { ...input, engineAdmission: admit } : input));
         if (current()) owner.turnId ??= result.turnId;
         return result;

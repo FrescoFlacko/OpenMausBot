@@ -20,9 +20,16 @@ describe("the places bots cite", () => {
   it("name a row by its page, its section and its own label, and say where Simple mode shows it", () => {
     const place = (id: string) => (SETTINGS_PLACES as readonly SettingsPlace[]).find((one) => one.id === id);
     expect(place("keys")).toMatchObject({ path: "Settings → AI → Other services" });
-    expect(place("wifi")).toMatchObject({ path: "Settings → Devices → How your phone reaches this computer → Same Wi-Fi", only: "the desktop app, on this computer's own page" });
+    expect(place("copy-to-cloud")).toMatchObject({ path: "Settings → Import & export → Copy to My Cloud", only: "the desktop app, on this computer's own page" });
     expect(place("language")).toMatchObject({ path: "Settings → General → Language", advanced: true, simplePath: "Settings → This app → Language" });
     expect(place("this-week")?.path).toBe("Settings → Plan & billing → This week");
     expect(place("apps")?.path).toMatch(/^the Apps panel/);
+  });
+
+  it("mark a place no page shows in this build hidden, and nothing else", () => {
+    const hidden = (SETTINGS_PLACES as readonly SettingsPlace[]).filter((one) => one.hidden);
+    expect(hidden.map((one) => one.id)).toEqual(expect.arrayContaining(["page:devices", "page:vault", "page:people", "page:installations", "page:account", "page:plan", "page:voice", "keys", "wifi"]));
+    expect(hidden.every((one) => !one.only)).toBe(true);
+    expect((SETTINGS_PLACES as readonly SettingsPlace[]).find((one) => one.id === "page:ai")?.hidden).toBeUndefined();
   });
 });

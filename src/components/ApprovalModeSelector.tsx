@@ -12,7 +12,6 @@ import {
   approvalModeOptions,
   approvalModeOptionsFor,
   approvalModeSelectionRequiresLocalDesktop,
-  shownApprovalMode,
 } from "@/lib/approval-mode-options";
 
 export {
@@ -54,7 +53,7 @@ export function ApprovalModeSelector({
   const press = useMenuPress(() => setOpen((value) => !value));
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const mode = shownApprovalMode(driverKind, approvalModeFor({ approvalMode, autoApprove }));
+  const mode = approvalModeFor({ approvalMode, autoApprove });
   const allOptions = approvalModeOptions();
   const current = approvalModeOptionsFor(driverKind).find((option) => option.mode === mode)
     ?? allOptions.find((option) => option.mode === mode)

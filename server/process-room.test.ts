@@ -479,7 +479,7 @@ describe("room under the pids limit", () => {
 describe("a new engine that never comes up", () => {
   afterEach(() => { vi.useRealTimers(); });
 
-  function fakeInstance(driverKind = "claudeAgent", capabilities: Record<string, unknown> = {}) {
+  function fakeInstance(driverKind = "copilotAgent", capabilities: Record<string, unknown> = {}) {
     const listeners = new Set<RuntimeEventListener>();
     const sent: string[] = [];
     const interrupted: string[] = [];
@@ -499,8 +499,8 @@ describe("a new engine that never comes up", () => {
   }
 
   /** An adapter whose sendTurn starts its engine, as spawnCli does inside the driver's own sendTurn. */
-  function spawning(s: ReturnType<typeof server>, driverKind = "claudeAgent") {
-    const fake = fakeInstance(driverKind);
+  function spawning(s: ReturnType<typeof server>, driverKind = "copilotAgent") {
+    const fake = fakeInstance(driverKind, { engineAdmission: true });
     const send = fake.instance.adapter.sendTurn;
     (fake.instance.adapter as { sendTurn: typeof send }).sendTurn = async (input) => { if (!s.memory.hasEngine(input.threadId)) s.spawn(input.threadId); return send(input); };
     const decorated = withEngineMemory(fake.instance, s.memory);
@@ -541,7 +541,7 @@ describe("a new engine that never comes up", () => {
   it("holds an engine that admits itself (ACP) to the same deadline when a spawn was refused meanwhile, and a start it gives up on names the server's shortage", async () => {
     vi.useFakeTimers();
     const s = server({ pids: 4096 });
-    const fake = fakeInstance("geminiAgent", { engineAdmission: true });
+    const fake = fakeInstance("copilotAgent", { engineAdmission: true });
     let fail: ((error: Error) => void) | null = null;
     (fake.instance.adapter as { sendTurn: (input: SendTurnInput) => Promise<{ turnId: string }> }).sendTurn = async (input) => {
       await input.engineAdmission?.("process");
@@ -693,29 +693,6 @@ describe("a new engine that never comes up", () => {
     s.memory.turnStarted("t1");
     expect(s.memory.stoppedForRoom("t1", 1000)).toBe(false);
     expect(s.memory.stoppedForRoom("t1")).toBe(false);
-  });
-  it("admits each engine at its own size: a Grok start waits where an engine of the usual size fits", async () => {
-    // Under pids.max 256, 120 and a busy engine's 44 running: one more of the usual 60 reaches the 224 below the margin,
-    // Grok's runtime threads pass it.
-    const send = async (driverKind: string) => {
-      const s = server({ pids: 256, turns: 100 });
-      s.state.base = 120;
-      expect(await s.start("busy")).toBe(true);
-      // Its processes are all there by now, so nothing more is held for it.
-      s.advance(6_000);
-      const decorated = withEngineMemory(fakeInstance(driverKind).instance, s.memory), notices: string[] = [];
-      decorated.adapter.onEvent((event) => { if (event.type === "runtime.notice") notices.push(event.message); });
-      return { decorated, notices, turn: decorated.adapter.sendTurn({ threadId: "t1", text: "hi" } as SendTurnInput) };
-    };
-    const usual = await send("claudeAgent");
-    expect(await usual.turn).toEqual({ turnId: "turn-t1" });
-    expect(usual.notices).toEqual([]);
-    const grok = await send("grokAgent");
-    const caught = grok.turn.catch((error: unknown) => error);
-    await settle();
-    expect(grok.notices).toHaveLength(1);
-    await grok.decorated.adapter.interruptTurn("t1", "turn-t1");
-    expect(await caught).toBeInstanceOf(TurnNotStartedError);
   });
 });
 

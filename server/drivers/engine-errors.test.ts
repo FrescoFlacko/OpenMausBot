@@ -6,8 +6,6 @@ import { TRIAL_CREDIT_NAME } from "../../shared/trial-credit.ts";
 import { settingFix } from "../../shared/setting-fixes.ts";
 import { classifiedCode } from "../cloud-health.ts";
 import { setNoticePlan } from "../chat-notices.ts";
-import { claudeLimitError } from "./claude-limits.ts";
-import { codexLimitMessage } from "./codex-errors.ts";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 
 const reason = (text: string) => classifyError({ text }).reason;
@@ -428,15 +426,8 @@ describe("a limit on a server its operator runs, with no plan of ours", () => {
       const plain = engineFailure("Codex", "usage limit", { kind: "usage_limit" })!;
       const timed = engineFailure("Codex", "usage limit", { kind: "usage_limit", resetsAt: Date.UTC(2026, 9, 27, 7, 22), timeZone: "UTC" })!;
       expect([plain.text?.key, timed.text?.key]).toEqual(["chat.notice.usageLimitNoPlan", "chat.notice.usageLimitNoPlanResets"]);
-      const claude = claudeLimitError({ window: "seven_day", resetsAt: null } as never);
-      const said = claudeLimitError({ window: null, resetsAt: null } as never, "You've hit your limit");
-      const resets = claudeLimitError({ window: "five_hour", resetsAt: 1791795600 }, undefined, 0, "UTC");
-      expect([claude.text?.key, said.text?.key, resets.text?.key]).toEqual(["chat.notice.claudeLimitNoPlan", "chat.notice.claudeLimitNoPlanSaid", "chat.notice.claudeLimitNoPlanResets"]);
-      expect(claude.message).toBe("Your Claude weekly limit is used up. For now, switch this bot to another AI or Claude account.");
-      expect(resets.message).toMatch(/^Your Claude 5-hour limit is used up\. It resets .+\. For now, switch this bot to another AI or Claude account\.$/);
-      const codex = codexLimitMessage("You've hit your usage limit. Try again at 5:23 PM.", "UTC");
-      for (const words of [plain.message, timed.message, claude.message, said.message, resets.message, codex]) expect(words).not.toContain("plan");
-      for (const failure of [plain, timed, claude, said, resets]) expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");
+      for (const words of [plain.message, timed.message]) expect(words).not.toContain("plan");
+      for (const failure of [plain, timed]) expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");
       expect(classifyError({ text: plain.message }).reason).toBe("quota");
     } finally {
       setNoticePlan(true);

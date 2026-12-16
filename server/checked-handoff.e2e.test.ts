@@ -89,7 +89,7 @@ it("refuses a report-back thread brief longer than a hand-off carries instead of
 }), 90_000);
 
 it("says which other provider's AI a checker would start on only when asked: null with one provider, the other with two", async () => {
-  for (const extra of [[], ["codex"]] as const) {
+  for (const extra of [[]] as const) {
     const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, { scripted: true }, [...extra]);
     const api = (path: string) => request(path, {}, session.info.url) as Promise<any>;
     try {

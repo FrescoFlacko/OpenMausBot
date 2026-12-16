@@ -329,16 +329,6 @@ describe("SecretRequestCard key analytics", () => {
     expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "xai", via: "chat_request", result: "unverified" }]]);
   });
 
-  it("saves an Anthropic key in the desktop store as Settings does, keeping Claude sign-ins", async () => {
-    const setCredential = vi.fn().mockResolvedValue({ anthropic: { configured: true } });
-    vi.stubGlobal("window", { ogb: { setCredential } });
-    fixture.api.mockResolvedValueOnce({ ok: true });
-    await submit("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789");
-    expect(setCredential).toHaveBeenCalledExactlyOnceWith("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789", { everyClaudeBot: false });
-    expect(fixture.api.mock.calls.map(([path]) => path)).toEqual(["/api/bots/bot-1/secret-cards/secret-card/provided"]);
-    expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "anthropic", via: "chat_request", result: "unverified" }]]);
-  });
-
   it("sends a provider key typed on a desktop paired to another computer to that computer's server", async () => {
     const setCredential = vi.fn();
     vi.stubGlobal("window", { ogb: { setCredential, remoteClient: { active: true } } });

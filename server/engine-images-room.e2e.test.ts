@@ -9,7 +9,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 
 it.each(["person", "routine", "goal"] as const)("keeps the engine image policy for a %s room turn", async (origin) => {
   const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined,
-    { scripted: true }, ["codex"], undefined, undefined, (config, dataDir) => {
+    { scripted: true }, [], undefined, undefined, (config, dataDir) => {
       config.imageGen = { maxPerTurn: 1 };
       config.instances.codex.config.fullAuto = true;
       config.instances.codex.environment = {

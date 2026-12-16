@@ -10,7 +10,7 @@ import { setLocale } from "@/lib/i18n";
 import { takePhonePairingRequest } from "@/lib/phone-pairing";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
-import { fullContext, resolveSettingsTarget, searchSettings } from "../settings-index";
+import { fullContext } from "../settings-index";
 import { SettingsShellContext, type SettingsShell } from "../settings-shell";
 import { setDevicesSignal, useDevicesSignal } from "../devices-signal";
 import { DevicesPage, nextNetworkStep, tailscaleDownload } from "./DevicesPage";
@@ -1149,39 +1149,6 @@ describe("what a Cloud's or server's page says about pairing", () => {
     await settle();
     expect(requests).toContain('POST /api/auth/pairing {"scopes":["client"]}');
     expect(requests.some((request) => request.startsWith("DELETE /api/auth/pairing/p2"))).toBe(true);
-  });
-});
-
-describe("Settings sends every old phone address to its block on Devices", () => {
-  const ctx = fullContext({ advanced: false });
-  it.each([
-    ["phone", "phones"], ["companion", "phones"], ["remote", "reach"],
-  ] as const)("the old section %s opens Devices at %s, and that block is on the page in every state", async (section, anchor) => {
-    expect(resolveSettingsTarget(section, ctx)).toMatchObject({ page: "devices", anchor });
-    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, relay: off, tailscale: off, https: off } };
-    await render();
-    await click("[data-add-device]");
-    await render({}, { anchor });
-    expect($("[data-add-panel]")).toBeNull();
-    expect($(`[data-settings-block=${anchor}]`)).not.toBeNull();
-  });
-
-  it.each([
-    ["phone", "phones"], ["pair", "phones"], ["tailscale", "network"], ["wifi", "reach"], ["always on", "always-on"],
-  ] as const)("search for %s lands on Devices at %s first", async (query, anchor) => {
-    const [first] = searchSettings(query, ctx, (entry) => entry.id, (page) => page.id);
-    expect(first?.entry).toMatchObject({ page: "devices", anchor });
-    alwaysOn = { available: true, on: false, platform: "darwin", openAtLogin: false, awake: "off", updates: "by-itself" };
-    install();
-    await render({}, { anchor });
-    expect($(`[data-settings-block=${anchor}]`)).not.toBeNull();
-  });
-
-  it("finds the HTTPS address under Devices, shown when asked for even in Simple", async () => {
-    expect(searchSettings("https", { ...ctx, advanced: true }, (entry) => entry.id, (page) => page.id).find((hit) => hit.entry.id === "https-address")?.entry)
-      .toMatchObject({ page: "devices", anchor: "more-ways" });
-    await render({}, { anchor: "more-ways" });
-    expect($("[data-settings-block=more-ways] [data-route-row=https]")).not.toBeNull();
   });
 });
 

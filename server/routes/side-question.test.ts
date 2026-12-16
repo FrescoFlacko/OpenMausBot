@@ -41,7 +41,7 @@ function sideJobs(instances: SideJobInstance[]) {
   const bots = new Map<string, SideJobBot>(instances.map((one) => [one.instanceId, { id: one.instanceId, name: one.instanceId, threadId: "t", modelSelection: { instanceId: one.instanceId, model: "own" } }]));
   return createSideJobs({
     bot: (id) => bots.get(id), instance: (id) => instances.find((one) => one.instanceId === id), refusal: () => undefined,
-    helper: () => null, smallModels: { refused: () => new Set(), remember: () => {} }, assertWithinBudget: () => {}, book: () => {},
+    smallModels: { refused: () => new Set(), remember: () => {} }, assertWithinBudget: () => {}, book: () => {},
   });
 }
 

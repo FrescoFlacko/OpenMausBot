@@ -12,42 +12,8 @@ export interface EngineCapabilities {
 // transcript: the engine sends the thread as SendTurnInput.transcript messages, so the turn text must not replay it inline too.
 type EngineRow = Pick<EngineCapabilities, "resume"> & { transcript?: true };
 
-const CHAT_ROW: EngineRow = { resume: false, transcript: true };
-
 const ENGINES: Readonly<Record<string, EngineRow>> = {
-  claudeAgent: { resume: true },
-  codex: { resume: true },
-  piAgent: { resume: true },
-  ompAgent: { resume: true },
-  mistralVibeAgent: { resume: true },
-  antigravityAgent: { resume: true },
-  grokBuild: { resume: true },
-  grokAgent: { resume: true },
-  geminiAgent: { resume: true },
-  kimiAgent: { resume: true },
-  droidAgent: { resume: true },
-  museCode: { resume: true },
-  opencodeGo: { resume: true },
-  qwenAgent: { resume: true },
-  hermesAgent: { resume: true },
-  deepseekAgent: { resume: true },
-  clineAgent: { resume: true },
   copilotAgent: { resume: true },
-  commandCodeAgent: { resume: true },
-  minimaxCodeAgent: { resume: true },
-  qoderAgent: { resume: true },
-  kiroAgent: { resume: true },
-  devinAgent: { resume: true },
-  customAcp: { resume: true },
-  "openai-compat": CHAT_ROW,
-  grok: CHAT_ROW,
-  minimax: CHAT_ROW,
-  mistral: CHAT_ROW,
-  cerebras: CHAT_ROW,
-  groq: CHAT_ROW,
-  greenference: CHAT_ROW,
-  modelgo: CHAT_ROW,
-  meta: CHAT_ROW,
 };
 
 export function replaysTranscriptNatively(driverKind: string | undefined): boolean {
@@ -63,6 +29,6 @@ export function engineCapabilities(driverKind: string | undefined): EngineCapabi
     nativeReviewer: hasNativeAutoReview(driverKind),
     full: supportsApprovalMode(driverKind, "full"),
     edits: supportsApprovalMode(driverKind, "edits"),
-    subagents: driverKind === "claudeAgent",
+    subagents: false,
   };
 }

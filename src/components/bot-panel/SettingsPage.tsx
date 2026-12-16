@@ -74,7 +74,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const placed = isPlaceId(bot.id);
   const showsVault = useShowsBotVault() && !placed;
   const [jobDraft, setJobDraft] = useState<string | null>(null);
-  const { patch, approvalMode, engine } = derived;
+  const { patch, approvalMode } = derived;
   const name = bot.name;
   const open = (next: SettingPopupId | null) => onPopup?.(next);
   const commitJob = () => {
@@ -82,21 +82,19 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
     setJobDraft(null);
   };
 
-  // Antigravity's old Auto still executes as Ask: show that without changing the saved mode or granting Full.
-  const displayedMode: ApprovalMode = engine?.driverKind === "antigravityAgent" && approvalMode === "auto" ? "ask" : approvalMode;
-  const actsLabel = (mode: ApprovalMode) => simpleApprovalName(mode, engine?.driverKind);
+  const actsLabel = (mode: ApprovalMode) => simpleApprovalName(mode);
   const actsOptions: SegmentOption<ApprovalMode>[] = [
     { value: "ask", label: actsLabel("ask"), tooltip: t("botSettings.simple.askHint") },
     { value: "full", label: actsLabel("full"), tooltip: t("botSettings.simple.fullHint") },
-    ...(displayedMode === "ask" || displayedMode === "full"
+    ...(approvalMode === "ask" || approvalMode === "full"
       ? []
-      : [{ value: displayedMode, label: actsLabel(displayedMode), disabled: true, tooltip: displayedMode === "custom" ? t("botPanel.acts.customHint") : undefined }]),
+      : [{ value: approvalMode, label: actsLabel(approvalMode), disabled: true, tooltip: approvalMode === "custom" ? t("botPanel.acts.customHint") : undefined }]),
   ];
   const chooseActs = (mode: ApprovalMode) => {
     if (mode === approvalMode || (mode !== "ask" && mode !== "full")) return;
     dispatch({ type: "updateBot", botId: bot.id, patch: { approvalMode: mode, applyToAllThreads: true } });
   };
-  const accessValue = [...new Set([actsLabel(displayedMode), ...(approval.choice ? [simpleApprovalLabel(approval.choice)] : [])])].join(" · ");
+  const accessValue = [...new Set([actsLabel(approvalMode), ...(approval.choice ? [simpleApprovalLabel(approval.choice)] : [])])].join(" · ");
 
   const turnsCanRun = !ready || capabilities.dictation.available;
   const callMode = effectiveCallMode(storedCallMode, { turnsCanRun, canLive: true });
@@ -220,7 +218,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           body: <>
             <PopupSection data-popup-section="approval" title={t("botSettings.simple.beforeActs", { name })}>
               {bot.busy && <p className="px-1 text-[13px] text-ink-secondary">{t("approvalMode.whileWorking")}</p>}
-              <Segmented attr="data-approval-choice" label={t("botSettings.simple.beforeActs", { name })} value={displayedMode} onChange={chooseActs} options={actsOptions} />
+              <Segmented attr="data-approval-choice" label={t("botSettings.simple.beforeActs", { name })} value={approvalMode} onChange={chooseActs} options={actsOptions} />
               {alwaysAllow.length > 0 && (
                 <div data-panel-row="always-allow" className="flex min-w-0 flex-col gap-1 px-1">
                   <span className="text-[13px] text-ink-secondary">{t("botAccess.always.title")}</span>

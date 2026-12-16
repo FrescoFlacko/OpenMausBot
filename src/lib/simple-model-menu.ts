@@ -3,7 +3,7 @@ import { needsCli, needsSignIn } from "@/components/EngineSetup";
 import { t } from "./i18n";
 import { modelOptionLabel } from "./model-label";
 import { filterCustomModels, partitionCustomModels, suggestedModels } from "./custom-models";
-import { engineDisplayName, isCustomOnly, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail } from "./engine-rail";
+import { engineDisplayName, isCustomOnly, splitEngineRail } from "./engine-rail";
 import { favoriteKey, favoriteModels, favoritesFirst, splitFavorites } from "./favorite-models";
 import { localModelDetail } from "./local-model";
 import { displayModelLabel, shortModelLabel } from "./model-friendly";
@@ -47,7 +47,6 @@ export interface MenuGroup {
   instance: InstanceInfo;
   label: string;
   provider: string;
-  account?: string;
   /** A short line under the heading, such as why this account is special here. */
   note?: string;
   body: MenuGroupBody;
@@ -115,8 +114,6 @@ export interface SimpleMenuInput {
 }
 
 export function providerName(instance: InstanceInfo): string {
-  const family = signInFamily(instance);
-  if (family) return SIGN_IN_FAMILY_LABEL[family];
   if (instance.access !== "api") return engineDisplayName(instance);
   return engineDisplayName(instance).replace(/\s*\((?:API key|API|chave de API)\)$/i, "") || engineDisplayName(instance);
 }
@@ -162,15 +159,10 @@ function localFrom(rows: readonly MenuModelRow[], mixed: boolean): number | null
   return first >= 0 && rows.slice(first).every((row) => row.option.custom) ? first : null;
 }
 
-function heading(instance: InstanceInfo, listed: readonly InstanceInfo[]): Pick<MenuGroup, "label" | "provider" | "account"> {
+function heading(instance: InstanceInfo): Pick<MenuGroup, "label" | "provider"> {
   const provider = providerName(instance);
-  const family = signInFamily(instance);
-  if (instance.serverKind === "ollama") return { label: provider, provider };
   if (instance.access === "api") return { label: `${provider} · ${t("model.simple.apiKey")}`, provider };
-  const several = family !== undefined && listed.filter((other) => signInFamily(other) === family).length > 1;
-  const account = several && engineDisplayName(instance) !== provider ? engineDisplayName(instance) : undefined;
-  // "Claude Code" already says Claude: the provider is not said twice in a row that has little room.
-  return { label: account ? account.startsWith(provider) ? account : `${provider} · ${account}` : provider, provider, account };
+  return { label: provider, provider };
 }
 
 function currentRow(input: SimpleMenuInput): MenuCurrent {
@@ -188,9 +180,6 @@ function currentRow(input: SimpleMenuInput): MenuCurrent {
   if (needsCli(active)) return { ...row, meta: t("model.setupRequired"), warning: true };
   if (needsSignIn(active) && !isCustomOnly(active) && !option?.custom) return { ...row, meta: t("model.signInRequired"), warning: true };
   if (bot.follows === true) return { ...row, meta: t("model.simple.botsModel", { name: bot.name }) };
-  const family = signInFamily(active);
-  const accounts = family ? instances.filter((instance) => signInFamily(instance) === family).length : 0;
-  if (accounts > 1 || active.snapshot.chatgptPlan) return { ...row, meta: engineDisplayName(active) };
   return option?.provider || detail ? { ...row, meta: option?.provider ?? detail } : row;
 }
 
@@ -205,7 +194,7 @@ export function simpleModelMenu(input: SimpleMenuInput): SimpleMenu {
     || pickable.some(takesTypedModels);
   const query = search ? input.query.trim() : "";
   const ais = ordered.map((instance): MenuAi => {
-    const ai = { instance, label: heading(instance, listed).label, current: instance === current };
+    const ai = { instance, label: heading(instance).label, current: instance === current };
     if (instance.policy) return { ...ai, meta: t("policy.managedBy", { organization: instance.policy.organizationName }) };
     if (needsCli(instance)) return { ...ai, meta: t("model.setupRequired") };
     const { signedOut, all } = models.get(instance.instanceId)!;
@@ -270,7 +259,7 @@ export function simpleModelMenu(input: SimpleMenuInput): SimpleMenu {
   }
 
   const groups = (current ? [current, ...ordered.filter((instance) => instance !== current)] : ordered).flatMap((instance): MenuGroup[] => {
-    const named = heading(instance, listed);
+    const named = heading(instance);
     const body = groupBody(instance, named.provider, named.label);
     return body ? [{ instance, ...named, body }] : [];
   });

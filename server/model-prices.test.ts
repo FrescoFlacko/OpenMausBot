@@ -100,52 +100,6 @@ describe("what the ledger books for a settled turn", () => {
     expect(ledgerCost({ driverKind: "acp", model: "fake-model", input: 1_000_000, output: 0, costUsd: null }, operator)).toEqual({ costUsd: 10, costSource: "estimated" });
   });
 
-  it("prices a Codex Fast or Ultrafast row as its base model", () => {
-    const fast = { ...codex, model: "gpt-5.5+priority", costUsd: null };
-    const ultrafast = { ...codex, model: "gpt-5.5+ultrafast", costUsd: null };
-    expect(ledgerCost(fast, null)).toEqual(ledgerCost({ ...codex, costUsd: null }, null));
-    expect(ledgerCost(ultrafast, null)).toEqual(ledgerCost({ ...codex, costUsd: null }, null));
-    const operator: PriceList = { "codex/gpt-5.5": { inputPerMillion: 1, outputPerMillion: 2 }, default: { inputPerMillion: 10, outputPerMillion: 10 } };
-    expect(ledgerCost(fast, operator).costUsd).toBeCloseTo(1 * 1 + 0.1 * 2, 9);
-    expect(ledgerCost(ultrafast, operator).costUsd).toBeCloseTo(1 * 1 + 0.1 * 2, 9);
-    expect(estimatePriceFor({ driverKind: "codex", model: "gpt-5.5+priority" }, { "codex/gpt-5.5+priority": { inputPerMillion: 7, outputPerMillion: 7 } })?.inputPerMillion).toBe(7);
-    expect(estimatePriceFor({ driverKind: "acp", model: "gpt-5.5+priority" }, null)).toBeNull();
-    // A provider-qualified custom model keeps its `+`: it is not a Fast row, so another model's price must not apply.
-    expect(estimatePriceFor({ driverKind: "codex", model: "local::foo+priority" }, { "codex/local::foo": { inputPerMillion: 9, outputPerMillion: 9 } })).toBeNull();
-  });
-
-  it("prices an Antigravity id with a thinking level or an Orchestrator name as its base Gemini model", () => {
-    const operator: PriceList = { "gemini-4-neon": { inputPerMillion: 3, outputPerMillion: 15 }, "antigravityAgent/gemini-4-argon": { inputPerMillion: 2, outputPerMillion: 10 } };
-    for (const model of ["gemini-4-neon", "gemini-4-neon-high", "gemini-pro-orchestrator-neon"]) {
-      expect(estimatePriceFor({ driverKind: "antigravityAgent", model }, operator), model).toEqual({ inputPerMillion: 3, outputPerMillion: 15 });
-    }
-    expect(estimatePriceFor({ driverKind: "antigravityAgent", model: "gemini-pro-orchestrator-g1-pro" }, operator)?.inputPerMillion).toBe(2);
-    expect(estimatePriceFor({ driverKind: "antigravityAgent", model: "gemini-3.8-flash-extra-low" }, null)).toEqual(listPriceFor("gemini-3.8-flash"));
-    expect(estimatePriceFor({ driverKind: "acp", model: "gemini-4-neon-high" }, operator)).toBeNull();
-  });
-
-  it("prices a dsh turn by the model its provider serves", () => {
-    const tagged = "ollama-cloud/deepseek-v4.1-flash:1017";
-    for (const model of ["deepseek-official/deepseek-flash", "deepseek-official/deepseek-v4-flash"]) {
-      expect(estimatePriceFor({ driverKind: "deepseekAgent", model }, null), model).toEqual(listPriceFor("deepseek-flash"));
-    }
-    // Ollama Cloud and CommandCode bill their own way: unpriced unless the operator sets a price for the model.
-    for (const model of [tagged, "commandcode/deepseek/deepseek-v4.1-flash"]) {
-      expect(estimatePriceFor({ driverKind: "deepseekAgent", model }, null), model).toBeNull();
-    }
-    expect(estimatePriceFor({ driverKind: "deepseekAgent", model: tagged }, { "deepseek-v4.1-flash": { inputPerMillion: 1, outputPerMillion: 2 } }))
-      .toEqual({ inputPerMillion: 1, outputPerMillion: 2 });
-    expect(estimatePriceFor({ driverKind: "deepseekAgent", model: "deepseek-official/deepseek-v4-pro" }, null)).toEqual(listPriceFor("deepseek-v4-pro"));
-    expect(estimatePriceFor({ driverKind: "deepseekAgent", model: "ollama-cloud/qwen3-coder:480b" }, null)).toBeNull();
-    expect(estimatePriceFor({ driverKind: "openai-compat", model: tagged }, null)).toBeNull();
-    expect(estimatePriceFor({ driverKind: "commandCodeAgent", model: "deepseek/deepseek-v4.1-flash" }, null)).toBeNull();
-  });
-
-  it("books a dsh turn at the fresh input, cached input and output rates", () => {
-    const turn = { driverKind: "deepseekAgent", model: "deepseek-official/deepseek-flash", input: 1_000_000, cachedInput: 400_000, output: 100_000, costUsd: null };
-    expect(ledgerCost(turn, null)).toEqual({ costUsd: expect.closeTo(0.6 * 0.3 + 0.4 * 0.006 + 0.1 * 1.2, 9), costSource: "estimated" });
-  });
-
   it("books an unpriced model as unpriced, not as free", () => {
     expect(ledgerCost({ driverKind: "kimiAgent", model: "fake-model", input: 5000, output: 100, costUsd: null }, null)).toEqual({ costUsd: null });
     expect(ledgerCost({ driverKind: "codex", model: "gpt-5.3-codex-spark", input: 5000, output: 100, costUsd: undefined }, { "claude-sonnet-5": { inputPerMillion: 1, outputPerMillion: 1 } })).toEqual({ costUsd: null });

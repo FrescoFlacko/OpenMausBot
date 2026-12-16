@@ -12,11 +12,11 @@ const ARROW = " → ";
 
 describe("places", () => {
   it("name a place by its path, with when only Advanced mode or one kind of place shows it", () => {
-    expect(placePath("keys")).toBe("Settings → AI → Other services");
+    expect(placePath("keys")).toBe("Settings → AI → Other services (not in this build of the app: no page shows it)");
     expect(placePath("language")).toBe("Settings → General → Language (in Simple mode it is at Settings → This app → Language)");
     expect(placePath("send-key")).toBe("Settings → General → Send messages with (shown in Advanced mode; the switch is at the bottom of Settings)");
     expect(placesList()).not.toContain("appearance.advanced");
-    expect(placePath("wifi")).toMatch(/\(only in the desktop app, on this computer's own page\)$/);
+    expect(placePath("copy-to-cloud")).toMatch(/^Settings → Import & export → Copy to My Cloud \(only in the desktop app, on this computer's own page;/);
     // The move to My Cloud is a switch only someone with a My Cloud sees: a bot never sends a Team plan's owner to it.
     expect(placePath("move")).toMatch(/^Settings → Import & export → Move to My Cloud \(only in the desktop app, on this computer's own page; it is the switch "Keep this computer's bots on this computer", shown only with a My Cloud of the person's own;/);
     expect(placePath("move")).toContain("A Team plan's Cloud is a team, not My Cloud: there is no one-step move into it, and this computer's bots stay and keep working here.");
@@ -24,16 +24,21 @@ describe("places", () => {
   });
 
   it("find a place by the person's words", () => {
-    expect(findPlaces("api key")[0]).toBe("Settings → AI → Other services");
-    expect(findPlaces("pair my phone")[0]).toMatch(/^Settings → Devices/);
+    expect(findPlaces("github copilot")[0]).toBe("Settings → AI");
     expect(findPlaces("connect gmail")[0]).toMatch(/^the Apps panel/);
     expect(findPlaces("zz")).toEqual([]);
   });
 
-  it("list every place after how Settings opens", () => {
+  it("list every place a page shows, after how Settings opens", () => {
     const lines = placesList().split("\n");
     expect(lines[0]).toMatch(/^Settings opens from/);
-    expect(lines).toHaveLength(SETTINGS_PLACES.length + 1);
+    expect(lines).toHaveLength(SETTINGS_PLACES.filter((place: SettingsPlace) => !place.hidden).length + 1);
+  });
+
+  it("never offer a place no page shows in this build", () => {
+    expect(placesList()).not.toMatch(/Settings → (?:Devices|Vault|People|Installations|Your account|Plan & billing|Voice)\b/);
+    expect(findPlaces("pair my phone").join("\n")).not.toContain("Settings → Devices");
+    expect(findPlaces("password").join("\n")).not.toContain("Settings → Vault");
   });
 });
 

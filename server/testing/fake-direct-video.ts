@@ -1,4 +1,4 @@
-import { FETCH_LIMIT_MS } from "../drivers/openai-chat-fetch.ts";
+import { FETCH_LIMIT_MS } from "../fetch-past-limit.ts";
 
 /** Gemini's and xAI's video APIs as their docs describe them, answered in process: no request leaves the test. */
 export type FakeDirectStep =

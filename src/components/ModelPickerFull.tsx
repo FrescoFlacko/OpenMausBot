@@ -1,14 +1,13 @@
 import { Check, KeyRound, Plus, Search } from "lucide-react";
 import { FavoriteStar } from "./FavoriteStar";
 import type { InstanceInfo } from "@/state/store";
-import { engineDisplayName, isClaudeAccount, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail, type SignInFamily } from "@/lib/engine-rail";
+import { engineDisplayName, splitEngineRail } from "@/lib/engine-rail";
 import { modelOptionLabel } from "@/lib/model-label";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { InstanceProviderMark, PresetProviderMark } from "./ProviderIcons";
+import { InstanceProviderMark } from "./ProviderIcons";
 import { hasSavedApiKey, needsCli, needsSignIn } from "./EngineSetup";
 import { MENU_META, MENU_ROW } from "./menu-recipe";
-import { Select } from "./Select";
 
 type ModelOption = InstanceInfo["models"]["options"][number];
 
@@ -107,68 +106,48 @@ export function ModelSearch({ value, onChange, local }: { value: string; onChang
 
 export type RailProvider = {
   instance: InstanceInfo;
-  target: InstanceInfo;
   label: string;
   selected: boolean;
 };
 
-export function railProviders(instances: InstanceInfo[], selectedInstance: InstanceInfo | undefined,
-  claudeInstance: InstanceInfo | undefined, openaiInstance: InstanceInfo | undefined) {
-  const firstOf: Record<SignInFamily, InstanceInfo | undefined> = {
-    claude: instances.find((instance) => isClaudeAccount(instance) && instance.claudeAccount?.isDefault)
-      ?? instances.find(isClaudeAccount),
-    openai: instances.find((instance) => signInFamily(instance) === "openai"),
-  };
-  const opensOn: Record<SignInFamily, InstanceInfo | undefined> = { claude: claudeInstance, openai: openaiInstance };
-  const providers = instances.filter((instance) => {
-    const family = signInFamily(instance);
-    return !family || instance === firstOf[family];
+export function railProviders(instances: InstanceInfo[], selectedInstance: InstanceInfo | undefined) {
+  const entry = (instance: InstanceInfo): RailProvider => ({
+    instance,
+    label: engineDisplayName(instance),
+    selected: instance.instanceId === selectedInstance?.instanceId,
   });
-  const entry = (instance: InstanceInfo): RailProvider => {
-    const family = signInFamily(instance);
-    return {
-      instance,
-      target: family ? opensOn[family] ?? instance : instance,
-      label: family ? SIGN_IN_FAMILY_LABEL[family] : engineDisplayName(instance),
-      selected: family ? signInFamily(selectedInstance) === family : instance.instanceId === selectedInstance?.instanceId,
-    };
-  };
-  const { subscription, api, custom } = splitEngineRail(providers);
+  const { subscription, api, custom } = splitEngineRail(instances);
   return { subscription: subscription.map(entry), api: api.map(entry), custom: custom.map(entry) };
 }
 
 const RAIL_LABEL = "pb-0.5 text-center text-[11px] leading-[14px] text-ink-tertiary";
 
-export function ModelEngineRail({ instances, selectedInstance, claudeInstance, openaiInstance, onSelect, onAddApiKeys, onSetUpGlm, glmSetup }: {
+export function ModelEngineRail({ instances, selectedInstance, onSelect, onAddApiKeys }: {
   instances: InstanceInfo[];
   selectedInstance?: InstanceInfo;
-  claudeInstance?: InstanceInfo;
-  openaiInstance?: InstanceInfo;
   onSelect: (instance: InstanceInfo) => void;
   onAddApiKeys?: () => void;
-  onSetUpGlm?: () => void;
-  glmSetup?: boolean;
 }) {
-  const { subscription, api, custom: local } = railProviders(instances, selectedInstance, claudeInstance, openaiInstance);
-  const railButton = ({ instance, target, selected, label }: RailProvider) => {
-    const attention = needsCli(target) || needsSignIn(target) || Boolean(target.snapshot.update);
-    const managedBy = target.policy ? t("policy.managedBy", { organization: target.policy.organizationName }) : undefined;
+  const { subscription, api, custom: local } = railProviders(instances, selectedInstance);
+  const railButton = ({ instance, selected, label }: RailProvider) => {
+    const attention = needsCli(instance) || needsSignIn(instance) || Boolean(instance.snapshot.update);
+    const managedBy = instance.policy ? t("policy.managedBy", { organization: instance.policy.organizationName }) : undefined;
     return (
       <button
         type="button"
         key={instance.instanceId}
-        onClick={() => onSelect(target)}
+        onClick={() => onSelect(instance)}
         aria-label={managedBy ? `${label} · ${managedBy}` : label}
         aria-pressed={selected}
-        title={`${label} · ${managedBy ?? engineStatus(target)}`}
+        title={`${label} · ${managedBy ?? engineStatus(instance)}`}
         className={cn(
           "group relative flex size-9 shrink-0 items-center justify-center rounded-[8px]",
           selected ? "bg-ink/[0.08]" : "hover:bg-ink/[0.06]",
           managedBy && "opacity-40",
         )}
       >
-        <InstanceProviderMark instance={target} size={18} subtle={!selected} />
-        {target.access === "api" && (
+        <InstanceProviderMark instance={instance} size={18} subtle={!selected} />
+        {instance.access === "api" && (
           <span data-rail-key-badge className="absolute bottom-0 left-0 flex size-3.5 items-center justify-center rounded-full bg-menu text-ink-secondary">
             <KeyRound size={9} aria-hidden="true" />
           </span>
@@ -181,15 +160,8 @@ export function ModelEngineRail({ instances, selectedInstance, claudeInstance, o
     <div className="flex w-14 shrink-0 flex-col gap-1 overflow-y-auto border-r-[0.5px] border-ink/10 p-2">
       {subscription.length > 0 && <div className={cn(RAIL_LABEL, "pt-0.5")}>{t("model.rail.cloud")}</div>}
       {subscription.map(railButton)}
-      {(api.length > 0 || onAddApiKeys || onSetUpGlm) && <div className={cn(RAIL_LABEL, subscription.length > 0 ? "pt-2" : "pt-0.5")}>{t("model.rail.apiKeys")}</div>}
+      {(api.length > 0 || onAddApiKeys) && <div className={cn(RAIL_LABEL, subscription.length > 0 ? "pt-2" : "pt-0.5")}>{t("model.rail.apiKeys")}</div>}
       {api.map(railButton)}
-      {onSetUpGlm && (
-        <button type="button" data-model-glm-setup onClick={onSetUpGlm} aria-pressed={glmSetup}
-          aria-label={t("apiInstances.glmSetup")} title={t("apiInstances.glmSetup")}
-          className={cn("flex size-9 shrink-0 items-center justify-center rounded-[8px] text-ink", glmSetup ? "bg-ink/[0.08]" : "hover:bg-ink/[0.06]")}>
-          <PresetProviderMark preset="zai" size={18} />
-        </button>
-      )}
       {onAddApiKeys && (
         <button
           type="button"
@@ -208,24 +180,3 @@ export function ModelEngineRail({ instances, selectedInstance, claudeInstance, o
   );
 }
 
-export function ClaudeAccountSelect({ accounts, selectedId, onSelect }: {
-  accounts: InstanceInfo[];
-  selectedId: string;
-  onSelect: (instance: InstanceInfo) => void;
-}) {
-  return (
-    <label className="mt-2 flex min-w-0 items-center gap-2 text-[12px] leading-4 text-ink-secondary">
-      <span>{t("model.account")}:</span>
-      <Select size="sm" variant="quiet" className="flex-1"
-        aria-label={t("model.account")}
-        value={selectedId}
-        onChange={(event) => {
-          const account = accounts.find((instance) => instance.instanceId === event.target.value);
-          if (account) onSelect(account);
-        }}
-      >
-        {accounts.map((account) => <option key={account.instanceId} value={account.instanceId}>{engineDisplayName(account)}</option>)}
-      </Select>
-    </label>
-  );
-}

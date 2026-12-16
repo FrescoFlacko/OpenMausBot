@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { EXCERPT_SUMMARY_HEADER } from "../shared/wire.ts";
 import { deterministicSummary, draftSummary, foldPoint, summaryPrompt } from "./compaction-summary.ts";
 import { MAX_SUMMARY_BYTES, selectReplay, type CompactionRecord, type ReplayEntry } from "./context-rebuild.ts";
-import { createSideJobs, type SideJobInstance, type SideJobsDeps } from "./side-jobs.ts";
+import { createSideJobs, type SideJobInstance } from "./side-jobs.ts";
 
 const history: ReplayEntry[] = [
   { id: "1", role: "user", text: "Deploy release" },
@@ -125,64 +125,36 @@ it("bounds model output without losing the latest source correction", async () =
   expect(result).toContain("Cancel deployment");
 });
 
-// Codex: its own background call is never used while a turn waits.
-function helperWriter(write: NonNullable<SideJobInstance["generateText"]>, helper: { instanceId: string } | null = { instanceId: "helper" }) {
-  const booked: Array<Parameters<SideJobsDeps["book"]>[0]> = [];
-  const engines: Record<string, SideJobInstance> = {
-    codex: {
-      instanceId: "codex", driverKind: "codex", enabled: true, models: { default: "", options: [] }, adapter: { capabilities: { agentsMcp: true } },
-      generateMemoryText: async () => { throw new Error("Codex's background call must never write the summary"); },
-    },
-    helper: { instanceId: "helper", driverKind: "claudeAgent", enabled: true, models: { default: "", options: [] }, adapter: { capabilities: { agentsMcp: true } }, generateText: write },
-  };
+function textCallFor(engine: SideJobInstance) {
   const jobs = createSideJobs({
-    bot: () => ({ id: "b1", name: "Scout", threadId: "main", modelSelection: { instanceId: "codex" } }),
-    instance: (id) => engines[id] ?? null,
+    bot: () => ({ id: "b1", name: "Scout", threadId: "main", modelSelection: { instanceId: engine.instanceId } }),
+    instance: (id) => id === engine.instanceId ? engine : null,
     refusal: () => undefined,
-    helper: () => helper,
     smallModels: { refused: () => new Set(), remember: () => {} },
     assertWithinBudget: () => {},
-    book: (row) => booked.push(row),
+    book: () => {},
   });
-  return { generateText: jobs.text("compaction", "b1")?.generateText, booked };
+  return jobs.text("compaction", "b1")?.generateText;
 }
 
-it("is written by the helper model for a bot whose engine has no text call, and booked to the helper", async () => {
-  const prompts: string[] = [];
-  const { generateText, booked } = helperWriter(async (prompt, options) => {
-    prompts.push(prompt);
-    options?.onUsage?.({ model: "claude-haiku-4-5", input: 900, output: 80, costUsd: 0.001 });
-    return "The person cancelled the deployment and asked for tests only.";
-  });
-  const summary = await draftSummary(history, { signal: new AbortController().signal, generateText });
-  expect(summary).toContain("Model-written historical summary (may be incomplete):\nThe person cancelled the deployment");
-  expect(summary).toContain("Cancel deployment");
-  expect(prompts).toEqual([summaryPrompt(history)]);
-  expect(booked).toEqual([expect.objectContaining({ botId: "b1", instanceId: "helper", driverKind: "claudeAgent", model: "claude-haiku-4-5", trigger: { kind: "helper", botId: "b1", job: "compaction" } })]);
-});
-
-it("keeps the excerpt summary for that bot while no helper is set", async () => {
-  const write = vi.fn(async () => "never asked");
-  const { generateText } = helperWriter(write, null);
+it("keeps the excerpt summary for a bot whose engine has no text call", async () => {
+  const generateText = textCallFor({ instanceId: "copilot", driverKind: "copilotAgent", enabled: true, models: { default: "", options: [] }, adapter: { capabilities: { agentsMcp: true } } });
   expect(generateText).toBeUndefined();
   expect(await draftSummary(history, { signal: new AbortController().signal, generateText })).toBe(deterministicSummary(history));
-  expect(write).not.toHaveBeenCalled();
 });
 
-it("falls back to the excerpt summary, without failing the turn, when the helper throws or hangs", async () => {
-  const failing = helperWriter(async () => { throw new Error("503 from the helper's provider"); });
-  expect(await draftSummary(history, { signal: new AbortController().signal, generateText: failing.generateText })).toBe(deterministicSummary(history));
+it("falls back to the excerpt summary, without failing the turn, when the model throws or hangs", async () => {
+  expect(await draftSummary(history, { signal: new AbortController().signal, generateText: async () => { throw new Error("503 from the provider"); } })).toBe(deterministicSummary(history));
 
   let aborted = false;
-  const hanging = helperWriter((_prompt, options) => new Promise<string>((_resolve, reject) => {
+  const hanging = (_prompt: string, options?: { signal?: AbortSignal }) => new Promise<string>((_resolve, reject) => {
     options!.signal!.addEventListener("abort", () => {
       aborted = true;
       reject(options!.signal!.reason);
     }, { once: true });
-  }));
-  expect(await draftSummary(history, { signal: new AbortController().signal, generateText: hanging.generateText, timeoutMs: 20 })).toBe(deterministicSummary(history));
+  });
+  expect(await draftSummary(history, { signal: new AbortController().signal, generateText: hanging, timeoutMs: 20 })).toBe(deterministicSummary(history));
   expect(aborted).toBe(true);
-  expect(hanging.booked).toEqual([]);
 });
 
 it("says it is summarizing from the start of a summary until it is written, failed or stopped", async () => {

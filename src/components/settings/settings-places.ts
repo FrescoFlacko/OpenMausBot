@@ -31,11 +31,16 @@ const KINDS: ReadonlyArray<{ only: string; ctx: Partial<SettingsContext> }> = [
   { only: "the Mac app on Apple silicon, on this computer's own page", ctx: { voice: true } },
 ];
 
-function onlyOn(shows: (ctx: SettingsContext) => boolean): string | undefined {
+/** Where it shows: everywhere (`{}`), on one kind of place (`only`), or on none (`hidden`). */
+function shownOn(shows: (ctx: SettingsContext) => boolean): { only?: string; hidden?: true } {
   const seen = (Object.keys(SEEN) as Array<keyof typeof SEEN>).filter((name) => shows(fullContext(SEEN[name])));
-  if (seen.length === 3) return undefined;
-  if (seen.length) return SEEN_ON[seen.join(",")] ?? undefined;
-  return KINDS.find(({ ctx }) => shows(fullContext(ctx)))?.only;
+  if (seen.length === 3) return {};
+  if (seen.length) {
+    const only = SEEN_ON[seen.join(",")];
+    return only ? { only } : {};
+  }
+  const kind = KINDS.find(({ ctx }) => shows(fullContext(ctx)));
+  return kind ? { only: kind.only } : { hidden: true };
 }
 
 function fill(text: string): string {
@@ -52,10 +57,9 @@ export function buildSettingsPlaces(labels: Readonly<Record<string, string>>): S
   const pagePath = (page: SettingsPage) => `Settings${ARROW}${IDENTITY_PAGE[page.id] ?? label(page.labelKey)}`;
   const places: SettingsPlace[] = [];
   for (const page of SETTINGS_PAGES) {
-    const only = onlyOn(page.when);
     places.push({
       id: `page:${page.id}`, path: pagePath(page), words: page.synonyms,
-      ...(ADVANCED_PAGES.includes(page.id) ? { advanced: true as const } : {}), ...(only ? { only } : {}),
+      ...(ADVANCED_PAGES.includes(page.id) ? { advanced: true as const } : {}), ...shownOn(page.when),
     });
   }
   for (const entry of SETTINGS_INDEX) {
@@ -69,10 +73,10 @@ export function buildSettingsPlaces(labels: Readonly<Record<string, string>>): S
     const path = [pagePath(page), ...(section ? [section] : []), ...(own !== label(page.labelKey) ? [own] : [])].join(ARROW);
     const advanced = Boolean(entry.advanced) || ADVANCED_PAGES.includes(entry.page);
     const simple = entry.simple ? [pagePath(pageById(entry.simple.page)), own].join(ARROW) : undefined;
-    const only = onlyOn((ctx) => page.when(ctx) && (entry.when?.(ctx) ?? true));
     places.push({
       id: entry.id, path, words: [...new Set([...(entry.topFor ?? []), ...(entry.synonyms ?? [])])],
-      ...(advanced ? { advanced: true as const } : {}), ...(simple ? { simplePath: simple } : {}), ...(only ? { only } : {}), ...(entry.note ? { note: entry.note } : {}),
+      ...(advanced ? { advanced: true as const } : {}), ...(simple ? { simplePath: simple } : {}),
+      ...shownOn((ctx) => page.when(ctx) && (entry.when?.(ctx) ?? true)), ...(entry.note ? { note: entry.note } : {}),
     });
   }
   places.push(
@@ -88,8 +92,8 @@ export function settingsPlacesFile(labels: Readonly<Record<string, string>>): st
     "// Written by scripts/gen-settings-places.ts from Settings' own index and the English catalog; edit those, then run it.",
     "",
     "/** A real place in Settings, as the person reads it in English. `advanced`: only Advanced mode shows it; `simplePath`:",
-    " * where Simple mode shows it instead. `only`: the one kind of place or app it shows on. `note`: what it is and the state",
-    " * it depends on, said with the path. */",
+    " * where Simple mode shows it instead. `only`: the one kind of place or app it shows on. `hidden`: no place shows it in",
+    " * this build. `note`: what it is and the state it depends on, said with the path. */",
     "export interface SettingsPlace {",
     "  id: string;",
     "  path: string;",
@@ -97,6 +101,7 @@ export function settingsPlacesFile(labels: Readonly<Record<string, string>>): st
     "  advanced?: true;",
     "  simplePath?: string;",
     "  only?: string;",
+    "  hidden?: true;",
     "  note?: string;",
     "}",
     "",

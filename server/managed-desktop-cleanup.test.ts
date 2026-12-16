@@ -302,7 +302,7 @@ function reloadFixture() {
   const toolTurnMessages = createToolTurnMessages();
   const context = vm.createContext({
     providerFleetReloading: false, providerInstancesChanging: new Set<string>(), toolTurnMessages,
-    providerConfigs: () => configs, changedInstanceIds, engineLaunches: (launched: typeof configs) => engineLaunches(launched, {}),
+    providerConfigs: () => configs, changedInstanceIds, engineLaunches: (launched: typeof configs) => engineLaunches(launched),
     decorateHostedProvider: undefined,
     internalCapabilities: capabilities, sessionCredentials: bearers,
     revokeEarlierTurnCapabilities: (threadId: string) => {
@@ -349,7 +349,7 @@ function reloadFixture() {
   const save = (next: typeof configs) => {
     const before = configs;
     configs = next;
-    return context.reloadProviders(engineLaunches(before, {})) as Promise<void>;
+    return context.reloadProviders(engineLaunches(before)) as Promise<void>;
   };
   const held = () => Object.fromEntries([...bearers].map(([threadId, slots]) => [threadId, [...slots.keys()]]));
   return { threads, log, settled, revoked, forgotten, held, save, configs: () => configs, context, toolTurnMessages };

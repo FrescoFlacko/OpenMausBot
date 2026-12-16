@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { boxUploadsDir, planBox } from "./bot-box/plan.ts";
 import { attachmentsForBox } from "./box-attachments.ts";
 import { extractTurnImages } from "./turn-images.ts";
-import { codexImageInputs } from "./drivers/codex-images.ts";
 
 describe("attachmentsForBox", () => {
   let root: string, dataDir: string, uploads: string, cwd: string, shown: string;
@@ -50,7 +49,7 @@ describe("attachmentsForBox", () => {
 
     expect(file).toBe(boxed ? join(shown, name) : upload);
     expect(execFileSync(process.execPath, ["-e", "process.stdout.write(require('node:fs').readFileSync(process.argv[1]))", file!])).toEqual(bytes);
-    expect(await codexImageInputs(extracted.images)).toEqual([{ type: "image", url: `data:image/png;base64,${bytes.toString("base64")}` }]);
+    expect(extracted.images).toHaveLength(1);
     expect(existsSync(join(shown, "other-conversation.png"))).toBe(false);
     expect(existsSync(join(boxUploadsDir(dataDir, "bot", "other"), name))).toBe(false);
     expect(extractTurnImages(extracted.text, { attachmentsDir: uploads }).images).toEqual([]);

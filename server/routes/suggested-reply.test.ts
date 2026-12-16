@@ -6,7 +6,7 @@ import type { ModelCatalog, TextGenerationOptions } from "../contracts.ts";
 import { createJobSlots } from "../job-slots.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createSideJobs, type SideJobBot, type SideJobInstance, type SideJobsDeps } from "../side-jobs.ts";
-import { lightModelFor } from "../suggested-reply/light-model.ts";
+import { lightModelFor, type LightModel, type LightModelEngine } from "../suggested-reply/light-model.ts";
 import { createSuggestedReplyRoutes, type SuggestedReplyDeps } from "./suggested-reply.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
@@ -29,6 +29,12 @@ function request(body: unknown, path = "/api/suggested-reply", method = "POST") 
   return { context, sent, res };
 }
 
+/** An engine with a small model to suggest on: its Haiku. */
+const haiku = (engine: LightModelEngine): LightModel | null => {
+  const small = engine.models.options.find((option) => option.id.includes("haiku"));
+  return small ? { model: small.id, call: "text" } : null;
+};
+
 type Call = { prompt: string; options?: TextGenerationOptions; via: "text" | "background" };
 
 function engine(instanceId: string, driverKind: string, models: ModelCatalog, answer = "Send it to Priya too") {
@@ -46,8 +52,8 @@ function sideJobs(instances: SideJobInstance[], over: Partial<SideJobsDeps> = {}
   const bots = new Map<string, SideJobBot>(instances.map((one) => [one.instanceId, { id: one.instanceId, name: one.instanceId, threadId: "t", modelSelection: { instanceId: one.instanceId, model: one.models.default } }]));
   const jobs = createSideJobs({
     bot: (id) => bots.get(id), instance: (id) => instances.find((one) => one.instanceId === id), refusal: () => undefined,
-    helper: () => ({ instanceId: "helper" }), smallModels: { refused: () => new Set(), remember: () => {} },
-    assertWithinBudget: () => {}, book: (row) => { booked.push(row); }, slots: createJobSlots(2), lightModel: lightModelFor, ...over,
+    smallModels: { refused: () => new Set(), remember: () => {} },
+    assertWithinBudget: () => {}, book: (row) => { booked.push(row); }, slots: createJobSlots(2), lightModel: haiku, ...over,
   });
   return { jobs, booked };
 }
@@ -72,13 +78,13 @@ describe("POST /api/suggested-reply", () => {
     expect(call!.prompt).not.toContain("SECRET-OLDER");
   });
 
-  it("runs Codex's background call pinned to its small model, never the bot's own", async () => {
-    const codex = engine("codex", "codex", { default: "gpt-6", options: [{ id: "gpt-6", label: "GPT-6" }, { id: "gpt-6-luna", label: "Luna" }] });
-    const { jobs } = sideJobs([codex.instance]);
-    const { context, sent } = request({ botId: "codex", threadId: "t", after: "b1" });
+  it("is off for GitHub Copilot, which bills each prompt", async () => {
+    const copilot = engine("copilot", "copilotAgent", { default: "claude-haiku-5-5", options: [{ id: "claude-haiku-5-5", label: "Haiku" }] });
+    const { jobs } = sideJobs([copilot.instance], { lightModel: lightModelFor });
+    const { context, sent } = request({ botId: "copilot", threadId: "t", after: "b1" });
     await createSuggestedReplyRoutes(deps(jobs))(context);
-    expect(sent.body).toEqual({ text: "Send it to Priya too" });
-    expect(codex.calls[0]).toMatchObject({ via: "background", options: { model: "gpt-6-luna", fallback: { model: "gpt-6-luna" } } });
+    expect(sent.body).toEqual({ text: null });
+    expect(copilot.calls).toHaveLength(0);
   });
 
   it("is off, with no call and no helper, for an engine without a small model", async () => {

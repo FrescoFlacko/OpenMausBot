@@ -29,20 +29,19 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { FailedTurnRow } = await import("./FailedTurnRow");
 
-const claude = (snapshot: Partial<InstanceInfo["snapshot"]>): InstanceInfo => ({
-  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude",
+const copilot = (snapshot: Partial<InstanceInfo["snapshot"]>): InstanceInfo => ({
+  instanceId: "githubCopilot", driverKind: "copilotAgent", displayName: "Copilot",
   snapshot: { state: "available", ...snapshot } as InstanceInfo["snapshot"],
-  install: { command: { darwin: "x", linux: "x", win32: "x" }, signInCommand: "claude /login", server: { package: "@anthropic-ai/claude-code" } },
-  authentication: { method: "paste-code" },
-  models: { default: "sonnet", options: [] },
+  install: { command: { darwin: "x", linux: "x", win32: "x" }, signInCommand: "copilot login", server: { package: "@github/copilot" } },
+  models: { default: "auto", options: [] },
 } as InstanceInfo);
-const signedOut = claude({ authenticated: false });
-const signedIn = claude({ authenticated: true });
-const notRead = claude({ unverified: true });
+const signedOut = copilot({ authenticated: false });
+const signedIn = copilot({ authenticated: true });
+const notRead = copilot({ unverified: true });
 /** The row a Cloud stores (server/host/cloud-sign-in-rows.ts). */
 const refused = (resends = false): NonNullable<Message["tool"]> => failedTurnTool(
-  resends ? "Claude isn't signed in on My Cloud yet. Once you sign in, your message is sent again by itself." : "Claude isn't signed in on My Cloud yet.",
-  { setup: true, text: { key: resends ? CLOUD_NOT_SIGNED_IN.resends : CLOUD_NOT_SIGNED_IN.plain, params: { name: "Claude" } } },
+  resends ? "Copilot isn't signed in on My Cloud yet. Once you sign in, your message is sent again by itself." : "Copilot isn't signed in on My Cloud yet.",
+  { setup: true, text: { key: resends ? CLOUD_NOT_SIGNED_IN.resends : CLOUD_NOT_SIGNED_IN.plain, params: { name: "Copilot" } } },
 );
 
 function show(tool: NonNullable<Message["tool"]>, engine: InstanceInfo | undefined, botId = "scout", onRetry: (() => void) | undefined = vi.fn()) {
@@ -59,8 +58,8 @@ beforeEach(() => {
 describe("a Cloud's failed turn whose AI isn't signed in there", () => {
   it("says so on the Cloud's page, with the sign-in itself below and no Retry", () => {
     const { html, headline, buttons } = show(refused(), signedOut);
-    expect(headline).toBe("Claude isn&#x27;t signed in on My Cloud yet. Sign in below, then send your message again.");
-    expect(buttons).toContain("Open Claude sign-in");
+    expect(headline).toBe("Copilot isn&#x27;t signed in on My Cloud yet. Sign in below, then send your message again.");
+    expect(buttons).toContain("Copy command");
     expect(buttons).not.toContain("Retry");
     expect(html).toContain('data-error-row="current"');
     expect(html).not.toContain("data-limit-row");
@@ -68,36 +67,36 @@ describe("a Cloud's failed turn whose AI isn't signed in there", () => {
 
   it("says the message goes again by itself while the Cloud holds it", () => {
     const { headline, buttons } = show(refused(true), signedOut);
-    expect(headline).toBe("Claude isn&#x27;t signed in on My Cloud yet. Once you sign in, your message is sent again by itself.");
-    expect(buttons).toContain("Open Claude sign-in");
+    expect(headline).toBe("Copilot isn&#x27;t signed in on My Cloud yet. Once you sign in, your message is sent again by itself.");
+    expect(buttons).toContain("Copy command");
     expect(buttons).not.toContain("Retry");
   });
 
   it("offers Sign in, not only Retry, while the AI's status is not known yet", () => {
     for (const engine of [notRead, undefined]) {
       const { headline, buttons } = show(refused(), engine);
-      expect(headline).toBe("Claude isn&#x27;t signed in on My Cloud yet. Sign in below, then send your message again.");
+      expect(headline).toBe("Copilot isn&#x27;t signed in on My Cloud yet. Sign in below, then send your message again.");
       expect(buttons).toEqual(["Sign in"]);
     }
   });
 
   it("keeps Retry once the AI is signed in, also where the Cloud said it sends the message again, in case it has not yet", () => {
     const plain = show(refused(), signedIn);
-    expect(plain.headline).toBe("Claude isn&#x27;t signed in on My Cloud yet.");
+    expect(plain.headline).toBe("Copilot isn&#x27;t signed in on My Cloud yet.");
     expect(plain.buttons).toEqual(["Retry"]);
     expect(show(refused(true), signedIn).buttons).toEqual(["Retry"]);
   });
 
   it("names a Team Cloud by its own name", () => {
     const team = (resends: boolean): NonNullable<Message["tool"]> => failedTurnTool(
-      resends ? "Claude isn't signed in on Northwind yet. Once you sign in, your message is sent again by itself." : "Claude isn't signed in on Northwind yet.",
-      { setup: true, text: { key: resends ? "chat.notice.teamCloudNotSignedInResends" : "chat.notice.teamCloudNotSignedIn", params: { name: "Claude", team: "Northwind" } } },
+      resends ? "Copilot isn't signed in on Northwind yet. Once you sign in, your message is sent again by itself." : "Copilot isn't signed in on Northwind yet.",
+      { setup: true, text: { key: resends ? "chat.notice.teamCloudNotSignedInResends" : "chat.notice.teamCloudNotSignedIn", params: { name: "Copilot", team: "Northwind" } } },
     );
-    expect(show(team(false), signedOut).headline).toBe("Claude isn&#x27;t signed in on Northwind yet. Sign in below, then send your message again.");
-    expect(show(team(true), signedOut).headline).toBe("Claude isn&#x27;t signed in on Northwind yet. Once you sign in, your message is sent again by itself.");
-    expect(show(team(false), signedIn).headline).toBe("Claude isn&#x27;t signed in on Northwind yet.");
+    expect(show(team(false), signedOut).headline).toBe("Copilot isn&#x27;t signed in on Northwind yet. Sign in below, then send your message again.");
+    expect(show(team(true), signedOut).headline).toBe("Copilot isn&#x27;t signed in on Northwind yet. Once you sign in, your message is sent again by itself.");
+    expect(show(team(false), signedIn).headline).toBe("Copilot isn&#x27;t signed in on Northwind yet.");
     const past = renderToStaticMarkup(createElement(FailedTurnRow, { tool: team(true), engine: signedOut, botId: "scout", threadId: "thread-scout", quiet: true }));
-    expect(past).toContain(">Claude isn&#x27;t signed in on Northwind yet.</span>");
+    expect(past).toContain(">Copilot isn&#x27;t signed in on Northwind yet.</span>");
     for (const tool of [team(false), team(true)]) expect(renderToStaticMarkup(createElement(FailedTurnRow, { tool, engine: signedOut, botId: "scout" }))).not.toContain("My Cloud");
   });
 });
@@ -105,7 +104,7 @@ describe("a Cloud's failed turn whose AI isn't signed in there", () => {
 describe("a Cloud sign-in row a later message came after", () => {
   it("no longer promises its message goes again by itself", () => {
     const html = renderToStaticMarkup(createElement(FailedTurnRow, { tool: refused(true), engine: signedOut, botId: "scout", threadId: "thread-scout", quiet: true }));
-    expect(html).toContain(">Claude isn&#x27;t signed in on My Cloud yet.</span>");
+    expect(html).toContain(">Copilot isn&#x27;t signed in on My Cloud yet.</span>");
     expect(html).not.toContain("sent again by itself</span>");
     expect(html).toContain('data-error-row="past"');
   });
@@ -115,9 +114,9 @@ describe("a My Cloud bot's failed turn opened in place on the computer's page", 
   it("points at My Cloud and never at this computer's own sign-in", () => {
     for (const tool of [refused(), refused(true)]) {
       const { headline, buttons, html } = show(tool, signedOut, "cloud:scout");
-      expect(headline).toBe("Claude isn&#x27;t signed in on My Cloud yet.");
+      expect(headline).toBe("Copilot isn&#x27;t signed in on My Cloud yet.");
       expect(buttons).toEqual(["Open on My Cloud"]);
-      expect(html).not.toContain("Open Claude sign-in");
+      expect(html).not.toContain("Copy command");
     }
   });
 
@@ -142,8 +141,8 @@ describe("what keeps today's words", () => {
 
   it("the computer's own bots", () => {
     const { headline, buttons } = show(failedTurnTool("Not logged in · Please run /login", { setup: true }), signedOut);
-    expect(headline).toBe("Claude isn&#x27;t signed in yet. Sign in below, then send your message again.");
-    expect(buttons).toContain("Open Claude sign-in");
+    expect(headline).toBe("Copilot isn&#x27;t signed in yet. Sign in below, then send your message again.");
+    expect(buttons).toContain("Copy command");
   });
 });
 
@@ -158,9 +157,6 @@ describe("a usage limit's row", () => {
     expect(calm.html).toContain("border-hairline/40 bg-panel text-ink-secondary");
     expect(calm.html).not.toContain("bg-danger/10");
     expect(show(failedTurnTool("Something broke", { limitResetsAt: Date.now() + 60_000 }), signedIn).html).toContain("data-limit-row");
-    for (const words of ["Your ClinePass allowance has run out. This is Cline's limit, not your MausBot plan. Wait for it to reset, or pick a free Cline model or another AI.", "Claude is at its usage limit."]) {
-      expect(show(failedTurnTool(words), signedIn).html, words).toContain("data-limit-row");
-    }
     const red = show(failedTurnTool("no activity for 10 minutes — the turn was stopped"), signedIn);
     expect(red.html).toContain("bg-danger/10");
     expect(red.html).not.toContain("data-limit-row");

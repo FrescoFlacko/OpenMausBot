@@ -30,13 +30,13 @@ const none = { limit: null, spawnFailed: { EAGAIN: 0, EMFILE: 0, ENFILE: 0, ENOM
 
 describe("the process-room record", () => {
   it("counts processes by kind, threads, zombies and open files, and keeps the most of each since start", () => {
-    const list = rows(), buckets = classifyProcesses(list, SERVER, true, new Map([[100, "claudeAgent"], [200, "codex"]]));
+    const list = rows(), buckets = classifyProcesses(list, SERVER, true, new Map([[100, "copilotAgent"], [200, "copilotAgent"]]));
     const health = createProcessHealth({ platform: "linux", pid: SERVER, limits: () => limits(), memoryLimitBytes: () => 4096 * MB, memoryUsedBytes: () => null, peaks: () => ({ pids: 197, memoryBytes: 1530 * MB }), fds: () => 61,
       turns: () => ({ running: 2, queued: 3, longestWaitMs: 41_400, most: 7, queuedEver: 9, starvedEver: 1 }),
       counts: () => ({ limit: 512, spawnFailed: { EAGAIN: 4, EMFILE: 0, ENFILE: 0, ENOMEM: 1, ENOENT: 2, other: 0 }, forceKilled: 3, lateReaped: 5 }) });
     health.sample(list, buckets);
     // agent-browser's daemon is no browser by name: it counts with the commands the server started, and its Chrome as the browser.
-    const now = { procs: 15, threads: 126, zombies: 2, fds: 61, pidsUsed: 126, engines: { claudeAgent: 1, codex: 1 }, browser: 2, mcp: 3, shell: 3, other: 4 };
+    const now = { procs: 15, threads: 126, zombies: 2, fds: 61, pidsUsed: 126, engines: { copilotAgent: 2 }, browser: 2, mcp: 3, shell: 3, other: 4 };
     expect(health.report()).toEqual({
       pid1: "init", reaper: "yes", serverIsPid1: false,
       limits: { pids: 512, memMB: 4096, nproc: "unlimited", shmMB: 64, gate: 512 },
@@ -54,9 +54,9 @@ describe("the process-room record", () => {
     const mac = createProcessHealth({ platform: "darwin", turns: () => quiet, counts: () => none, memoryLimitBytes: () => { throw new Error("not read off Linux"); } });
     expect(mac.report()).toMatchObject({ pid1: "unknown", reaper: "unknown", limits: { pids: "unknown", memMB: "unknown", nproc: "unknown", shmMB: "unknown", gate: "none" }, now: "unknown", peak: "unknown", kernelPeak: { pids: "unknown", memMB: "unknown" } });
     // ps gives macOS no thread counts or states: the processes are counted, the rest stays unknown.
-    const plain = [{ pid: 5, ppid: 1, name: "node", cpuMs: 1, rssBytes: MB, start: "ps:5" }, { pid: 6, ppid: 5, name: "claude", cpuMs: 1, rssBytes: MB, start: "ps:6" }];
+    const plain = [{ pid: 5, ppid: 1, name: "node", cpuMs: 1, rssBytes: MB, start: "ps:5" }, { pid: 6, ppid: 5, name: "copilot", cpuMs: 1, rssBytes: MB, start: "ps:6" }];
     mac.sample(plain, classifyProcesses(plain, 5, true));
-    expect(mac.report().now).toEqual({ procs: 2, threads: "unknown", zombies: "unknown", fds: "unknown", pidsUsed: "unknown", engines: { claudeAgent: 1 }, browser: 0, mcp: 0, shell: 0, other: 0 });
+    expect(mac.report().now).toEqual({ procs: 2, threads: "unknown", zombies: "unknown", fds: "unknown", pidsUsed: "unknown", engines: { copilotAgent: 1 }, browser: 0, mcp: 0, shell: 0, other: 0 });
     const windows = createProcessHealth({ platform: "win32", turns: () => quiet, counts: () => none });
     expect(windows.report()).toMatchObject({ pid1: "unknown", limits: { pids: "unknown", memMB: "unknown" }, now: "unknown", peak: "unknown", turns: { running: 0, queued: 0, most: "none" } });
     expect(processHealthLines(windows.report()).join("\n")).toContain("Now: unknown (no process list on this system)");
