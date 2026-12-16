@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, expect, it } from "vitest";
 
-import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "./agent-browser.ts";
 import { SITE_FILE } from "../../server/host/netlify-sites.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { startFakeAppHosting } from "../../server/testing/fake-app-hosting.ts";
@@ -19,12 +19,12 @@ import { startFakeNetlify } from "../../server/testing/fake-netlify.ts";
 // @ts-expect-error the skill's helper is plain JavaScript with no types
 import { publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { runControlOmb } from "../control-omb.ts";
-import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-omb-ui.ts";
+import { agentBrowser, sessionEnv, type UiHandle } from "./control-omb-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.OMB_UI_E2E === "1";
-const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
+const enabled = forced || Boolean(resolveAgentBrowserBinary({ env: process.env }));
 if (!enabled) console.log("skipping included hosting ui e2e: no agent-browser binary resolves; set OMB_UI_E2E=1 to install the pinned release");
 const LAUNCH_TIMEOUT_MS = forced ? 600_000 : 180_000;
 const HOSTING_TOKEN = "omb_host_included_hosting_ui_token_0123456789abcdef";

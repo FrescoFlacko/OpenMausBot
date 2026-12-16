@@ -31,7 +31,6 @@ it("fills every probe field from the state the quiet check read", () => {
   const exact: Record<string, string> = {
     providerFleetReloading: "providerFleetReloading",
     providerSignIn: "Boolean(providerAuthSessions.active)",
-    browserEngineInstall: "Boolean(browserEngineInstall)",
     routinesTicking: "Boolean(routines?.isTicking)",
     calendarCallsTicking: "Boolean(calendarCalls?.isTicking)",
     botWaitsTicking: "Boolean(botWaits.isTicking)",

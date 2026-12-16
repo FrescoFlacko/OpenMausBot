@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot, InstanceInfo } from "@/state/store";
 import { setLocale, t } from "@/lib/i18n";
-import { askComputerPanelView, rememberComputerPanelOpen, takeComputerPanelBrowserView } from "@/lib/computer-panel-focus";
+import { rememberComputerPanelOpen } from "@/lib/computer-panel-focus";
 
 const fixture = { advanced: true };
 
@@ -220,23 +220,7 @@ describe("Simple mode's computer panel", () => {
     expect(document.activeElement).toBe(document.querySelector("[data-computer-panel-back]"));
   });
 
-  it("moves an open panel to the Browser when something asks for it, and keeps no request for a later open", async () => {
-    await open(makeBot());
-    expect(document.querySelector('[data-computer-panel-back="panel"]')).not.toBeNull();
-    flushSync(() => askComputerPanelView("scout", "browser"));
-    await settle();
-    expect(document.querySelector('[data-testid="browser-switch-row"]')).not.toBeNull();
-    expect(document.querySelector('[data-computer-panel-back="screen"]')).not.toBeNull();
-    expect(takeComputerPanelBrowserView("scout")).toBe(false);
-  });
 
-  it("leaves a request for another bot's panel for that panel's open", async () => {
-    await open(makeBot());
-    flushSync(() => askComputerPanelView("pepper", "browser"));
-    await settle();
-    expect(document.querySelector('[data-testid="browser-switch-row"]')).toBeNull();
-    expect(takeComputerPanelBrowserView("pepper")).toBe(true);
-  });
 });
 
 describe("computer panel close hand-off", () => {

@@ -2,10 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { DEVICE_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUT_MS } from "./harness-budget.ts";
-import { OUTBOUND_HOLD_MS } from "./outbound-hold.ts";
-import { PHONE_RECOVERY } from "./phones/instructions.ts";
-import { PHONE_RECONNECT_WAIT_MS, PHONE_SEND_TIMEOUT_MS } from "./phones/jobs.ts";
+import { HARNESS_PROXY_TIMEOUT_MS } from "./harness-budget.ts";
 import { harnessMcpRequest } from "./harness-mcp-proxy.ts";
 import { definitionBytes } from "./tool-list-budget.ts";
 
@@ -73,32 +70,6 @@ describe("harness MCP capability proxy", () => {
     expect(asSent.result.content[1]).toEqual({ type: "image", data: "jpeg", mimeType: "image/jpeg" });
   });
 
-  it("sends Email calls to their own harness route with the Email instructions", async () => {
-    status = 200;
-    payload = { result: { tools: [{ name: "EMAIL_READ_MESSAGE" }], instructions: "mail" } };
-    await expect(harnessMcpRequest(frame("initialize"), connection("email"))).resolves.toMatchObject({ result: { serverInfo: { name: "openmausbot-email" }, instructions: expect.stringContaining("OpenMausBot holds the password") } });
-    await expect(harnessMcpRequest(frame("tools/list"), connection("email"))).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { tools: [{ name: "EMAIL_READ_MESSAGE" }], instructions: "mail" } });
-    expect(requests.at(-1)).toEqual({ path: "/api/internal/email/mcp", auth: "Bearer scoped-capability", body: { method: "tools/list", params: {} } });
-    status = 401;
-    payload = { error: "the internal turn capability has expired" };
-    const refused = await harnessMcpRequest(frame("tools/call", { name: "EMAIL_SEND_MESSAGE", arguments: {} }), connection("email")) as any;
-    expect(refused.result.isError).toBe(true);
-    expect(refused.result.content[0].text).toContain("look in the Sent folder");
-  });
-
-  it("forwards device calls to /api/internal/device/mcp with the phone recovery text", async () => {
-    status = 200;
-    payload = { result: { tools: [{ name: "phone_send" }] } };
-    await harnessMcpRequest(frame("tools/list"), connection("device"));
-    expect(requests.at(-1)).toEqual({ path: "/api/internal/device/mcp", auth: "Bearer scoped-capability", body: { method: "tools/list", params: {} } });
-    await expect(harnessMcpRequest(frame("initialize"), connection("device"))).resolves.toMatchObject({ result: { instructions: expect.stringContaining("phone") } });
-    status = 503;
-    payload = { error: "no phone is connected" };
-    const refused = await harnessMcpRequest(frame("tools/call", { name: "phone_send", arguments: {} }), connection("device")) as any;
-    expect(refused.result.isError).toBe(true);
-    expect(refused.result.content[0].text).toContain(PHONE_RECOVERY.trim());
-  });
-
   it("sends the cloud computer's calls to its own harness route", async () => {
     status = 200;
     payload = { result: { tools: [{ name: "screenshot" }] } };
@@ -156,14 +127,6 @@ describe("harness MCP capability proxy", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it("reports the device call's own timeout, not the default: the send hold, the send's phone job, the reconnect window and a margin", async () => {
-    expect(DEVICE_PROXY_TIMEOUT_MS).toBe(OUTBOUND_HOLD_MS + PHONE_SEND_TIMEOUT_MS + PHONE_RECONNECT_WAIT_MS + 30_000);
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); }));
-    try {
-      const answer = await harnessMcpRequest(frame("tools/call", { name: "phone_send", arguments: {} }), connection("device")) as { result: { content: Array<{ text: string }> } };
-      expect(answer.result.content[0]!.text).toContain("within 705 seconds");
-    } finally { vi.unstubAllGlobals(); }
-  });
 
   it("fails closed with an MCP tool refusal, but tools/list uses an RPC error", async () => {
     status = 403;

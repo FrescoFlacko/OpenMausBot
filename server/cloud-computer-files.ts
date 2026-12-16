@@ -15,7 +15,7 @@ import { assertBoatNotDeleting, boatAccount, boatErrorMessage, boatFetch } from 
 import type { AppConfig } from "./config.ts";
 import { boatProviderApi } from "./included-services.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "./secret-folder.ts";
-import { isInside, resolveThroughLinks } from "./sentinel/paths.ts";
+import { isInside, resolveThroughLinks } from "./path-inside.ts";
 
 const MiB = 1024 * 1024;
 const COPY_MAX_BYTES = 2 * 1024 * MiB;

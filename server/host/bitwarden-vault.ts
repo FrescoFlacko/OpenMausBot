@@ -6,8 +6,8 @@ import { join } from "node:path";
 
 import { loginUsableBy, type BitwardenCredentials, type BitwardenStatus, type LoginPlace } from "../../shared/logins.ts";
 import type { LinkedSecret } from "../../shared/vault.ts";
-import type { FillCandidate } from "../login-fill.ts";
-import type { VaultProviderFailure } from "../onepassword.ts";
+import type { FillCandidate } from "../login-candidate.ts";
+import type { VaultProviderFailure } from "../vault-failure.ts";
 import { parseTotpKey, totpCode } from "../totp.ts";
 import type { LinkedItem, LinkedValue, VaultProvider } from "../vault/providers.ts";
 import { bitwardenRunner, forgetBitwardenAppData, installBitwardenCli, type BwResult, type BwRun } from "./bitwarden-cli.ts";

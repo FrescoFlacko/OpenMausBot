@@ -13,7 +13,6 @@ const FILE = join(DATA_DIR, "config.json");
 const SECRET = "sk-route-test-hidden-41";
 const desktopMain: RequestAuth = { kind: "loopback", scopes: ["admin"], desktopMain: true };
 const page: RequestAuth = { kind: "loopback", scopes: ["admin"] };
-const phone: RequestAuth = { kind: "loopback", scopes: ["admin"], desktopMain: true, companionDevice: "phone-1" };
 
 beforeEach(() => mkdirSync(DATA_DIR, { recursive: true }));
 afterEach(() => rmSync(FILE, { force: true }));
@@ -57,13 +56,12 @@ it("answers a bad file with 422 and its line, keeps the settings, and never echo
   expect(changed).not.toHaveBeenCalled();
 });
 
-it("refuses a page, a phone, a shared or hosted server and a server the desktop does not run", async () => {
+it("refuses a page, a shared or hosted server and a server the desktop does not run", async () => {
   writeFileSync(FILE, JSON.stringify({ everyBotRules: "Be brief." }));
   const cfg = loadConfig();
   writeFileSync(FILE, JSON.stringify({ everyBotRules: "Be kind." }));
   for (const [auth, place] of [
     [page, { desktopManaged: true, managed: false }],
-    [phone, { desktopManaged: true, managed: false }],
     [{ ...desktopMain, trust: "service" } as RequestAuth, { desktopManaged: true, managed: false }],
     [desktopMain, { desktopManaged: true, managed: true }],
     [desktopMain, { desktopManaged: false, managed: false }],

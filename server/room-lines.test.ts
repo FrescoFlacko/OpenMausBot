@@ -6,10 +6,6 @@ import { finishedWithoutSummaryLine } from "./room-reply.ts";
 import { roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
 import "./server-line-packs.ts";
 import { isServerLine } from "./server-lines.ts";
-import { HARNESS_NOTICE } from "./sentinel/normalize.ts";
-import { toolError } from "./sentinel/detectors/tool-error.ts";
-import { turnStop } from "./sentinel/detectors/turn-stop.ts";
-import type { DetectorConfig, SentinelRecord } from "./sentinel/types.ts";
 
 describe("a room's status rows", () => {
   it("read in the room's language, and in English for a coordinator", () => {
@@ -32,16 +28,3 @@ describe("a room's status rows", () => {
   });
 });
 
-describe("the sentinel reading a German room", () => {
-  const config: DetectorConfig = { queueWaitMs: 300_000, costUsd: 5, retryLoopMin: 3, now: 10_000_000 };
-  // As sentinel/sources.ts reads a status row: a harness notice with the bots' names taken out.
-  const notice = (id: string, text: string): SentinelRecord => ({ type: "tool", id, threadId: "room", at: 1, ok: false, tool: HARNESS_NOTICE, text });
-
-  it("counts a stopped room turn as a timeout, and a held member as no failure", () => {
-    const stopped = notice("m1", roomTurnTimeoutMessage("<bot>", 5, "de"));
-    expect(turnStop.detect([stopped], config).map((one) => one.kind)).toEqual(["turn_timeout"]);
-    expect(toolError.detect([stopped], config)).toEqual([]);
-    expect(toolError.detect([notice("m2", heldMemberLine("<bot>", "de"))], config)).toEqual([]);
-    expect(toolError.detect([notice("m3", "Ein Werkzeug ist abgestürzt")], config)).toHaveLength(1);
-  });
-});

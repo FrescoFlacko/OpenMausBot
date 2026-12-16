@@ -10,25 +10,19 @@ export type ComputerPanelOpen = {
   opener: HTMLElement | null;
   /** The activation came from the keyboard, so the panel takes focus. */
   tabs: boolean;
-  /** Open on the Browser view (the chat's Watch button during a browser call). */
-  browser?: boolean;
 };
 
 let pendingTabFocus: string | null = null;
-let pendingBrowserView: string | null = null;
 let opener: { botId: string; element: HTMLElement | null } | null = null;
 const openPanels = new Map<string, (view: ComputerPanelView) => void>();
 
-function askView(botId: string, view: ComputerPanelView | undefined): void {
-  const openPanel = view && openPanels.get(botId);
-  if (openPanel) openPanel(view);
-  pendingBrowserView = view === "browser" && !openPanel ? botId : null;
+function askView(botId: string, view: ComputerPanelView): void {
+  openPanels.get(botId)?.(view);
 }
 
 export function rememberComputerPanelOpen(open: ComputerPanelOpen): void {
   opener = { botId: open.botId, element: open.opener };
   pendingTabFocus = open.tabs ? open.botId : null;
-  askView(open.botId, open.browser ? "browser" : undefined);
 }
 
 export function askComputerPanelView(botId: string, view: ComputerPanelView): void {
@@ -49,21 +43,6 @@ export function useComputerPanelViewRequests(botId: string, show: (view: Compute
       if (openPanels.get(botId) === take) openPanels.delete(botId);
     };
   }, [botId]);
-}
-
-/** Opens the bot's panel on one view, whatever was viewed last. */
-export function openComputerPanelOn(dispatch: (action: { type: "toggleComputer"; open: true; botId: string }) => void, botId: string, view: "browser" | "computer", opener: HTMLElement, keyboard: boolean): void {
-  writeComputerPanelView(botId, view);
-  rememberComputerPanelOpen({ botId, opener, tabs: keyboard, browser: view === "browser" });
-  // The bot's own panel even when its chat opens later (a Team Cloud's own chat may still be loading).
-  dispatch({ type: "toggleComputer", open: true, botId });
-}
-
-/** One shot per open, like the tab focus: whether this open asked for the Browser view. */
-export function takeComputerPanelBrowserView(botId: string): boolean {
-  if (pendingBrowserView !== botId) return false;
-  pendingBrowserView = null;
-  return true;
 }
 
 /** One shot per open: a panel that remounts for the same bot (a bot switch, or

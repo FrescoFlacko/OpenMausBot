@@ -433,7 +433,7 @@ let report: () => CapReport = () => ({ mb: null, mode: null, rung: "none", offer
  * each look, as the most turns at once may change (a plan's limit arrives after start). */
 export function startBotMemoryCap(deps: {
   gate: GateHost; turns: () => number | undefined; owners: () => readonly FootprintOwner[]; botName: (botId: string) => string;
-  closeBrowsers: (threadIds: readonly string[]) => Promise<void>; list: () => readonly ProcessRow[]; startOf: (pid: number) => string | null; pressure: () => CapPressure;
+  closeBrowsers?: (threadIds: readonly string[]) => Promise<void>; list: () => readonly ProcessRow[]; startOf: (pid: number) => string | null; pressure: () => CapPressure;
   env?: NodeJS.ProcessEnv; memoryBytes?: number; log?: (line: string) => void; platform?: NodeJS.Platform;
 }): BotMemoryWatchdog | null {
   const env = deps.env ?? process.env, log = deps.log ?? ((line: string) => console.warn(line));
@@ -441,7 +441,7 @@ export function startBotMemoryCap(deps: {
   const cap = () => botMemoryCap(env, { gate: deps.gate, memoryBytes: deps.memoryBytes ?? boxMemory().bytes, ...(deps.turns() === undefined ? {} : { turns: deps.turns() }) },
     (line) => { if (!warned) { warned = true; log(`memory: ${line}`); } });
   const first = cap(), ladder = capLadder(first, { platform: deps.platform ?? process.platform });
-  const dog = ladder.rung === "watchdog" ? new BotMemoryWatchdog({ cap, list: deps.list, owners: deps.owners, pressure: deps.pressure, pss: (pid) => pssBytes(pid), closeBrowsers: deps.closeBrowsers, startOf: deps.startOf, log }) : null;
+  const dog = ladder.rung === "watchdog" ? new BotMemoryWatchdog({ cap, list: deps.list, owners: deps.owners, pressure: deps.pressure, pss: (pid) => pssBytes(pid), ...(deps.closeBrowsers ? { closeBrowsers: deps.closeBrowsers } : {}), startOf: deps.startOf, log }) : null;
   report = () => {
     const now = dog ? cap() : null;
     return { mb: now ? mb(now.bytes) : null, mode: now?.mode ?? null, rung: dog ? ladder.rung : "none", offered: ladder.offered, stops: dog?.stops() ?? 0, flagged: dog?.flagged() ?? 0, events: dog?.events() ?? [] };

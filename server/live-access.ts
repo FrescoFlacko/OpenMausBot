@@ -40,7 +40,7 @@ export function elevenLabsLiveCallRefusal(auth: RequestAuth, place: LiveCallPlac
 }
 
 export function codexLiveCallRefusal(auth: RequestAuth, local: boolean, client: LiveClient = "desktop"): string | null {
-  return local && client === "desktop" && auth.kind === "loopback" && !auth.companionDevice && auth.trust !== "service" && auth.scopes.includes("admin")
+  return local && client === "desktop" && auth.kind === "loopback" && auth.trust !== "service" && auth.scopes.includes("admin")
     ? null : LIVE_CODEX_REFUSAL;
 }
 

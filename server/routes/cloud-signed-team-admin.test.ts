@@ -29,7 +29,7 @@ function routes(options: { team?: typeof team | null } = {}) {
   const health = createCloudHealth({
     store: { onChange: () => () => {}, botByThread: () => null, bots: [] }, bus: { subscribe: () => () => {} },
     engines: () => [], dataDir: DATA_DIR, eventsDir: DATA_DIR, version: "0.1.0", image: undefined, connectors: () => null,
-    browser: () => ({ available: true, installing: false, interrupted: 0 }), now,
+    now,
   });
   const handle = createCloudSignedRoutes({ secret, sessions, health, now, team: options.team === undefined ? team : options.team, teamAdmin: { summary: async () => summary } });
   const sign = (method: string, body = "", key = secret) => {

@@ -3,11 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { cursorPlatformPackage, installedPackage, pinnedClaudeSdkVersion, pinnedCursorSdkVersion, pinnedDuckdbVersion, pinnedOnePasswordVersion, pinnedResvgVersion, platformPackage, resvgPlatformPackage, stageDuckdb, targetsFor, verifyDuckdbTree } from "./prepare-duckdb.mjs";
+import { cursorPlatformPackage, installedPackage, pinnedClaudeSdkVersion, pinnedCursorSdkVersion, pinnedDuckdbVersion, pinnedResvgVersion, platformPackage, resvgPlatformPackage, stageDuckdb, targetsFor, verifyDuckdbTree } from "./prepare-duckdb.mjs";
 
 const PIN = "9.9.9-r.9";
 const RESVG_PIN = "8.8.8";
-const OP_PIN = "7.7.7";
 const temporaryDirectories = [];
 
 function temporary(prefix) {
@@ -26,10 +25,10 @@ function writePackage(directory, name, version, files, scope = "@duckdb") {
   }
 }
 
-/** A flat node_modules (npm's layout) holding the DuckDB, resvg and 1Password packages for one target. */
-function flatInstall({ version = PIN, platform = "linux", arch = "x64", nativeFiles, resvgBinary = "node", onePasswordCore = OP_PIN } = {}) {
+/** A flat node_modules (npm's layout) holding the DuckDB and resvg packages for one target. */
+function flatInstall({ version = PIN, platform = "linux", arch = "x64", nativeFiles, resvgBinary = "node" } = {}) {
   const root = temporary("omb-duckdb-root-");
-  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@duckdb/node-api": PIN, "@resvg/resvg-js": RESVG_PIN, "@1password/sdk": OP_PIN } }));
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@duckdb/node-api": PIN, "@resvg/resvg-js": RESVG_PIN } }));
   const nodeModules = path.join(root, "node_modules");
   const scope = path.join(nodeModules, "@duckdb");
   writePackage(path.join(scope, "node-api"), "node-api", version, { "lib/index.js": "module.exports = {};" });
@@ -40,28 +39,11 @@ function flatInstall({ version = PIN, platform = "linux", arch = "x64", nativeFi
   const resvgNative = resvgPlatformPackage(platform, arch);
   writePackage(path.join(resvg, "resvg-js"), "resvg-js", RESVG_PIN, { "index.js": "module.exports = require('./js-binding.js');" }, "@resvg");
   writePackage(path.join(resvg, resvgNative.name), resvgNative.name, RESVG_PIN, { [resvgNative.binary]: resvgBinary }, "@resvg");
-  const onePassword = path.join(nodeModules, "@1password");
-  writePackage(path.join(onePassword, "sdk"), "sdk", OP_PIN, { "dist/sdk.js": "module.exports = require('@1password/sdk-core');" }, "@1password");
-  fs.writeFileSync(path.join(onePassword, "sdk", "package.json"), JSON.stringify({ name: "@1password/sdk", version: OP_PIN, dependencies: { "@1password/sdk-core": OP_PIN } }));
-  writePackage(path.join(onePassword, "sdk-core"), "sdk-core", onePasswordCore, { "nodejs/core.js": "module.exports = {};", "nodejs/core_bg.wasm": Buffer.from([0, 97, 115, 109]) }, "@1password");
-  return { root, nodeModules, scope, resvg, onePassword };
+  return { root, nodeModules, scope, resvg };
 }
 
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) fs.rmSync(directory, { recursive: true, force: true });
-});
-
-describe("the installer", () => {
-  it("copies the node_modules directory itself: electron-builder drops a root-level node_modules from any tree it copies", () => {
-    // A Windows checkout may carry CRLF; the capture must not end in \r.
-    const yml = fs.readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const entries = [...yml.matchAll(/from: (dist-native\/duckdb\/[^\n]+)\n\s+to: ([^\n]+)/g)].map((m) => [m[1], m[2]]);
-    expect(entries.length).toBeGreaterThanOrEqual(3);
-    for (const [from, to] of entries) {
-      expect(from, from).toMatch(/\/node_modules$/);
-      expect(to).toBe("duckdb/node_modules");
-    }
-  });
 });
 
 describe("the pin", () => {
@@ -70,13 +52,6 @@ describe("the pin", () => {
     expect(pinnedResvgVersion(root)).toBe(RESVG_PIN);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@duckdb/node-api": PIN, "@resvg/resvg-js": "^8.8.8" } }));
     expect(() => pinnedResvgVersion(root)).toThrow(/exact x\.y\.z version/);
-  });
-
-  it("requires an exact x.y.z version of @1password/sdk", () => {
-    const { root } = flatInstall();
-    expect(pinnedOnePasswordVersion(root)).toBe(OP_PIN);
-    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@1password/sdk": "^7.7.7" } }));
-    expect(() => pinnedOnePasswordVersion(root)).toThrow(/exact x\.y\.z version/);
   });
 
   it("requires an exact x.y.z-r.n version of @duckdb/node-api", () => {
@@ -115,11 +90,7 @@ describe("staging from an install", () => {
     const resvg = path.join(tree, "node_modules", "@resvg");
     expect(fs.readdirSync(resvg).sort()).toEqual(["resvg-js", "resvg-js-linux-x64-gnu"]);
     expect(fs.existsSync(path.join(resvg, "resvg-js-linux-x64-gnu", "resvgjs.linux-x64-gnu.node"))).toBe(true);
-    // So does the 1Password SDK, with the WebAssembly core it reads from beside itself.
-    const onePassword = path.join(tree, "node_modules", "@1password");
-    expect(fs.readdirSync(onePassword).sort()).toEqual(["sdk", "sdk-core"]);
-    expect(fs.existsSync(path.join(onePassword, "sdk-core", "nodejs", "core_bg.wasm"))).toBe(true);
-    await verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, OP_PIN);
+    await verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN);
     fs.rmSync(path.join(resvg, "resvg-js-linux-x64-gnu"), { recursive: true });
     await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN)).rejects.toThrow(/resvg-js-linux-x64-gnu/);
   });
@@ -128,7 +99,7 @@ describe("staging from an install", () => {
     const { root, nodeModules } = flatInstall();
     const SDK_PIN = "6.6.6";
     expect(pinnedCursorSdkVersion(root)).toBeNull();
-    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@duckdb/node-api": PIN, "@resvg/resvg-js": RESVG_PIN, "@1password/sdk": OP_PIN, "@cursor/sdk": SDK_PIN } }));
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@duckdb/node-api": PIN, "@resvg/resvg-js": RESVG_PIN, "@cursor/sdk": SDK_PIN } }));
     writePackage(path.join(nodeModules, "@cursor", "sdk"), "sdk", SDK_PIN, { "dist/cjs/index.js": "module.exports = {};" }, "@cursor");
     fs.mkdirSync(path.join(nodeModules, "zod"), { recursive: true });
     fs.writeFileSync(path.join(nodeModules, "zod", "package.json"), JSON.stringify({ name: "zod", version: "4.0.0" }));
@@ -143,9 +114,9 @@ describe("staging from an install", () => {
     expect(packed).toEqual([`@cursor/${cursorPlatformPackage("linux", "x64")}@${SDK_PIN}`]);
     expect(fs.readdirSync(path.join(tree, "node_modules", "@cursor")).sort()).toEqual(["sdk", "sdk-linux-x64"]);
     expect(fs.existsSync(path.join(tree, "node_modules", "zod", "package.json"))).toBe(true);
-    await verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, OP_PIN, SDK_PIN);
+    await verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, SDK_PIN);
     fs.rmSync(path.join(tree, "node_modules", "@cursor", "sdk-linux-x64", "bin", "rg"));
-    await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, OP_PIN, SDK_PIN)).rejects.toThrow(/bin[\\/]rg/);
+    await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, SDK_PIN)).rejects.toThrow(/bin[\\/]rg/);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@cursor/sdk": "^6.6.6" } }));
     expect(() => pinnedCursorSdkVersion(root)).toThrow(/exact x\.y\.z version/);
   });
@@ -154,34 +125,31 @@ describe("staging from an install", () => {
     const { root, nodeModules } = flatInstall();
     const CLAUDE_PIN = "0.3.321";
     expect(pinnedClaudeSdkVersion(root)).toBeNull();
-    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@duckdb/node-api": PIN, "@resvg/resvg-js": RESVG_PIN, "@1password/sdk": OP_PIN, "@anthropic-ai/claude-agent-sdk": CLAUDE_PIN } }));
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@duckdb/node-api": PIN, "@resvg/resvg-js": RESVG_PIN, "@anthropic-ai/claude-agent-sdk": CLAUDE_PIN } }));
     writePackage(path.join(nodeModules, "@anthropic-ai", "claude-agent-sdk"), "claude-agent-sdk", CLAUDE_PIN, { "sdk.mjs": "export {};", "LICENSE.md": "licence" }, "@anthropic-ai");
     const [tree] = await stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], pack: async () => { throw new Error("nothing to fetch"); }, sign: false, log: null });
     const staged = path.join(tree, "node_modules", "@anthropic-ai", "claude-agent-sdk");
     expect(fs.readFileSync(path.join(staged, "LICENSE.md"), "utf8")).toBe("licence");
-    await verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, OP_PIN, null, CLAUDE_PIN);
+    await verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, null, CLAUDE_PIN);
     fs.rmSync(path.join(staged, "LICENSE.md"));
-    await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, OP_PIN, null, CLAUDE_PIN)).rejects.toThrow(/LICENSE\.md/);
+    await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, null, CLAUDE_PIN)).rejects.toThrow(/LICENSE\.md/);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@anthropic-ai/claude-agent-sdk": "^0.3.321" } }));
     expect(() => pinnedClaudeSdkVersion(root)).toThrow(/exact x\.y\.z version/);
   });
 
-  it("finds the 1Password core beside the SDK in pnpm's store, and refuses a tree without the core it needs", async () => {
-    const root = temporary("omb-duckdb-pnpm-1p-");
+  it("finds a scoped platform package beside its parent in pnpm's store", () => {
+    const root = temporary("omb-duckdb-pnpm-resvg-");
     const nodeModules = path.join(root, "node_modules");
-    const store = path.join(nodeModules, ".pnpm", `@1password+sdk@${OP_PIN}`, "node_modules", "@1password");
-    writePackage(path.join(store, "sdk"), "sdk", OP_PIN, {}, "@1password");
-    const core = path.join(nodeModules, ".pnpm", `@1password+sdk-core@${OP_PIN}`, "node_modules", "@1password", "sdk-core");
-    writePackage(core, "sdk-core", OP_PIN, {}, "@1password");
-    fs.symlinkSync(core, path.join(store, "sdk-core"), "dir");
-    fs.mkdirSync(path.join(nodeModules, "@1password"));
-    fs.symlinkSync(path.join(store, "sdk"), path.join(nodeModules, "@1password", "sdk"), "dir");
-    expect(installedPackage(nodeModules, "sdk", "@1password", ["sdk"])).toBe(fs.realpathSync(path.join(store, "sdk")));
-    expect(installedPackage(nodeModules, "sdk-core", "@1password", ["sdk"])).toBe(fs.realpathSync(core));
-
-    const { root: other } = flatInstall({ onePasswordCore: "7.7.6" });
-    await expect(stageDuckdb({ root: other, targets: [{ platform: "linux", arch: "x64" }], sign: false, log: null }))
-      .rejects.toThrow(/sdk-core .* is 7\.7\.6; @1password\/sdk needs 7\.7\.7/);
+    const native = resvgPlatformPackage("linux", "x64").name;
+    const store = path.join(nodeModules, ".pnpm", `@resvg+resvg-js@${RESVG_PIN}`, "node_modules", "@resvg");
+    writePackage(path.join(store, "resvg-js"), "resvg-js", RESVG_PIN, {}, "@resvg");
+    const binary = path.join(nodeModules, ".pnpm", `@resvg+${native}@${RESVG_PIN}`, "node_modules", "@resvg", native);
+    writePackage(binary, native, RESVG_PIN, {}, "@resvg");
+    fs.symlinkSync(binary, path.join(store, native), "dir");
+    fs.mkdirSync(path.join(nodeModules, "@resvg"));
+    fs.symlinkSync(path.join(store, "resvg-js"), path.join(nodeModules, "@resvg", "resvg-js"), "dir");
+    expect(installedPackage(nodeModules, "resvg-js", "@resvg", ["resvg-js"])).toBe(fs.realpathSync(path.join(store, "resvg-js")));
+    expect(installedPackage(nodeModules, native, "@resvg", ["resvg-js"])).toBe(fs.realpathSync(binary));
   });
 
   it("finds the packages through pnpm's store links", () => {
@@ -268,14 +236,6 @@ describe("verifying a tree", () => {
     fs.renameSync(path.join(native, "duckdb.node.bak"), path.join(native, "duckdb.node"));
     fs.unlinkSync(path.join(native, "libduckdb.so"));
     await expect(verifyDuckdbTree(tree, "linux", "x64", PIN)).rejects.toThrow(/libduckdb\.so/);
-  });
-
-  it("fails without the 1Password core's WebAssembly, or with another SDK version", async () => {
-    const { tree } = await stagedTree();
-    await verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, OP_PIN);
-    await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, "7.7.8")).rejects.toThrow(/@1password\/sdk .* pins 7\.7\.8/);
-    fs.unlinkSync(path.join(tree, "node_modules", "@1password", "sdk-core", "nodejs", "core_bg.wasm"));
-    await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, OP_PIN)).rejects.toThrow(/core_bg\.wasm/);
   });
 });
 

@@ -45,8 +45,8 @@ export interface RoutineRouteDeps {
   cloudOwnerPerson(writer: string): boolean;
   ownerOrAdmin(auth: RequestAuth): boolean;
   cloudRoutineAuthors: CloudRoutineAuthors | null;
-  phonesRoutineAuthors: RoutineAuthors | null;
-  phonesRoutineEdited(auth: RequestAuth, routine: Routine, ownerPrompt: boolean): void;
+  ownerRoutineAuthors: RoutineAuthors | null;
+  ownerRoutineEdited(auth: RequestAuth, routine: Routine, ownerPrompt: boolean): void;
   moveFrozen(): boolean;
   recordOwnerStartedRun(runId: string): void;
 }
@@ -78,7 +78,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const routine = deps.withRoutineWriter(writer, () => routines.create(deps.teamRoutines.justMe(auth, body) as never));
       if (deps.cloudRoutineAuthors && deps.cloudOwnerSession(auth)) deps.cloudRoutineAuthors.record(routine.id, routine);
       deps.cloudRoutineAuthors?.wrote(routine.id, writer);
-      if (deps.ownerOrAdmin(auth)) deps.phonesRoutineAuthors?.record(routine.id, routine);
+      if (deps.ownerOrAdmin(auth)) deps.ownerRoutineAuthors?.record(routine.id, routine);
       return json(res, 201, { routine });
     }
     if (path === "/api/routines/wake" && method === "GET") {
@@ -96,7 +96,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const body = await readBody(req as IncomingMessage);
       const refused = routineBodyRefusal(body, routines.listRoutines().find((candidate) => candidate.id === id));
       if (refused) return json(res, refused.status, { error: refused.error });
-      const authors = deps.cloudRoutineAuthors ?? deps.phonesRoutineAuthors;
+      const authors = deps.cloudRoutineAuthors ?? deps.ownerRoutineAuthors;
       const before = authors ? routines.listRoutines().find((candidate) => candidate.id === id) : undefined;
       const wasOwners = Boolean(before && authors?.authored(before.id, before));
       const previous = deps.cloudRoutineAuthors?.writer(id);
@@ -108,7 +108,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
         : auth.kind === "session" && (!deps.cloudOwnerSession(auth) || (deps.cloudTeam && previous === deps.cloudOutsideKey)) ? deps.actorKey(auth)
           : previous && !deps.cloudOwnerPerson(previous) ? previous : deps.cloudNobodyKey;
       const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never));
-      if (routine) deps.phonesRoutineEdited(auth, routine, wasOwners || Boolean(body && typeof body === "object" && "prompt" in body));
+      if (routine) deps.ownerRoutineEdited(auth, routine, wasOwners || Boolean(body && typeof body === "object" && "prompt" in body));
       if (routine && deps.cloudRoutineAuthors) {
         if (!deps.cloudOwnerSession(auth)) deps.cloudRoutineAuthors.forget(routine.id);
         else if (ownerAuthors) deps.cloudRoutineAuthors.record(routine.id, routine);
@@ -119,7 +119,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     if (routineMatch && method === "DELETE") {
       const id = routineMatch[1]!;
       const removed = routines.remove(id);
-      if (removed) (deps.cloudRoutineAuthors ?? deps.phonesRoutineAuthors)?.remove(id);
+      if (removed) (deps.cloudRoutineAuthors ?? deps.ownerRoutineAuthors)?.remove(id);
       return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: "no such routine" });
     }
     if (path === "/api/routine-runs/seen-all" && method === "POST") {

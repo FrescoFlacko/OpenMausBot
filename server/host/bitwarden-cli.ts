@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { downloadArchive } from "../browser/chrome/install.ts";
+import { downloadArchive } from "../pinned-download.ts";
 import { extractZipMember, readZipDirectory } from "../zip-archive.ts";
 
 export const BITWARDEN_CLI_VERSION = "2026.10.1";

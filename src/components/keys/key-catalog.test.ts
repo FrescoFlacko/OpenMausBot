@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
 import type { ConfigStatus } from "@/state/store";
@@ -24,7 +23,6 @@ const NOT_A_PERSONS_KEY: Record<string, string> = {
   OMB_MCP_SIGN_IN_KEY: "the desktop app's own key for its saved sign-ins, never typed by a person",
 };
 
-const electron = (file: string) => readFileSync(new URL(`../../../electron/${file}`, import.meta.url), "utf8");
 
 beforeEach(() => setLocale("en"));
 
@@ -37,20 +35,6 @@ describe("every credential has one home on the keys page", () => {
     }
     for (const entry of KEY_CATALOG) expect(KEY_SECTIONS.map((section) => section.id)).toContain(entry.section);
     expect(new Set(KEY_CATALOG.map((entry) => entry.id)).size).toBe(KEY_CATALOG.length);
-  });
-
-  it("covers every key the desktop keeps in its encrypted store, saving the ones with a row through that store", () => {
-    const stored = [...electron("workspace-credentials.mjs").matchAll(/name: "(\w+)", env: "(\w+)"/g)].map(([, name, env]) => ({ name: name!, env: env! }));
-    const patched = [...electron("credential-patch.mjs").matchAll(/^ {2}(\w+): \(value\) =>/gm)].map(([, name]) => name!);
-    expect(stored.length).toBeGreaterThan(10);
-    for (const { name, env } of stored) {
-      const home = KEY_CATALOG.find((entry) => entry.env.includes(env));
-      expect(home, name).toBeDefined();
-      if (home?.target) expect(home.target.slot, name).toBe(name);
-    }
-    const homed = (name: string) => KEY_CATALOG.some((entry) => entry.target?.slot === name)
-      || stored.some((row) => row.name === name && KEY_CATALOG.some((entry) => entry.env.includes(row.env)));
-    for (const name of patched) expect(homed(name), name).toBe(true);
   });
 
   // A key saved from a bot's card lands exactly where its Settings row puts it: the same desktop slot, or the same config.

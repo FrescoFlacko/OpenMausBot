@@ -9,7 +9,6 @@ import type { SessionEndCode } from "../shared/session-end.ts";
 import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
 import { LICENSE_PROOF_HEADER } from "./license-proof.ts";
 import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
-import { denyReason as companionDenial, isCompanionNotice } from "../companion/src/routes.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { userError, type UserError, type UserErrorKey } from "./user-errors.ts";
 
@@ -20,8 +19,6 @@ export type LoopbackTrust = "owner" | "service";
 export type RequestAuth =
   | {
     kind: "loopback"; scopes: readonly Scope[]; trust?: "service";
-    /** Set only on the verified companion-token path: the sidecar's id for the phone that authenticated. */
-    companionDevice?: string;
     /** Set only when the desktop's capability came from no browser page: the app's own main process (move-back.ts). */
     desktopMain?: true;
     /** Set only for a person at this computer: the desktop app's own window or main process with its verified capability,
@@ -161,7 +158,7 @@ export function isLoopbackHost(host: string | undefined): boolean {
 
 /** Browsers send Sec-Fetch-Site and Sec-Fetch-Dest on every request to a loopback address and Origin on every WebSocket
  * handshake (Chrome 155 sends no Sec-Fetch-* there); a page can remove none of them. Node's fetch (undici) sends
- * Sec-Fetch-Mode alone, so it does not count; curl, the companion and the desktop app's main process send none. */
+ * Sec-Fetch-Mode alone, so it does not count; curl and the desktop app's main process send none. */
 export function fromBrowser(req: IncomingMessage): boolean {
   const headers = req.headers;
   if (headers["sec-fetch-site"] !== undefined || headers["sec-fetch-dest"] !== undefined) return true;
@@ -215,12 +212,6 @@ export const PROXY_HEADERS = [
 export function isProxied(req: IncomingMessage): boolean {
   if (ipcPeer(req) || networkPeer(req)) return true;
   return PROXY_HEADERS.some((name) => req.headers[name] !== undefined);
-}
-
-/** A paired phone's request. The companion marks everything it forwards and the mark only narrows, so this also
- * covers the standalone companion, which has no desktop token and so never sets `companionDevice`. */
-export function fromPairedDevice(req: IncomingMessage, auth: RequestAuth): boolean {
-  return (auth.kind === "loopback" && auth.companionDevice !== undefined) || req.headers?.["x-openmausbot-companion"] === "1";
 }
 
 const LOOPBACK_PEER = /^(?:127\.|::1$|::ffff:127\.)/;
@@ -383,11 +374,7 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET"], path: /^\/api\/shared-computers$/, feature: "sharedComputers" },
   // The same desktop's device link: a WebSocket bound to that secret too.
   { methods: ["GET"], path: /^\/api\/shared-computers\/[\w-]+\/link$/, feature: "sharedComputers" },
-  // This phone's own apps, keyed by its session (routes/phones.ts): register, poll, lease, answer.
-  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/phones\/self$/ },
-  { methods: ["GET"], path: /^\/api\/phones\/self\/jobs$/ },
-  { methods: ["POST"], path: /^\/api\/phones\/self\/jobs\/[\w-]+\/(?:lease|result)$/ },
-  // This phone's own push registrations, alerts and Live Activities, keyed by its session (routes/phone-push.ts).
+  // This phone's own push registrations, alerts and Live Activities, keyed by its session.
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/push\/(?:device|activity)$/ },
   { methods: ["GET"], path: /^\/api\/health$/ },
   { methods: ["GET"], path: /^\/api\/edition$/ },
@@ -744,7 +731,6 @@ export interface ResolveOptions {
   url: URL;
   /** Desktop capability over Electron's private child port: with it, every public loopback mutation must come through the desktop's web session. */
   loopbackMutationToken?: string;
-  companionMutationToken?: string;
   features?: { sharedComputers?: boolean; perBotLocalVm?: boolean };
   /** Absent is `owner`; ignored while loopbackMutationToken is in force. */
   loopbackTrust?: LoopbackTrust;
@@ -803,12 +789,12 @@ function secureTokenMatch(actual: string | undefined, expected: string): boolean
 
 /** Whether a public read (GET /.well-known/openmausbot/environment) comes from someone signed in here, by the same rules
  * resolveRequestAuth lets them in by: a live session (bearer, or a cookie on a same-origin request), this computer's
- * desktop app, a paired phone through the companion with its token, or a non-browser caller on this machine (the CLI,
+ * desktop app, or a non-browser caller on this machine (the CLI,
  * deploy/update.sh, a bot's shell). Renews nothing and checks no scope. Security: never a browser page or a proxied,
- * LAN or companion request without its credential. */
+ * LAN request without its credential. */
 export function hasAuthenticatedRequest(
   req: IncomingMessage,
-  options: Pick<ResolveOptions, "sessions" | "cookieName" | "loopbackMutationToken" | "companionMutationToken" | "loopbackTrust" | "trustLocalBrowser">,
+  options: Pick<ResolveOptions, "sessions" | "cookieName" | "loopbackMutationToken" | "loopbackTrust" | "trustLocalBrowser">,
 ): boolean {
   const bearer = bearerToken(req.headers.authorization);
   if (bearer?.startsWith("omb_sess_")) {
@@ -818,11 +804,8 @@ export function hasAuthenticatedRequest(
   const cookie = parseCookies(headerValue(req.headers.cookie)).get(options.cookieName);
   if (cookie) return isSameOrigin(req) && Boolean(options.sessions.authenticate(cookie));
   if (isProxied(req) || !isLoopbackHost(headerValue(req.headers.host)) || !isAllowedOrigin(headerValue(req.headers.origin))) return false;
-  // The companion marks everything it forwards, and adds its token only for a phone that is paired.
-  if (req.headers["x-openmausbot-companion"] !== undefined || req.headers["x-openmausbot-companion-auth"] !== undefined) {
-    return options.loopbackMutationToken !== undefined && req.headers["x-openmausbot-companion"] === "1"
-      && secureTokenMatch(headerValue(req.headers["x-openmausbot-companion-auth"]), options.companionMutationToken ?? "");
-  }
+  // Security: there is no phone companion, so a request marked as one is never this computer's own.
+  if (req.headers["x-openmausbot-companion"] !== undefined || req.headers["x-openmausbot-companion-auth"] !== undefined) return false;
   const desktopOwner = options.loopbackMutationToken !== undefined &&
     secureTokenMatch(headerValue(req.headers[DESKTOP_OWNER_HEADER]), options.loopbackMutationToken) && fromOwnPage(req);
   if (fromBrowser(req)) return desktopOwner || (options.trustLocalBrowser === true && options.loopbackTrust !== "service");
@@ -887,16 +870,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   const proxied = isProxied(req);
   const loopback = !proxied && isLoopbackHost(headerValue(req.headers.host)) && isAllowedOrigin(headerValue(req.headers.origin));
   if (loopback) {
-    const companionToken = headerValue(req.headers["x-openmausbot-companion-auth"]);
-    if (companionToken && options.loopbackMutationToken !== undefined) {
-      if (
-        !secureTokenMatch(companionToken, options.companionMutationToken ?? "") ||
-        req.headers["x-openmausbot-companion"] !== "1" ||
-        !/^[\w-]{1,128}$/.test(headerValue(req.headers["x-openmausbot-companion-device"]) ?? "") ||
-        (companionDenial({ path, method, authenticated: true }) && !isCompanionNotice(method, path))
-      ) return deny(403, userError("serverError.auth.invalidCompanion"));
-      return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES, companionDevice: headerValue(req.headers["x-openmausbot-companion-device"]) }, status: 401, error: "" };
-    }
+    // Security: there is no phone companion, so a request marked as one is refused rather than trusted as this computer's.
+    if (req.headers["x-openmausbot-companion"] !== undefined || headerValue(req.headers["x-openmausbot-companion-auth"])) return deny(403, userError("serverError.auth.invalidCompanion"));
     const desktopOwner = options.loopbackMutationToken !== undefined &&
       secureTokenMatch(headerValue(req.headers[DESKTOP_OWNER_HEADER]), options.loopbackMutationToken) && fromOwnPage(req);
     if (fromBrowser(req) && !desktopOwner && !options.trustLocalBrowser) return deny(401, userError("serverError.auth.browserNotSignedIn"));
@@ -921,8 +896,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       }
       return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
     }
-    const atThisComputer = req.headers["x-openmausbot-companion"] === undefined
-      && (desktopOwner || (options.loopbackMutationToken === undefined && options.trustLocalBrowser === true && fromBrowser(req)));
+    const atThisComputer = desktopOwner || (options.loopbackMutationToken === undefined && options.trustLocalBrowser === true && fromBrowser(req));
     return {
       auth: {
         kind: "loopback", scopes: LOOPBACK_SCOPES,

@@ -12,7 +12,7 @@ import { LOGIN_FIELD_MAX, LOGIN_HOSTS_MAX, loginMatchesHost, loginPlace, loginSi
 import { VAULT_SECRET_NAME_MAX, vaultNameKey, type VaultSecret } from "../shared/vault.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { baseBotId } from "./audience.ts";
-import { decryptBrowserState, encryptBrowserState } from "./browser-sites.ts";
+import { openSealedText, sealText } from "./sealed-text.ts";
 import type { TotpKey } from "./totp.ts";
 import { STORED_VAULT_VALUE_MAX_BYTES, VAULT_VALUE_MAX_BYTES } from "./vault/value-limits.ts";
 
@@ -227,7 +227,7 @@ export class VaultStore {
       const key = this.key(false);
       try {
         if (!key) throw new Error("missing key");
-        const disk = fileSchema.parse(JSON.parse(decryptBrowserState(readFileSync(this.file), key)));
+        const disk = fileSchema.parse(JSON.parse(openSealedText(readFileSync(this.file), key)));
         data = { ...disk, logins: disk.logins.map(fromDisk) };
       } catch {
         // Never log an unreadable file's contents.
@@ -251,7 +251,7 @@ export class VaultStore {
     try {
       const key = this.key(false);
       if (!key) throw new Error("missing key");
-      return memberSecretsSchema.parse(JSON.parse(decryptBrowserState(readFileSync(this.memberFile), key))).secrets;
+      return memberSecretsSchema.parse(JSON.parse(openSealedText(readFileSync(this.memberFile), key))).secrets;
     } catch {
       this.unreadable ??= MEMBER_SECRETS_FILE;
       if (!this.unreadableWarned) console.warn("saved logins: the members' secrets file could not be opened; nothing is written over it until it is repaired");
@@ -272,8 +272,8 @@ export class VaultStore {
     const ownParsed = memberSecretsSchema.parse({ version: 1, secrets: members });
     const key = this.key(true)!;
     mkdirSync(join(this.file, ".."), { recursive: true });
-    writeFileAtomic(this.file, encryptBrowserState(JSON.stringify(parsed), key), { mode: 0o600 });
-    if (members.length || existsSync(this.memberFile)) writeFileAtomic(this.memberFile, encryptBrowserState(JSON.stringify(ownParsed), key), { mode: 0o600 });
+    writeFileAtomic(this.file, sealText(JSON.stringify(parsed), key), { mode: 0o600 });
+    if (members.length || existsSync(this.memberFile)) writeFileAtomic(this.memberFile, sealText(JSON.stringify(ownParsed), key), { mode: 0o600 });
     this.cache = { ...parsed, logins: parsed.logins.map(fromDisk), ...(ownParsed.secrets.length ? { secrets: [...parsed.secrets ?? [], ...ownParsed.secrets] } : {}) };
     this.version++;
   }

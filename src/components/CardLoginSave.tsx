@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { Surface } from "../../shared/wire";
-import { browserMatesOf } from "../../shared/browser-mates";
+import { browserMatesOf } from "../../shared/logins";
 import { t } from "@/lib/i18n";
 import { cardSaveTarget, saveLoginFromCard } from "@/lib/logins";
 import { useStoreSelector } from "@/state/store-select";

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { soulSystemPrompt } from "./bot-folder.ts";
-import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser-engine.ts";
 import {
   botPersona,
   longCommandsPrompt,
@@ -262,7 +261,6 @@ describe("computerPrompt", () => {
       expect(computerPrompt(kind, { signIn: false })).not.toContain(SIGN_IN_PROMPT);
       expect(computerPrompt(kind).startsWith(" ")).toBe(true);
     }
-    expect(BUILT_IN_BROWSER_SYSTEM_PROMPT.endsWith(SIGN_IN_PROMPT)).toBe(true);
   });
 
   it("allows authorized login without granting secret discovery or removing human handoff", () => {
@@ -276,7 +274,7 @@ describe("computerPrompt", () => {
     expect(SIGN_IN_PROMPT).toContain("call request_sign_in with one specific instruction and its kind, only when really blocked, for the smallest step");
     expect(SIGN_IN_PROMPT).toContain("When resumed, re-read the page to check it was done");
     expect(SIGN_IN_PROMPT).toContain("never to send you the password or code");
-    for (const prompt of [computerPrompt("local"), BUILT_IN_BROWSER_SYSTEM_PROMPT]) {
+    for (const prompt of [computerPrompt("local")]) {
       expect(prompt).not.toContain("At a sign-in, password");
       expect(prompt).not.toMatch(/never type (?:their|the user's) (?:password|credentials)/i);
     }
@@ -294,7 +292,7 @@ describe("computerPrompt", () => {
     // An inbox code no longer sends the person in; only a code the bot cannot read does.
     expect(SIGN_IN_PROMPT).not.toMatch(/\bMFA\b/u);
     expect(SIGN_IN_PROMPT.indexOf("type the code into that site yourself")).toBeLessThan(SIGN_IN_PROMPT.indexOf("call request_sign_in"));
-    for (const prompt of [computerPrompt("local"), computerPrompt("box"), BUILT_IN_BROWSER_SYSTEM_PROMPT]) expect(prompt).toContain("type the code into that site yourself");
+    for (const prompt of [computerPrompt("local"), computerPrompt("box")]) expect(prompt).toContain("type the code into that site yourself");
   });
 
   it("prefers connected apps for Google and Microsoft data without refusing an asked-for Google or Microsoft sign-in", () => {
@@ -745,24 +743,6 @@ describe("the MausBot app map", () => {
   });
 });
 
-describe("a browser bot's stable half across its messages", () => {
-  // An engine started ahead is taken only when the turn's stable half matches the one it was started with
-  // (engine-prestart.ts), so nothing a message decides may reach it.
-  it("is the same bytes for two messages: the browser and computer sections depend on the bot, what varies is volatile", () => {
-    const forMessage = (n: number) => buildSystemPrompt(botPersona({ name: "Scout" }), "", [
-      { id: "computer", label: "Computer", text: computerPrompt("local") },
-      { id: "browser", label: "Browser", text: BUILT_IN_BROWSER_SYSTEM_PROMPT },
-      { id: "recent", label: "Recent", text: `message ${n} arrived` },
-      { id: "plan", label: "Surface", text: `plan for message ${n}` },
-      { id: "files", label: "File locations", text: `folder: /tasks/thread-${n}` },
-    ]);
-    const [first, second] = [forMessage(1), forMessage(2)];
-    expect(second.stable).toBe(first.stable);
-    expect(first.stable).toContain(BUILT_IN_BROWSER_SYSTEM_PROMPT);
-    expect(first.stable).toContain(computerPrompt("local"));
-    expect(second.volatile).not.toBe(first.volatile);
-  });
-});
 
 describe("appMentionPrompt", () => {
   it("adds nothing to a message that tags no app", () => {

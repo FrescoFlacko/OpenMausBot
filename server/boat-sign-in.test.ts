@@ -753,8 +753,6 @@ describe("on the server", () => {
     make();
     const strangers: Array<[string, RequestAuth, Record<string, string>]> = [
       ["a shared server's local caller", { kind: "loopback", scopes: [], trust: "service" } as unknown as RequestAuth, {}],
-      ["a paired phone", { kind: "loopback", scopes: [], companionDevice: "phone-1" } as unknown as RequestAuth, {}],
-      ["a companion request", owner, { "x-openmausbot-companion": "1" }],
       ["a signed-in session", { kind: "session", scopes: ["admin", "client"], session: {} } as unknown as RequestAuth, {}],
     ];
     for (const [who, auth, headers] of strangers) {

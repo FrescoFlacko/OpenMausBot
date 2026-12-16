@@ -12,7 +12,7 @@ import { createBoatSignInStore, type BoatSignInStoreRequest } from "./boat-sign-
 import { setBoatSignIn } from "./boat-sign-in-use.ts";
 import type { AppConfig } from "./config.ts";
 import { boatProviderApi } from "./included-services.ts";
-import { fromPairedDevice, type RequestAuth } from "./request-auth.ts";
+import { type RequestAuth } from "./request-auth.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
 
 export interface BoatSignInHostDeps {
@@ -55,8 +55,8 @@ function page(title: string, text: string): string {
     + `</head><body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></body></html>`;
 }
 
-const localOwner = (req: IncomingMessage, auth: RequestAuth): boolean =>
-  auth.kind === "loopback" && auth.trust !== "service" && !fromPairedDevice(req, auth);
+const localOwner = (auth: RequestAuth): boolean =>
+  auth.kind === "loopback" && auth.trust !== "service";
 
 export function createBoatSignInHost(deps: BoatSignInHostDeps): BoatSignInHost {
   const enabled = deps.desktop && !deps.hosted && BOAT_SIGN_IN_PORTS.includes(deps.port);
@@ -102,9 +102,9 @@ export function createBoatSignInHost(deps: BoatSignInHostDeps): BoatSignInHost {
       res.end(page(answer.title, answer.text));
       return true;
     },
-    routes: async ({ req, res, path, method, auth, json }) => {
+    routes: async ({ res, path, method, auth, json }) => {
       if (!path.startsWith("/api/boat/sign-in")) return PASS;
-      if (!enabled || !localOwner(req, auth)) return json(res, 403, { error: "Sign in with your Boat account from the desktop app on this computer; elsewhere, paste a Boat API key." });
+      if (!enabled || !localOwner(auth)) return json(res, 403, { error: "Sign in with your Boat account from the desktop app on this computer; elsewhere, paste a Boat API key." });
       if (method === "POST" && path === "/api/boat/sign-in/start") {
         try {
           return json(res, 200, { url: signIn.start("owner", deps.port).url });

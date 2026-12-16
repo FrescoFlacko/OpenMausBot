@@ -2,7 +2,7 @@
 // the manager at the moment a bot uses it, never kept or logged, and each item says which bots may use it.
 import { loginMatchesHost, loginUsableBy, type LoginPlace, type LoginSummary } from "../../shared/logins.ts";
 import { vaultNameKey, type LinkedSecret } from "../../shared/vault.ts";
-import type { FillCandidate } from "../login-fill.ts";
+import type { FillCandidate } from "../login-candidate.ts";
 import type { TotpKey } from "../totp.ts";
 
 export type LinkedItem = ({ kind: "login" } & LoginSummary) | ({ kind: "secret" } & LinkedSecret);

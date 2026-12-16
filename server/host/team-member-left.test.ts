@@ -53,7 +53,6 @@ function fixture() {
     },
     references: createAttachmentReferences({ rows: rowsOfConversations(messages) }),
     deleteAttachments: (files) => { deleted.push(...files); },
-    eraseBrowsers: async () => true,
     forgetConnections: () => {},
     forgetSecrets: (person) => { vault.forgetPerson(person); },
     routines: () => routines,

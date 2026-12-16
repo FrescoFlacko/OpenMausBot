@@ -38,7 +38,6 @@ const include = [
   "src/**/*.test.ts",
   "shared/**/*.test.ts",
   "packages/**/*.test.ts",
-  "companion/**/*.test.ts",
   "scripts/**/*.test.mjs",
   "scripts/**/*.test.ts",
 ];
@@ -62,7 +61,6 @@ export default defineConfig({
           if (/[\\/]node_modules[\\/](react-markdown|remark-|rehype-|micromark|mdast-|hast-|unist-|unified|vfile)[\\/]/.test(id)) return "vendor-markdown";
           if (/[\\/]node_modules[\\/]ag-grid-(community|react)[\\/]/.test(id)) return "vendor-ag-grid";
           if (/[\\/]node_modules[\\/](codemirror|@codemirror|@lezer)[\\/]/.test(id)) return "vendor-codemirror";
-          if (/[\\/]node_modules[\\/]@novnc[\\/]/.test(id)) return "vendor-novnc";
           return undefined;
         },
       },

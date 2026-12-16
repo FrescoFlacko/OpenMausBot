@@ -19,7 +19,7 @@ function routes(withPlan = true, withLimits = true) {
   const health = createCloudHealth({
     store: { onChange: () => () => {}, botByThread: () => null, bots: [] }, bus: { subscribe: () => () => {} },
     engines: () => [], dataDir: DATA_DIR, eventsDir: DATA_DIR, version: "0.1.0", image: undefined, connectors: () => null,
-    browser: () => ({ available: true, installing: false, interrupted: 0 }), now,
+    now,
   });
   const handle = createCloudSignedRoutes({ secret, sessions, health, now, ...(withPlan ? { plan: (cancelled: boolean) => { told.push(cancelled); }, planTier: (tier: string) => { tiers.push(tier); } } : {}),
     ...(withLimits ? { planLimits: (said: unknown) => { if ((said as { fail?: unknown }).fail) throw new Error("disk full"); limits.push(said); return { turnCap: { mode: "report", max: 8, source: "admin", taken: true } }; } } : {}) });

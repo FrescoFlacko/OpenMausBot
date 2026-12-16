@@ -1,10 +1,12 @@
-// The Email tools: small flat inputs validated against their advertised schema. Reads say so in their annotations, so an
-// engine's normal approval quiets them and asks about a send or a move.
-import type { ValidateFunction } from "ajv";
+// The Email tools' catalog, as a session's tool budget sizes it.
+import { type EmailToolName } from "../../shared/email.ts";
 
-import { EMAIL_READ_TOOL_NAMES, EMAIL_TOOL_NAMES, type EmailToolName } from "../../shared/email.ts";
-import { compileToolSchema, schemaProblems } from "../mcp-schema-validator.ts";
-import { checkSendBudget, MAX_FILE_ATTACHMENTS, MAX_FILE_ATTACHMENT_BYTES, MAX_INLINE_BASE64_CHARS, inlineAttachments, LIST_MAX, MOVE_MAX, MOVE_ROLES } from "./client.ts";
+const LIST_MAX = 50;
+const MOVE_MAX = 50;
+const MOVE_ROLES = ["trash", "junk", "archive"] as const;
+const MAX_INLINE_BASE64_CHARS = 4 * Math.ceil((256 * 1024) / 3);
+const MAX_FILE_ATTACHMENTS = 10;
+const MAX_FILE_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 const ACCOUNT = { type: "string", maxLength: 320, description: "Which mailbox, by its address. Leave out when there is one." };
 const MAILBOX = { type: "string", minLength: 1, maxLength: 200, description: "A mailbox from EMAIL_LIST_MAILBOXES. Default INBOX." };
@@ -43,34 +45,3 @@ export const EMAIL_TOOLS = [
       to: { type: "string", minLength: 1, maxLength: 200, description: "A folder path from EMAIL_LIST_MAILBOXES." }, role: { type: "string", enum: [...MOVE_ROLES], description: "A folder found by its RFC 6154 SPECIAL-USE flag, when it has one." } },
     ["uids"], { readOnlyHint: false, destructiveHint: true, openWorldHint: true }),
 ] as const;
-
-export type EmailTool = (typeof EMAIL_TOOLS)[number];
-export type EmailToolResult = { content: Array<{ type: "text"; text: string }>; isError?: true; structuredContent?: Record<string, unknown> };
-
-export function isEmailToolName(name: unknown): name is EmailToolName {
-  return typeof name === "string" && (EMAIL_TOOL_NAMES as readonly string[]).includes(name);
-}
-
-export const isEmailRead = (name: EmailToolName) => (EMAIL_READ_TOOL_NAMES as readonly string[]).includes(name);
-
-let validators: Map<string, ValidateFunction> | undefined;
-export function emailToolCallProblem(name: unknown, args: unknown): string | null {
-  validators ??= new Map(EMAIL_TOOLS.map((entry) => [entry.name, compileToolSchema(entry.inputSchema as Record<string, unknown>, { allErrors: true })]));
-  const validate = typeof name === "string" ? validators.get(name) : undefined;
-  if (!validate) return `Unknown Email tool. Use one of ${EMAIL_TOOL_NAMES.join(", ")}.`;
-  if (!args || typeof args !== "object" || Array.isArray(args) || !validate(args)) {
-    return `Tool arguments do not match the advertised input schema: ${schemaProblems(validate.errors).join("; ") || "use its required fields and types"}.`;
-  }
-  if (name === "EMAIL_SEND_MESSAGE" || name === "EMAIL_SAVE_DRAFT") {
-    try { checkSendBudget(args); inlineAttachments((args as { inline_images?: import("./client.ts").InlineImage[] }).inline_images); }
-    catch (error) { return (error as Error).message; }
-  }
-  if (name === "EMAIL_MOVE_MESSAGES") {
-    const move = args as { to?: unknown; role?: unknown };
-    if ((move.to === undefined) === (move.role === undefined)) return "EMAIL_MOVE_MESSAGES needs exactly one of to (a folder path from EMAIL_LIST_MAILBOXES) or role (trash, junk or archive).";
-  }
-  return null;
-}
-
-export const emailText = (value: unknown): EmailToolResult => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
-export const emailError = (text: string): EmailToolResult => ({ content: [{ type: "text", text }], isError: true });

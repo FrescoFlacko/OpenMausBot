@@ -34,8 +34,6 @@ export interface BoardRouteDeps {
   visible(auth: RequestAuth): Pick<VisibleSet, "member" | "group" | "thread" | "level">;
   room(groupId: string): { dm: boolean; memberIds: readonly string[] } | null;
   botName(botId: string): string | undefined;
-  /** Why the room takes no new thread now, or null. */
-  roomRefusal(groupId: string): string | null;
   /** Opens a room thread without making it the room's current one and writes `text` as the person's first line in it,
    * starting no turn. Returns the new thread's id. */
   openThread(auth: RequestAuth, groupId: string, title: string, text: string): string;
@@ -82,7 +80,7 @@ export function createBoardRoutes(deps: BoardRouteDeps): RouteHandler {
         if (!room || room.dm || !visible.group(groupId)) return json(res, 404, { error: "No such room.", code: "board_not_found" });
         const threadId = body.threadId === undefined ? undefined : typeof body.threadId === "string" ? body.threadId : "";
         if (threadId !== undefined && !visible.thread(threadId)) return json(res, 404, { error: "No such thread in that room.", code: "board_not_found" });
-        const refused = writeRefusal(visible, room.memberIds) ?? (threadId ? null : deps.roomRefusal(groupId));
+        const refused = writeRefusal(visible, room.memberIds);
         if (refused) return json(res, 403, { error: refused, code: "forbidden" });
         const text = body.text;
         const textProblem = messageTextRefusal(text);

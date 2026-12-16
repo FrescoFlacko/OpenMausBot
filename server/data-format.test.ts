@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { encryptBrowserState } from "./browser-sites.ts";
+import { sealText } from "./sealed-text.ts";
 import {
   checkDataFormat, DATA_FORMAT, DATA_FORMAT_FILE, DataFormatError, dataFormatStepProblem, readDataFormat, stampDataFormat, type ReleasedDataFormat,
 } from "./data-format.ts";
@@ -264,7 +264,7 @@ describe("a server starting on a data folder", () => {
       writeFileSync(marker, text);
       const key = "ab".repeat(32);
       const vault = join(data, LOGINS_FILE);
-      const sealed = encryptBrowserState(JSON.stringify({ version: 1, logins: [], secrets: [
+      const sealed = sealText(JSON.stringify({ version: 1, logins: [], secrets: [
         { id: "small-fixture", name: "Small fixture", value: "fixture-only", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 },
         { id: "large-fixture", name: "Large fixture", value: "x".repeat(65_536), source: "settings", bots: "all", createdAt: 1, updatedAt: 1 },
       ] }), key);

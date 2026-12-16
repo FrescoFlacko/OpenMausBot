@@ -1,19 +1,17 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, KeyRound, LockKeyhole, ShieldCheck, Trash2 } from "lucide-react";
 
-import { loginHeldBackFor, loginUsableBy, normalizeLoginHost, type BitwardenSecretsStatus, type BitwardenStatus, type LoginBots, type LoginSummary, type OnePasswordItemRef, type OnePasswordStatus, type OnePasswordVault } from "../../shared/logins";
+import { loginHeldBackFor, loginUsableBy, normalizeLoginHost, type BitwardenSecretsStatus, type BitwardenStatus, type LoginBots, type LoginSummary } from "../../shared/logins";
 import type { LinkedSecret, VaultSecret } from "../../shared/vault";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
-import { addLogin, changeLogin, deleteLogin, disconnectOnePassword, grantOnePasswordItem, grantVault, refreshOnePassword } from "@/lib/logins";
+import { addLogin, changeLogin, deleteLogin } from "@/lib/logins";
 import { relativeTime } from "@/lib/memory";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { deleteSecret, listVault } from "@/lib/vault";
 import { Segmented } from "./bot-panel/rows";
 import { LoginBotPicker, LoginForm } from "./LoginForm";
 import { Card, LearnMore, SETTINGS_INPUT, SettingsEmptyRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "./SettingsPrimitives";
-import { useAdvancedMode } from "@/lib/interface-mode";
-import { OnePasswordConnectDialog } from "./OnePasswordConnectDialog";
 import { EnvImportForm, SecretForm } from "./VaultSecretForms";
 import { BitwardenConnection } from "./BitwardenConnection";
 import { BitwardenSecretsConnection } from "./BitwardenSecretsConnection";
@@ -68,7 +66,6 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
   const newItemBots: LoginBots = scopedBots ?? "all";
   const [logins, setLogins] = useState<LoginSummary[] | null>(null);
   const [secrets, setSecrets] = useState<Array<VaultSecret | LinkedSecret>>([]);
-  const [onePassword, setOnePassword] = useState<OnePasswordStatus>({ connected: false });
   const [bitwarden, setBitwarden] = useState<BitwardenStatus | null>(null);
   const [bitwardenSecrets, setBitwardenSecrets] = useState<BitwardenSecretsStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +91,6 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
       const answer = await listVault();
       setLogins(answer.logins ?? []);
       setSecrets(answer.secrets ?? []);
-      setOnePassword(answer.onePassword ?? { connected: false });
       setBitwarden(answer.bitwarden ?? null);
       setBitwardenSecrets(answer.bitwardenSecrets ?? null);
       setError(null);
@@ -149,17 +145,6 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
       </button>
     </div>
   );
-  /** A 1Password item without bots of its own follows its vault: say so, since changing the vault changes it. */
-  const whoLine = (value: LoginBots, item?: OnePasswordItemRef) =>
-    item && !item.ownBots ? t("settings.logins.onePassword.vaultChoice", { who: botNames(value) }) : botNames(value);
-  const itemButton = (id: string, name: string) => !member && editing !== id && (
-    <button type="button" className={ROW_BUTTON} disabled={busy} onClick={() => startEdit(id)}
-      aria-label={t("settings.logins.onePassword.changeItem", { name })}>{t("settings.logins.change")}</button>
-  );
-  const itemEditor = (item: OnePasswordItemRef, value: LoginBots) => (
-    <OnePasswordItemAccess item={item} value={value} bots={bots} onCancel={() => setEditing(null)}
-      onSaved={async () => { setEditing(null); await load(); }} />
-  );
   const rows = rowsOf(logins ?? [], secrets, filter, query, botId);
   const empty = logins !== null && rowsOf(logins, secrets, "all", "", botId).length === 0;
 
@@ -179,7 +164,7 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
           <div dir="auto" className="truncate text-[12px] text-ink-secondary">{login.username || t("settings.logins.noUsername")}</div>
           {signInHostsLine(login) && <div dir="ltr" className="truncate text-[12px] text-ink-tertiary" data-login-hosts>{signInHostsLine(login)}</div>}
           <div className="mt-0.5 text-[12px] leading-snug text-ink-tertiary">
-            {[t(SOURCE_KEYS[login.source]), whoLine(login.bots, login.onePassword), used(login.lastUsedAt)].join(" · ")}
+            {[t(SOURCE_KEYS[login.source]), botNames(login.bots), used(login.lastUsedAt)].join(" · ")}
           </div>
           {loginHeldBackFor(login, allBots).length > 0 && (
             <div className="mt-0.5 text-[12px] leading-snug text-warning" data-login-held-back>
@@ -188,10 +173,8 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
           )}
         </div>
         {login.source !== "1password" && login.source !== "bitwarden" && login.source !== "bitwarden-secrets" && rowButtons(login.id, "login", login.site, () => startEdit(login.id, login))}
-        {login.onePassword && itemButton(login.id, login.site)}
       </div>
-      {editing === login.id && login.onePassword && itemEditor(login.onePassword, login.bots)}
-      {editing === login.id && !login.onePassword && (
+      {editing === login.id && (
         <div className="ms-6 rounded-lg bg-inset/60 p-3">
           <LoginForm site={{ value: editSite, onChange: setEditSite }} username={false} replacing submitLabel={t("settings.logins.saveChange")} autoFocus
             onCancel={() => setEditing(null)}
@@ -223,13 +206,11 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
         <div className="min-w-0 flex-1">
           <div dir="auto" className="truncate text-[13px] font-medium text-ink" title={secret.name}>{secret.name}</div>
           <div className="mt-0.5 text-[12px] leading-snug text-ink-tertiary">
-            {[t(sourceKey(secret)), whoLine(secret.bots, secret.source === "linked" ? secret.onePassword : undefined), used(secret.lastUsedAt)].join(" · ")}
+            {[t(sourceKey(secret)), botNames(secret.bots), used(secret.lastUsedAt)].join(" · ")}
           </div>
         </div>
         {secret.source !== "linked" && rowButtons(secret.id, "secret", secret.name, () => startEdit(secret.id))}
-        {secret.source === "linked" && secret.onePassword && itemButton(secret.id, secret.name)}
       </div>
-      {editing === secret.id && secret.source === "linked" && secret.onePassword && itemEditor(secret.onePassword, secret.bots)}
       {editing === secret.id && secret.source !== "linked" && (
         <div className="ms-6 rounded-lg bg-inset/60 p-3">
           <SecretForm secret={secret} bots={bots} onCancel={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />
@@ -306,8 +287,6 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
           <div data-vault-keys className="contents">
             <SettingsLinkRow title={t("settings.vault.keys.title")} subtitle={t("settings.vault.keys.hintShort", { app: productName() })} onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "connections" })} />
           </div>
-          <OnePasswordConnection status={onePassword} disabled={logins === null} bots={bots} botNames={botNames} team={Boolean(state.config?.team)}
-            onChange={async (next) => { setOnePassword(next); await load(); }} />
           {bitwarden && <BitwardenConnection status={bitwarden} disabled={logins === null} team={Boolean(state.config?.team)}
             onChange={async (next) => { setBitwarden(next); await load(); }} />}
           {bitwardenSecrets && <BitwardenSecretsConnection status={bitwardenSecrets} disabled={logins === null} team={Boolean(state.config?.team)}
@@ -331,131 +310,5 @@ function ExactHostChoice({ checked, onChange, label }: { checked: boolean; onCha
       <input type="checkbox" name="exactHost" className="mt-[2px]" checked={checked} onChange={(event) => onChange(event.target.checked)} />
       {label}
     </label>
-  );
-}
-
-/** Which bots may use one 1Password item, ahead of its vault's choice; "Use the vault's choice" hands it back. */
-function OnePasswordItemAccess({ item, value: initial, bots, onCancel, onSaved }: {
-  item: OnePasswordItemRef;
-  value: LoginBots;
-  bots: ReadonlyArray<{ id: string; name: string }>;
-  onCancel: () => void;
-  onSaved: () => Promise<void>;
-}) {
-  const [value, setValue] = useState<LoginBots>(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const save = async (next: LoginBots | null) => {
-    setBusy(true);
-    setError(null);
-    try { await grantOnePasswordItem(item.item, next); await onSaved(); }
-    catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : t("settings.logins.onePassword.error")); }
-    finally { setBusy(false); }
-  };
-  return (
-    <div className="ms-6 flex flex-col gap-2 rounded-lg bg-inset/60 p-3" data-onepassword-item={item.item}>
-      <LoginBotPicker value={value} onChange={setValue} bots={bots} disabled={busy} />
-      <p className="text-[12px] text-ink-tertiary">{t("settings.logins.onePassword.itemNote")}</p>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-      <div className="flex flex-wrap justify-end gap-2">
-        {item.ownBots && (
-          <button type="button" className="ui-button ui-button-md" disabled={busy} onClick={() => void save(null)}>{t("settings.logins.onePassword.useVaultChoice")}</button>
-        )}
-        <button type="button" className="ui-button ui-button-md" disabled={busy} onClick={onCancel}>{t("logins.cancel")}</button>
-        <button type="button" className="ui-button ui-button-md ui-button-primary" disabled={busy} onClick={() => void save(value)}>{t("settings.logins.saveChange")}</button>
-      </div>
-    </div>
-  );
-}
-
-function VaultAccess({ vault, bots, botNames, disabled, onChange }: {
-  vault: OnePasswordVault;
-  bots: ReadonlyArray<{ id: string; name: string }>;
-  botNames: (value: LoginBots) => string;
-  disabled: boolean;
-  onChange: (status: OnePasswordStatus) => Promise<void>;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState<LoginBots>(vault.bots);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try { await onChange(await grantVault(vault.id, value)); setEditing(false); }
-    catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : t("settings.logins.onePassword.error")); }
-    finally { setBusy(false); }
-  };
-  return (
-    <li className="flex flex-col gap-2 py-2" data-vault={vault.title}>
-      <div className="flex min-w-0 items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium text-ink">{vault.title}</div>
-          <div className="text-[12px] text-ink-tertiary">{t("settings.logins.onePassword.vaultUse", { count: String(vault.items), who: botNames(vault.bots) })}</div>
-        </div>
-        {!editing && (
-          <button type="button" className={ROW_BUTTON} disabled={disabled || busy} onClick={() => { setValue(vault.bots); setEditing(true); }}
-            aria-label={t("settings.logins.onePassword.changeVault", { vault: vault.title })}>{t("settings.logins.change")}</button>
-        )}
-      </div>
-      {editing && (
-        <div className="flex flex-col gap-2 rounded-lg bg-inset/60 p-3">
-          <LoginBotPicker value={value} onChange={setValue} bots={bots} disabled={busy} />
-          {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" className="ui-button ui-button-md" disabled={busy} onClick={() => setEditing(false)}>{t("logins.cancel")}</button>
-            <button type="button" className="ui-button ui-button-md ui-button-primary" disabled={busy} onClick={() => void save()}>{t("settings.logins.saveChange")}</button>
-          </div>
-        </div>
-      )}
-    </li>
-  );
-}
-
-/** `team`: on a Team Cloud an admin connects it for the whole team, and the row says how to keep that narrow. */
-function OnePasswordConnection({ status, disabled, bots, botNames, team, onChange }: {
-  status: OnePasswordStatus;
-  disabled: boolean;
-  team: boolean;
-  bots: ReadonlyArray<{ id: string; name: string }>;
-  botNames: (value: LoginBots) => string;
-  onChange: (status: OnePasswordStatus) => Promise<void>;
-}) {
-  const advanced = useAdvancedMode();
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<"refresh" | "disconnect" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const run = async (kind: NonNullable<typeof busy>, work: () => Promise<OnePasswordStatus>) => {
-    if (busy) return;
-    setBusy(kind);
-    setError(null);
-    try { await onChange(await work()); }
-    catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : t("settings.logins.onePassword.error")); }
-    finally { setBusy(null); }
-  };
-  return (
-    <section className="flex flex-col gap-2 px-4 py-3" aria-label={t("settings.vault.manager")} data-onepassword>
-      <div className="flex items-center gap-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[14px] leading-5 text-ink">{t("settings.vault.connectManager")}</span>
-          <span className="text-[13px] leading-[18px] text-ink-secondary">{status.connected
-            ? t("settings.logins.onePassword.connected", { vaults: (status.vaults ?? []).map((vault) => vault.title).join(", ") || "—", count: String(status.items ?? 0) })
-            : t("settings.vault.managerLine")}</span>
-        </div>
-        {status.connected ? <>
-          <button type="button" className="settings-quiet cursor-pointer" disabled={disabled || busy !== null} onClick={() => void run("refresh", refreshOnePassword)}>{t("settings.logins.onePassword.refresh")}</button>
-          <button type="button" className="ui-button" disabled={disabled || busy !== null} onClick={() => void run("disconnect", disconnectOnePassword)}>{t("settings.logins.onePassword.disconnect")}</button>
-        </> : <button type="button" className="ui-button" disabled={disabled} onClick={() => setOpen(true)}>{t("settings.logins.onePassword.connect")}</button>}
-      </div>
-      {team && <p className="text-[12px] leading-4 text-ink-tertiary" data-onepassword-team>{t("settings.logins.onePassword.team")}</p>}
-      {status.connected && status.error && <p role="alert" className="text-[12px] leading-4 text-danger">{status.error}</p>}
-      {advanced && status.connected && !!status.vaults?.length && (
-        <ul className="divide-y-[0.5px] divide-(--settings-edge)" aria-label={t("settings.logins.onePassword.vaults")}>
-          {status.vaults.map((vault) => <VaultAccess key={vault.id} vault={vault} bots={bots} botNames={botNames} disabled={disabled} onChange={onChange} />)}
-        </ul>
-      )}
-      {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
-      {open && !status.connected && <OnePasswordConnectDialog team={team} disabled={disabled} onClose={() => setOpen(false)} onConnected={onChange} />}
-    </section>
   );
 }

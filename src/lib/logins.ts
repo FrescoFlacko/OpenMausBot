@@ -1,4 +1,4 @@
-import type { BitwardenCredentials, BitwardenSecretsCredentials, BitwardenSecretsStatus, BitwardenStatus, LoginBots, LoginSummary, OnePasswordStatus } from "../../shared/logins";
+import type { BitwardenCredentials, BitwardenSecretsCredentials, BitwardenSecretsStatus, BitwardenStatus, LoginBots, LoginSummary } from "../../shared/logins";
 import type { ComputerHelpRef } from "../../shared/wire";
 import { api } from "@/state/store";
 
@@ -7,24 +7,6 @@ export interface LoginFieldsInput {
   username: string;
   password: string;
   totp: string;
-}
-
-/** The server checks the token reaches 1Password before keeping it, and never sends it back. */
-export async function connectOnePassword(token: string): Promise<OnePasswordStatus> {
-  return (await api<{ onePassword: OnePasswordStatus }>("/api/logins/1password", { method: "POST", body: JSON.stringify({ token }) })).onePassword;
-}
-
-/** The vaults a key reads, by title. The server asks 1Password and keeps nothing. */
-export async function checkOnePasswordKey(token: string): Promise<string[]> {
-  return (await api<{ vaults: string[] }>("/api/logins/1password/check", { method: "POST", body: JSON.stringify({ token }) })).vaults;
-}
-
-export async function refreshOnePassword(): Promise<OnePasswordStatus> {
-  return (await api<{ onePassword: OnePasswordStatus }>("/api/logins/1password/refresh", { method: "POST", body: "{}" })).onePassword;
-}
-
-export async function disconnectOnePassword(): Promise<OnePasswordStatus> {
-  return (await api<{ onePassword: OnePasswordStatus }>("/api/logins/1password", { method: "DELETE" })).onePassword;
 }
 
 export async function connectBitwarden(credentials: BitwardenCredentials): Promise<BitwardenStatus> {
@@ -69,23 +51,6 @@ export async function changeLogin(id: string, change: { site?: string; password?
       ...(change.exactHost === undefined ? {} : { exactHost: change.exactHost }),
     }),
   })).login;
-}
-
-/** Which bots may use the logins in one 1Password vault. */
-export async function grantVault(vaultId: string, bots: LoginBots): Promise<OnePasswordStatus> {
-  return (await api<{ onePassword: OnePasswordStatus }>(`/api/logins/1password/vaults/${encodeURIComponent(vaultId)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ bots }),
-  })).onePassword;
-}
-
-/** Bots for one 1Password item (`<vault id>:<item id>`) ahead of its vault's; null hands it back to the vault's choice. */
-export async function grantOnePasswordItem(item: string, bots: LoginBots | null): Promise<void> {
-  const [vaultId = "", itemId = ""] = item.split(":");
-  await api(`/api/logins/1password/items/${encodeURIComponent(vaultId)}/${encodeURIComponent(itemId)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ bots }),
-  });
 }
 
 export async function deleteLogin(id: string): Promise<void> {

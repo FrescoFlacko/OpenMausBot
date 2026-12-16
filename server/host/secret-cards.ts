@@ -1,6 +1,6 @@
 import { userError } from "../user-errors.ts";
 // The secure credential cards request_credential adds: the card on the conversation's visible branch, settling it,
-// resuming the turn it paused, and the value a paired phone sealed for this computer. No card, message or log holds the value.
+// and resuming the turn it paused. No card, message or log holds the value.
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -19,21 +19,13 @@ import {
   type CredentialTargetId,
   type SecretDelivery,
 } from "../../shared/credential-request.ts";
-import { EMAIL_CREDENTIAL, outgoingFieldsOf, type EmailAccountView, type EmailConnectAnswer, type EmailConnectRequest, type EmailOutgoingAnswer, type EmailOutgoingFields, type EmailServerFields } from "../../shared/email.ts";
+import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 import type { SecretRequestCardData } from "../../shared/wire.ts";
 import type { AppConfig } from "../config.ts";
 import { perBotLocalVmTarget, poolLocalVmTarget, SHARED_LOCAL_VM_TARGET, VM_WORKSPACE_GUEST } from "../container-computer.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
 import { addHeldSecretScrubber } from "../redact.ts";
-import { SECRET_VALUE_MAX_BYTES, SecretVault, type SavedSecret, type SecretFileHome } from "../secret-vault.ts";
-import {
-  PhoneSecretError,
-  assertPhoneSecretRequestMatches,
-  phoneSecretOperationId,
-  type PhoneSecretBridge,
-  type PhoneSecretContext,
-  type PhoneSecretSubmissionRegistry,
-} from "../phone-secret.ts";
+import { SecretVault, type SavedSecret, type SecretFileHome } from "../secret-vault.ts";
 import type { BotLogins } from "../bot-logins.ts";
 import type { VaultReader, VaultStore } from "../vault-store.ts";
 import { loginUsableBy } from "../../shared/logins.ts";
@@ -43,21 +35,16 @@ import { VAULT_VALUE_MAX_BYTES } from "../vault/value-limits.ts";
 import { linkedSecretNames } from "../vault/providers.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { serverLine } from "../server-lines.ts";
-import { phoneSecretEnvelopeSchema } from "../../shared/phone-secret-envelope.ts";
-
-export { phoneSecretEnvelopeSchema };
 
 export interface SecretCardsDeps {
   store: Pick<Store, "activePath" | "appendMessage" | "patchMessage" | "messagesFor" | "botByThread" | "groupByThread" | "onChange">;
   cfg: AppConfig;
-  botLogins: Pick<BotLogins, "credentialConfig" | "linkedSecret"> & Partial<Pick<BotLogins, "linkedSecrets">>;
+  botLogins: Pick<BotLogins, "linkedSecret"> & Partial<Pick<BotLogins, "linkedSecrets">>;
   /** Where a custom card's value is saved, and found again the next time the same bot asks for it by name. */
   vaultStore: Pick<VaultStore, "saveSecret" | "usableSecret" | "markUsed" | "listSecrets" | "secret" | "updateSecret" | "grantMcpKeys">;
   /** Whose saved secrets a turn in this conversation reaches: the team's, and on a Team Cloud the person's own whose
    * private chat it is, who also owns what is typed into its card. */
   vaultReader(threadId: string): VaultReader;
-  phoneSecrets: Pick<PhoneSecretBridge, "provide" | "open">;
-  phoneSecretSubmissions: PhoneSecretSubmissionRegistry;
   connectorThread(botId: string, threadId: string): { bot: BotRecord; group: GroupRecord | undefined } | null;
   answerCardNode(threadId: string, messageId: string, text: string): boolean;
   /** A newer card replaced `from`: a turn parked on it waits on `to`. */
@@ -71,22 +58,6 @@ export interface SecretCardsDeps {
   turnVm(threadId: string): string | undefined;
   /** The language a line in this conversation is written in for its person (server/server-lines.ts). */
   threadLanguage?(threadId: string): string | undefined;
-  /** The Email connector the mailbox card saves to: connecting proves it reads a real header before anything is kept. */
-  email?: {
-    connect(request: EmailConnectRequest, reading?: (imapHost: string) => void): Promise<EmailConnectAnswer>;
-    /** Why a mailbox can't be connected here, if so. */
-    refusal(): string | undefined;
-    /** Already connected and working. */
-    connected(address: string): boolean;
-    /** Why a connected mailbox can't send, if it can't. */
-    sendingProblem(address: string): string | undefined;
-    /** A connected mailbox, without its password. */
-    account(address: string): EmailAccountView | undefined;
-    /** Checks sending again at the outgoing server given, and keeps it once it sends, as the mailbox's own form does. */
-    checkOutgoing(address: string, fields: EmailOutgoingFields): Promise<EmailOutgoingAnswer>;
-    /** The person's own address, the likeliest mailbox when the bot names none. */
-    profileAddress(): string | undefined;
-  };
 }
 
 export type SecretCards = ReturnType<typeof createSecretCards>;
@@ -120,39 +91,9 @@ function vmFileHome(botId: string, vm: string): SecretFileHome | null {
 }
 
 /** What the bot hears when the mailbox card settles; it never hears the password. */
-function emailUpdateText(secret: SecretRequestCardData, outcome: "provided" | "dismissed", sendingProblem: string | undefined): string {
+function emailUpdateText(secret: SecretRequestCardData, outcome: "provided" | "dismissed"): string {
   if (outcome === "dismissed") return "OpenMausBot secret update: the person chose not to connect a mailbox. Say briefly what you cannot do without it, and do not ask for the password in chat.";
-  const address = secret.address ?? "they typed";
-  return sendingProblem
-    ? `OpenMausBot secret update: the person connected the mailbox ${address} for reading: EMAIL_LIST_MESSAGES, EMAIL_READ_MESSAGE and the other reading tools are ready. Sending from it doesn't work yet: ${sendingProblem} The mailbox card in this chat now shows its outgoing server for the person to fix. Continue the task as far as reading allows; don't try to send another way.`
-    : `OpenMausBot secret update: the person connected the mailbox ${address}. The email tools (EMAIL_LIST_MESSAGES, EMAIL_READ_MESSAGE, EMAIL_SEND_MESSAGE and others) are ready. Continue the task that paused for it.`;
-}
-
-/** What the bot hears when the outgoing-server card settles; it never hears a password either. */
-function emailOutgoingUpdateText(address: string, outcome: "provided" | "dismissed", sendingProblem: string | undefined): string {
-  if (outcome === "dismissed") return `OpenMausBot secret update: the person chose not to set up sending for ${address}. Reading still works. Say briefly what you can't do without sending; don't send another way or ask for the password in chat.`;
-  return sendingProblem
-    ? `OpenMausBot secret update: the person tried another outgoing server for ${address}, and sending still doesn't work: ${sendingProblem} Tell them in one line and carry on without sending.`
-    : `OpenMausBot secret update: sending from ${address} works now; EMAIL_SEND_MESSAGE is ready. Continue the task that paused for it.`;
-}
-
-const OUTGOING_FIELDS = ["smtpHost", "smtpPort", "smtpSecurity", "smtpUsername", "smtpPassword"] as const;
-
-const SERVER_FIELDS = ["imapHost", "imapPort", "smtpHost", "smtpPort", "smtpSecurity", "username", "smtpUsername", "smtpPassword"] as const;
-function emailServerFields(fields: Record<string, unknown>): EmailServerFields {
-  const out: Record<string, unknown> = {};
-  for (const name of SERVER_FIELDS) {
-    const value = fields[name];
-    if (name === "smtpSecurity") { if (value === "tls" || value === "starttls") out[name] = value; }
-    else if (name === "smtpPassword") { if (typeof value === "string" && value && Buffer.byteLength(value) <= SECRET_VALUE_MAX_BYTES) out[name] = value; }
-    else if ((name.endsWith("Port") && Number.isInteger(value)) || (!name.endsWith("Port") && typeof value === "string" && value.trim())) out[name] = value;
-  }
-  return out as EmailServerFields;
-}
-
-function outgoingFields(fields: Record<string, unknown>): EmailOutgoingFields {
-  const server = emailServerFields(fields) as Record<string, unknown>;
-  return Object.fromEntries(OUTGOING_FIELDS.flatMap((name) => (server[name] === undefined ? [] : [[name, server[name]]]))) as EmailOutgoingFields;
+  return `OpenMausBot secret update: the person connected the mailbox ${secret.address ?? "they typed"}. Continue the task that paused for it.`;
 }
 
 function customRequest(body: Record<string, unknown>): { label: string; reason: string; placeholder: string; delivery: SecretDelivery; replace: boolean } | { error: string } {
@@ -170,19 +111,18 @@ function customRequest(body: Record<string, unknown>): { label: string; reason: 
 }
 
 export function createSecretCards(deps: SecretCardsDeps) {
-  const { store, cfg, botLogins, vaultStore, phoneSecrets, phoneSecretSubmissions, connectorThread, answerCardNode } = deps;
+  const { store, cfg, botLogins, vaultStore, connectorThread, answerCardNode } = deps;
   const vault = new SecretVault();
   addHeldSecretScrubber((text, botId) => vault.scrub(text, botId));
 
   const custom = (secret: SecretRequestCardData): boolean => secret.target === CUSTOM_SECRET_TARGET;
   /** Saved where the card says: a named key in the settings or Logins, a custom secret behind its card. */
   const secretSaved = (secret: SecretRequestCardData): boolean =>
-    secret.target === CUSTOM_SECRET_TARGET ? secret.savedAt !== undefined : credentialIsConfigured(botLogins.credentialConfig(cfg), secret.target);
+    secret.target === CUSTOM_SECRET_TARGET ? secret.savedAt !== undefined : credentialIsConfigured(cfg, secret.target);
 
   function updateText(messageId: string, secret: SecretRequestCardData, outcome: "provided" | "dismissed"): string {
     if (!custom(secret)) return credentialUpdateText(secret.label, outcome);
-    if (secret.delivery === "email" && secret.emailOutgoing && secret.address) return emailOutgoingUpdateText(secret.address, outcome, deps.email?.sendingProblem(secret.address));
-    if (secret.delivery === "email") return emailUpdateText(secret, outcome, secret.address ? deps.email?.sendingProblem(secret.address) : undefined);
+    if (secret.delivery === "email") return emailUpdateText(secret, outcome);
     return outcome === "provided"
       ? `OpenMausBot secret update: ${savedSecretText(secret.label, vault.savedFor(messageId))} Continue the task that paused for it.`
       : `OpenMausBot secret update: the person declined to provide ${secret.label}. Continue without it if you can, or say briefly what you cannot do. Do not ask for it in chat.`;
@@ -243,9 +183,6 @@ export function createSecretCards(deps: SecretCardsDeps) {
     if (!message?.secret) return { status: 404, body: { ...userError("serverError.secret.missing") } };
     const secret = message.secret;
     if (!custom(secret)) return { status: 400, body: { ...userError("serverError.secret.settingsCard") } };
-    if (phoneSecretSubmissions.has(phoneSecretSubmissionKey(threadId, message.id, secret.requestKey))) {
-      return { status: 409, body: { ...userError("serverError.secret.savingFromPhone") } };
-    }
     if (secret.dismissed) return { status: 409, body: { ...userError("serverError.secret.declined") } };
     if (secret.superseded) return { status: 409, body: { ...userError("serverError.secret.replaced") } };
     if (secret.stopped) return { status: 409, body: { ...userError("serverError.secret.taskStopped") } };
@@ -320,52 +257,11 @@ export function createSecretCards(deps: SecretCardsDeps) {
     return { status: 200, body: currentSecretState(botId, threadId, message.id) ?? { provided: true, resumed: false } };
   }
 
-  /** The mailbox card: the password goes to the Email connector, which reads a real header before keeping it. A wrong one
-   * leaves the card open with why, so the person isn't sent back to a new card. */
-  async function saveEmailSecret(botId: string, threadId: string, messageId: string, fields: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
+  /** A mailbox can't be connected on this server: a card asking for one stays open. */
+  function saveEmailSecret(botId: string, threadId: string, messageId: string): { status: number; body: Record<string, unknown> } {
     const message = secretMessage(botId, threadId, messageId);
     if (!message?.secret || message.secret.delivery !== "email") return { status: 404, body: userError("serverError.secret.missing") };
-    const secret = message.secret;
-    if (phoneSecretSubmissions.has(phoneSecretSubmissionKey(threadId, message.id, secret.requestKey))) return { status: 409, body: userError("serverError.secret.savingFromPhone") };
-    if (secret.dismissed) return { status: 409, body: userError("serverError.secret.declined") };
-    if (secret.superseded) return { status: 409, body: userError("serverError.secret.replaced") };
-    if (secret.stopped) return { status: 409, body: userError("serverError.secret.taskStopped") };
-    if (secret.provided || secret.savedAt !== undefined) return { status: 409, body: userError("serverError.secret.mailboxAlreadyConnected") };
-    if (secret.emailOutgoing) return saveOutgoingServer(botId, threadId, message.id, secret.address, outgoingFields(fields));
-    const password = typeof fields.value === "string" ? fields.value : "";
-    const address = typeof fields.address === "string" && fields.address.trim() ? fields.address.trim() : secret.address ?? "";
-    if (!address || !password.trim() || Buffer.byteLength(password) > SECRET_VALUE_MAX_BYTES) return { status: 400, body: userError("serverError.secret.emailAndPassword") };
-    if (!deps.email) return { status: 409, body: userError("serverError.secret.emailUnavailable") };
-    const reading = (emailReading: string) => {
-      const card = secretMessage(botId, threadId, messageId);
-      if (card?.secret && card.secret.savedAt === undefined) store.patchMessage(threadId, message.id, { secret: { ...card.secret, emailReading } });
-    };
-    const answer = await deps.email.connect({ address, password, ...emailServerFields(fields) }, reading);
-    const current = secretMessage(botId, threadId, messageId);
-    if (!answer.ok) {
-      if (current?.secret?.emailReading) { const { emailReading: _reading, ...rest } = current.secret; store.patchMessage(threadId, message.id, { secret: rest }); }
-      return { status: 400, body: { error: answer.error, ...(answer.needsServer ? { needsServer: true } : {}), ...(answer.signIn ? { signIn: answer.signIn } : {}) } };
-    }
-    if (!current?.secret) return { status: 409, body: userError("serverError.secret.unavailableLower") };
-    store.patchMessage(threadId, message.id, { secret: { ...current.secret, address: answer.account.address, emailReading: answer.account.imapHost, savedAt: Date.now() } });
-    if (!resumeSecretCard(botId, threadId, message.id, "provided")) return { status: 409, body: userError("serverError.secret.unavailableLower") };
-    return { status: 200, body: { ...currentSecretState(botId, threadId, message.id), ...(answer.sending.ok ? {} : { sendingProblem: answer.sending.problem }) } };
-  }
-
-  /** The outgoing-server card: sending is checked at the server typed, and kept once it sends, as the mailbox's own form
-   * does. One that still can't send leaves the card open with why. */
-  async function saveOutgoingServer(botId: string, threadId: string, messageId: string, address: string | undefined, fields: EmailOutgoingFields): Promise<{ status: number; body: Record<string, unknown> }> {
-    if (!address || !deps.email) return { status: 409, body: userError("serverError.secret.emailUnavailable") };
-    const answer = await deps.email.checkOutgoing(address, fields);
-    const current = secretMessage(botId, threadId, messageId);
-    if (!current?.secret) return { status: 409, body: userError("serverError.secret.unavailableLower") };
-    if (!answer.ok) {
-      if (answer.account) store.patchMessage(threadId, messageId, { secret: { ...current.secret, emailOutgoing: outgoingFieldsOf(answer.account) } });
-      return { status: 400, body: { error: answer.error } };
-    }
-    store.patchMessage(threadId, messageId, { secret: { ...current.secret, emailOutgoing: outgoingFieldsOf(answer.account), savedAt: Date.now() } });
-    if (!resumeSecretCard(botId, threadId, messageId, "provided")) return { status: 409, body: userError("serverError.secret.unavailableLower") };
-    return { status: 200, body: currentSecretState(botId, threadId, messageId) ?? { provided: true, resumed: false } };
+    return { status: 409, body: userError("serverError.secret.emailUnavailable") };
   }
 
   /** mcp_server's fields with every secretRef swapped for a `vault:<id>` pointer: only in env, headers and
@@ -380,10 +276,6 @@ export function createSecretCards(deps: SecretCardsDeps) {
     return { ...redeemed, commit: () => { redeemed.commit(); vaultStore.grantMcpKeys(server, redeemed.pointers); } };
   }
 
-  function phoneSecretSubmissionKey(threadId: string, messageId: string, requestKey: string): string {
-    return `${threadId}:${messageId}:${requestKey}`;
-  }
-
   function credentialDesktopHandoff(label: string, language: string | undefined): string {
     return serverLine(language, "server.connect.secretHandoff", { label });
   }
@@ -391,7 +283,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
   function secretMessage(botId: string, threadId: string, messageId: string): Message | null {
     const owner = connectorThread(botId, threadId);
     if (!owner) return null;
-    // Actionable only on the visible branch; in a channel only the requesting bot may bind the credential into HPKE AAD or resume its turn.
+    // Actionable only on the visible branch; in a channel only the requesting bot may resume its turn.
     const message = store.activePath(threadId).find((candidate) => candidate.id === messageId);
     if (owner.group && message?.from?.botId !== botId) return null;
     return message?.kind === "secret" && message.secret ? message : null;
@@ -422,123 +314,19 @@ export function createSecretCards(deps: SecretCardsDeps) {
     return true;
   }
 
-  async function provideSecretFromPhone(
-    context: PhoneSecretContext,
-    authenticatedDeviceId: string,
-  ): Promise<{ provided: boolean; resumed: boolean }> {
-    const owner = connectorThread(context.botId, context.threadId);
-    const message = secretMessage(context.botId, context.threadId, context.messageId);
-    if (!owner || !message?.secret) throw new PhoneSecretError("No such credential request", 404);
-    if (message.secret.dismissed) throw new PhoneSecretError("This credential request was dismissed", 409);
-    if (message.secret.superseded) throw new PhoneSecretError("This credential request was superseded by a newer one", 409);
-    assertPhoneSecretRequestMatches(context, authenticatedDeviceId, {
-      target: message.secret.target,
-      requestKey: message.secret.requestKey,
-    });
-    const operationId = phoneSecretOperationId(context);
-    if (message.secret.phoneOperationId && message.secret.phoneOperationId !== operationId) {
-      throw new PhoneSecretError(
-        "This credential request was already completed by another submission",
-        409,
-      );
-    }
-    // Recording the winning operation precedes completing the card, so an exact retry repairs a crash without writing the credential again.
-    if (message.secret.phoneOperationId === operationId && !message.secret.provided) {
-      if (!secretSaved(message.secret)) {
-        throw new PhoneSecretError(`${message.secret.label} is no longer configured`, 409);
-      }
-      if (!resumeSecretCard(context.botId, context.threadId, context.messageId, "provided")) {
-        throw new PhoneSecretError("This credential request is no longer available", 409);
-      }
-      const recovered = currentSecretState(context.botId, context.threadId, context.messageId);
-      if (!recovered) throw new PhoneSecretError("This credential request is no longer available", 409);
-      return recovered;
-    }
-    if (message.secret.provided) {
-      if (message.secret.phoneOperationId !== operationId) {
-        throw new PhoneSecretError(
-          "This credential request was already completed by another submission",
-          409,
-        );
-      }
-      if (!secretSaved(message.secret)) {
-        throw new PhoneSecretError(`${message.secret.label} is no longer configured`, 409);
-      }
-      if (!message.secret.resumed && !resumeSecretCard(
-        context.botId,
-        context.threadId,
-        context.messageId,
-        "provided",
-      )) {
-        throw new PhoneSecretError("This credential request is no longer available", 409);
-      }
-      const recovered = currentSecretState(context.botId, context.threadId, context.messageId);
-      if (!recovered) throw new PhoneSecretError("This credential request is no longer available", 409);
-      return recovered;
-    }
-
-    const submissionKey = phoneSecretSubmissionKey(context.threadId, context.messageId, context.requestKey);
-    await phoneSecretSubmissions.run({
-      cardKey: submissionKey,
-      botId: context.botId,
-      threadId: context.threadId,
-      ...(owner.group ? { groupId: owner.group.id } : {}),
-    }, operationId, async () => {
-      // A custom secret is opened here and kept behind its card; a named key goes to the desktop's store and settings.
-      const opened = custom(message.secret!) ? await phoneSecrets.open(context) : null;
-      if (opened === null) await phoneSecrets.provide(context);
-      const current = secretMessage(context.botId, context.threadId, context.messageId);
-      if (!current?.secret || current.secret.requestKey !== context.requestKey) {
-        throw new PhoneSecretError("This credential request is no longer available", 409);
-      }
-      if (current.secret.dismissed) {
-        throw new PhoneSecretError("This credential request was dismissed", 409);
-      }
-      // The card may have been superseded during the save: completing it would leave two cards resolved.
-      if (current.secret.superseded) {
-        throw new PhoneSecretError("This credential request was superseded by a newer one", 409);
-      }
-      if (opened !== null) {
-        if (current.secret.stopped) throw new PhoneSecretError("This request stopped with its task", 409);
-        if (current.secret.delivery === "email") {
-          if (!current.secret.address || !deps.email) throw new PhoneSecretError(serverLine(deps.threadLanguage?.(context.threadId), "server.connect.emailOnComputer"), 409);
-          const answer = current.secret.emailOutgoing
-            ? await deps.email.checkOutgoing(current.secret.address, { ...current.secret.emailOutgoing, smtpPassword: opened })
-            : await deps.email.connect({ address: current.secret.address, password: opened });
-          if (!answer.ok) throw new PhoneSecretError(answer.error, 400);
-          store.patchMessage(context.threadId, current.id, { secret: { ...current.secret, savedAt: Date.now() } });
-        } else storeCustomSecret(current, context.botId, context.threadId, opened);
-      }
-      const saved = secretMessage(context.botId, context.threadId, context.messageId) ?? current;
-      // Electron acknowledges only after credentials.bin and the config update both commit; keep this assertion so no handler resumes first.
-      if (!saved.secret || !secretSaved(saved.secret)) {
-        throw new PhoneSecretError(`${current.secret.label} was not saved yet`, 409);
-      }
-      // Persist the winning envelope id before completing the card, so a new sealed value is never reported as the saved one.
-      store.patchMessage(context.threadId, current.id, {
-        secret: { ...saved.secret, phoneOperationId: operationId },
-      });
-      if (!resumeSecretCard(context.botId, context.threadId, context.messageId, "provided")) {
-        throw new PhoneSecretError("This credential request is no longer available", 409);
-      }
-    });
-    const settled = currentSecretState(context.botId, context.threadId, context.messageId);
-    if (!settled) throw new PhoneSecretError("This credential request is no longer available", 409);
-    return settled;
-  }
-
   /** request_credential's card: the id is the whole authority, and a newer request supersedes the pending ones. */
   async function requestCredential(from: BotRecord, fromThreadId: string, body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
     const owner = connectorThread(from.id, fromThreadId);
     if (!owner) return { status: 403, body: { error: "source conversation does not belong to sender" } };
     if (body.credentialId === undefined) return requestCustomSecret(from, fromThreadId, Boolean(owner.group), body);
-    if (body.credentialId === EMAIL_CREDENTIAL) return requestEmailCard(from, fromThreadId, Boolean(owner.group), body);
+    if (body.credentialId === EMAIL_CREDENTIAL) return { status: 403, body: { error: "Email can't be connected here." } };
+    if (body.credentialId === "onePasswordToken") return { status: 403, body: { error: "1Password can't be connected here." } };
     if (!isCredentialTargetId(body.credentialId)) {
       return { status: 400, body: { error: "unsupported credential id" } };
     }
     const credentialId: CredentialTargetId = body.credentialId;
     const target = CREDENTIAL_TARGETS[credentialId];
-    if (credentialIsConfigured(botLogins.credentialConfig(cfg), credentialId)) {
+    if (credentialIsConfigured(cfg, credentialId)) {
       return { status: 200, body: { alreadyConfigured: true, label: target.label } };
     }
     if (deps.providerKeysRefused && isProviderCredentialTarget(credentialId)) return { status: 403, body: { error: HOSTED_PROVIDER_SETTINGS_ERROR } };
@@ -573,57 +361,6 @@ export function createSecretCards(deps: SecretCardsDeps) {
       deps.followCard(fromThreadId, prior.id, message.id);
     }
     return { status: 201, body: { messageId: message.id, label: target.label } };
-  }
-
-  /** One card for a mailbox's address and password, as a custom card so a phone shows it as it does any secret. */
-  function requestEmailCard(from: BotRecord, threadId: string, room: boolean, body: Record<string, unknown>): { status: number; body: Record<string, unknown> } {
-    const refusal = deps.email ? deps.email.refusal() : "Email can't be connected here.";
-    if (refusal || !deps.email) return { status: 403, body: { error: refusal } };
-    const named = typeof body.address === "string" && /^[^\s@]+@[^\s@]+$/u.test(body.address.trim()) ? body.address.trim() : undefined;
-    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, CUSTOM_SECRET_REASON_MAX) : "";
-    const language = deps.threadLanguage?.(threadId);
-    if (named && deps.email.connected(named)) {
-      const sending = deps.email.sendingProblem(named);
-      if (!sending) return { status: 200, body: { alreadyConfigured: true, label: named, text: `${named} is already connected. Use the email tools.` } };
-      const account = deps.email.account(named);
-      const note = serverLine(language, "server.connect.emailOutgoingNote", { bot: from.name });
-      const label = postEmailCard(from, threadId, room, {
-        label: serverLine(language, "server.connect.emailOutgoingLabel", { address: named }),
-        description: `${reason ? `${reason} ` : ""}${sending} ${note}`,
-        ...(reason ? { reason: `${reason} ${note}` } : {}),
-        placeholder: serverLine(language, "server.connect.emailOutgoingPlaceholder"),
-        address: named,
-        emailOutgoing: account ? outgoingFieldsOf(account) : {},
-      });
-      return { status: 201, body: { ...label, delivery: "email", outgoing: true } };
-    }
-    const address = named ?? deps.email.profileAddress();
-    const note = serverLine(language, "server.connect.emailNote", { bot: from.name });
-    const label = postEmailCard(from, threadId, room, {
-      label: serverLine(language, "server.connect.emailLabel"),
-      description: `${reason ? `${reason} ` : ""}${note}`,
-      ...(reason ? { reason: `${reason} ${note}` } : {}),
-      placeholder: serverLine(language, "server.connect.emailPlaceholder"),
-      ...(address ? { address } : {}),
-    });
-    return { status: 201, body: { ...label, delivery: "email" } };
-  }
-
-  /** Posts a mailbox card, which a newer one with the same title replaces while both wait. */
-  function postEmailCard(from: BotRecord, threadId: string, room: boolean,
-    card: Pick<SecretRequestCardData, "label" | "description" | "reason" | "placeholder" | "address" | "emailOutgoing">): { messageId: string; label: string } {
-    const message = store.appendMessage(threadId, {
-      role: "bot",
-      kind: "secret",
-      text: credentialDesktopHandoff(card.label, deps.threadLanguage?.(threadId)),
-      ...(room ? { from: { botId: from.id, name: from.name, color: from.color } } : {}),
-      secret: { target: CUSTOM_SECRET_TARGET, helpUrl: "", delivery: "email", requestKey: randomUUID(), ...card },
-    });
-    for (const prior of store.activePath(threadId)) {
-      if (prior.id === message.id || !prior.secret || !isPendingCustomSecretRequest(prior, card.label, from.id, room)) continue;
-      store.patchMessage(threadId, prior.id, { secret: { ...prior.secret, superseded: true } });
-    }
-    return { messageId: message.id, label: card.label };
   }
 
   /** A secret the Vault holds for the bot by this name, saved or from a linked password manager, is handed over at once,
@@ -683,7 +420,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
   }
 
   return {
-    phoneSecretSubmissionKey, secretMessage, currentSecretState, resumeSecretCard, provideSecretFromPhone, requestCredential, saveCustomSecret, saveEmailSecret,
+    secretMessage, currentSecretState, resumeSecretCard, requestCredential, saveCustomSecret, saveEmailSecret,
     secretSaved, updateText, redeemMcpServer, useSavedSecret,
     /** Names only: what the card shows under "Use a saved one". */
     savedChoices: (botId: string, threadId: string, messageId: string): VaultChoice[] =>

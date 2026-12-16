@@ -12,16 +12,15 @@ import { fingerprint } from "./cloud-send-verify.ts";
 import { isPersonalKey } from "./composio-project.ts";
 import type { ComposioIdentity } from "./composio-share.ts";
 import type { AppConfig } from "./config.ts";
-import type { EmailAccount } from "./email/store.ts";
 import type { McpOAuthRecord } from "./mcp-oauth-store.ts";
 import type { McpAuthState } from "./mcp-oauth.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredMcpServer } from "./mcp-registry.ts";
 
-export type ConnectionKind = "mcp" | "key" | "composio" | "email";
+export type ConnectionKind = "mcp" | "key" | "composio";
 
 /** One connection, by name only. */
 export interface ConnectionListing {
-  /** "mcp:<name>", "key:<provider>", "composio" or "email". */
+  /** "mcp:<name>", "key:<provider>", or "composio". */
   id: string;
   kind: ConnectionKind;
   label: string;
@@ -148,8 +147,6 @@ export interface ConnectionSources {
   config: AppConfig;
   mcpAuth(name: string, url: string): McpAuthState;
   composio: ComposioIdentity | null;
-  /** The person's mailboxes, by address only here. */
-  email?(): ReadonlyArray<{ address: string }>;
 }
 
 export function listConnections(sources: ConnectionSources): ConnectionListing[] {
@@ -173,7 +170,6 @@ export function listConnections(sources: ConnectionSources): ConnectionListing[]
     items.push({ id: "composio", kind: "composio", label: "Connected apps", mode: account.mode, account: account.account,
       ...(account.installationId ? { installationId: account.installationId } : {}) });
   }
-  if (sources.email?.().length) items.push({ id: "email", kind: "email", label: "Email" });
   return items;
 }
 
@@ -182,15 +178,12 @@ export type ConnectionHandoff =
   /** `keys`: the Vault items this server may read its `vault:<id>` keys from, which go with it. */
   | { mcp: { name: string; server: StoredMcpServer; signIn?: McpOAuthRecord; keys?: string[] } }
   | { config: Partial<AppConfig> }
-  | { composio: { apiKey: string; userId: string } }
-  | { email: readonly EmailAccount[] };
+  | { composio: { apiKey: string; userId: string } };
 
 export interface HandoffSources {
   config: AppConfig;
   /** The sign-in kept for a server reached by URL, with its tokens. */
   mcpSignIn(name: string, url: string): McpOAuthRecord | undefined;
-  /** The person's mailboxes with their passwords, which go only to the owner's session on their own Cloud. */
-  email?(): readonly EmailAccount[];
   /** The Vault items an MCP server may read its keys from. */
   mcpKeys?(name: string): string[];
 }
@@ -234,10 +227,6 @@ export function answerConnection(id: string, sources: HandoffSources):
     const apiKey = cfg.composio?.apiKey?.trim(), userId = cfg.composio?.userId;
     if (apiKey && isPersonalKey(apiKey)) return { ok: false, error: "A personal Composio key stays on this computer. Paste it in My Cloud's Settings as well to use the same apps there." };
     return apiKey && userId ? { ok: true, connection: { composio: { apiKey, userId } } } : { ok: false, error: "Connected apps here use OpenMausBot's service." };
-  }
-  if (id === "email") {
-    const accounts = sources.email?.() ?? [];
-    return accounts.length ? { ok: true, connection: { email: accounts } } : { ok: false, error: "No mailbox is connected on this computer." };
   }
   return { ok: false, error: "This connection is not on this computer." };
 }

@@ -59,8 +59,7 @@ describe("what GET /api/cloud-connections names", () => {
       openrouter: { key: "sk-or-fake" }, anthropic: { key: "sk-ant-fake", everyClaudeBot: true }, elevenlabs: { key: "voice-fake" },
     } as unknown as AppConfig;
     const listed = listConnections(sources(config, { mcpAuth: (name) => (name === "linear" ? "signed-in" : "none"),
-      composio: { mode: "managed", account: "managed:abc", installationId: "11111111-2222-4333-8444-555555555555", shared: false },
-      email: () => [{ address: "ana@example.test" }] }));
+      composio: { mode: "managed", account: "managed:abc", installationId: "11111111-2222-4333-8444-555555555555", shared: false } }));
     expect(listed).toEqual([
       { id: "mcp:dodo", kind: "mcp", label: "dodo", detail: "npx dodopayments-mcp", launcher: "npx" },
       { id: "mcp:linear", kind: "mcp", label: "linear", detail: "mcp.linear.app", signIn: true },
@@ -68,7 +67,6 @@ describe("what GET /api/cloud-connections names", () => {
       { id: "key:openrouter", kind: "key", label: "OpenRouter", for: ["openrouter"] },
       { id: "key:anthropic", kind: "key", label: "Anthropic", for: ["claudeApi"] },
       { id: "composio", kind: "composio", label: "Connected apps", mode: "managed", account: "managed:abc", installationId: "11111111-2222-4333-8444-555555555555" },
-      { id: "email", kind: "email", label: "Email" },
     ]);
     const text = JSON.stringify(listed);
     for (const secret of ["dodo_live_fake", "sk-or-fake", "sk-ant-fake", "sk_live_fake", "linear_fake", "voice-fake"]) expect(text).not.toContain(secret);

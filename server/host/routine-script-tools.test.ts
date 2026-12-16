@@ -89,37 +89,12 @@ describe("a routine script's tools", () => {
     expect(h.closed).toHaveLength(1);
   });
 
-  it("drives the browser through its route with the bot's browser capability, on the engine it runs", async () => {
-    const { port, seen } = await internalRoutes(({ body }) => body.method === "tools/list"
-      ? { result: { tools: [{ name: "agent_browser_open" }, { name: "agent_browser_read" }] } }
-      : { result: { content: [{ type: "text", text: (body.params as { name: string }).name === "agent_browser_read" ? "t1: \"CI\" at https://ci\nAll checks passed" : "opened" }] } });
-    const h = host(port);
-    expect(await h.run("await tools.browser.open('https://ci.example.com'); return { state: await tools.browser.text('main') };")).toEqual({ ok: true, state: "All checks passed" });
-    expect(seen.map((one) => [one.path, one.authorization, one.body.method, (one.body.params as { name?: string } | undefined)?.name])).toEqual([
-      ["/api/internal/browser/mcp", "Bearer browser-token", "tools/list", undefined],
-      ["/api/internal/browser/mcp", "Bearer browser-token", "tools/call", "agent_browser_open"],
-      ["/api/internal/browser/mcp", "Bearer browser-token", "tools/call", "agent_browser_read"],
-    ]);
-  });
 
-  it("starts no page step once the run has ended, even within one browser function", async () => {
-    const stop = new AbortController();
-    const { port, seen } = await internalRoutes(({ body }) => {
-      if (body.method === "tools/list") return { result: { tools: [{ name: "agent_browser_fill" }, { name: "agent_browser_get_text" }] } };
-      stop.abort();
-      return { result: { content: [{ type: "text", text: "done" }] } };
-    });
-    const tools = createRoutineScriptTools({ port, open: () => "gen-1", close: () => {}, mint: () => "t", browser: async () => ({ env: { [harnessMcpTokenEnv("browser")]: "browser-token" } }), folder: () => "." })(routine);
-    await expect(tools.browser("fill", ["#name", "Ada", { submit: true }], stop.signal)).rejects.toThrow();
-    expect(seen.map((one) => (one.body.params as { name?: string } | undefined)?.name ?? one.body.method), "Enter is never pressed after the stop").toEqual(["tools/list", "agent_browser_fill"]);
-    await expect(tools.browser("text", [], stop.signal)).rejects.toThrow("The script's run has ended.");
-    expect(seen).toHaveLength(2);
-  });
 
-  it("says when the bot has no browser", async () => {
+  it("says this server has no browser for a script", async () => {
     const { port } = await internalRoutes(() => ({}));
     const h = host(port, { browserToken: null });
-    expect(await h.run("await tools.browser.open('https://x');")).toMatchObject({ ok: false, error: expect.stringContaining("browser isn't available") });
+    expect(await h.run("await tools.browser.open('https://x');")).toMatchObject({ ok: false, error: expect.stringContaining("no browser for a routine's script") });
   });
 
   it("runs a command as the bot in its folder, and refuses the cloud computer", async () => {

@@ -160,7 +160,7 @@ export function openPlaceAction(
     case "watch":
     case "open-computer-panel":
     case "turn-on-browser":
-      askComputerPanelView(target.botId, id === "turn-on-browser" ? "browser" : "computer");
+      askComputerPanelView(target.botId, "computer");
       dispatch({ type: "toggleComputer", open: true });
       return true;
     default:

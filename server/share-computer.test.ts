@@ -99,25 +99,19 @@ const deps = (over: Partial<ShareComputerDeps> = {}): ShareComputerDeps => ({
 });
 
 describe("where this computer can be reached", () => {
-  const req = (headers: Record<string, string> = {}) => ({ headers }) as unknown as IncomingMessage;
 
   it("lists the private network first, then the home network; only this computer's own app may open the home network", () => {
-    const owner = shareAddresses(deps(), req(), { kind: "loopback", scopes: ["admin", "client"] });
+    const owner = shareAddresses(deps(), { kind: "loopback", scopes: ["admin", "client"] });
     expect(owner.addresses.map((address) => address.kind)).toEqual(["tailnet", "lan"]);
     expect(owner.lanAllowed).toBe(true);
-    const paired = shareAddresses(deps(), req(), { kind: "session", via: "cookie", scopes: ["admin", "client"], session: {} as never });
+    const paired = shareAddresses(deps(), { kind: "session", via: "cookie", scopes: ["admin", "client"], session: {} as never });
     expect(paired.lanAllowed).toBe(false);
-    const service = shareAddresses(deps(), req(), { kind: "loopback", scopes: ["admin", "client"], trust: "service" });
+    const service = shareAddresses(deps(), { kind: "loopback", scopes: ["admin", "client"], trust: "service" });
     expect(service.lanAllowed).toBe(false);
   });
 
-  it("never lets a phone the companion forwards as loopback open the home network", () => {
-    expect(shareAddresses(deps(), req(), { kind: "loopback", scopes: ["admin", "client"], companionDevice: "iphone" }).lanAllowed).toBe(false);
-    expect(shareAddresses(deps(), req({ "x-openmausbot-companion": "1" }), { kind: "loopback", scopes: ["admin", "client"] }).lanAllowed).toBe(false);
-  });
-
   it("lists no home network address on a Cloud or a team", () => {
-    expect(shareAddresses(deps({ lanAllowed: false }), req(), { kind: "loopback", scopes: ["admin", "client"] }).addresses.map((address) => address.kind)).toEqual(["tailnet"]);
+    expect(shareAddresses(deps({ lanAllowed: false }), { kind: "loopback", scopes: ["admin", "client"] }).addresses.map((address) => address.kind)).toEqual(["tailnet"]);
   });
 
   it("refuses a link from a loopback caller without the desktop's own token, so a bot's shell can't make one", () => {

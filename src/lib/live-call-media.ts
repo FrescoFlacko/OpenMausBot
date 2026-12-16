@@ -5,7 +5,7 @@ import { api, ApiError } from "@/state/store";
 import { openExternalLink } from "./app-links";
 import { endCall, startCall } from "./call";
 import { desktopCapabilitiesNow } from "./desktop";
-import { FishCall, isFishMicDenied, startFishAgentSession, type FishCallHooks, type FishSessionStarter } from "./live-call-fish";
+import { FishCall, isFishMicDenied, type FishCallHooks, type FishSessionStarter } from "./live-call-relay";
 import { startElevenLabsLiveSession } from "./live-call-elevenlabs";
 import { startGeminiLiveSession } from "./live-call-gemini";
 import { callVoice } from "./live-call-voice";
@@ -52,7 +52,6 @@ export interface LiveMediaDeps {
   capabilities(): DesktopCapabilities;
   pageMicrophone(): Promise<"allowed" | "refused" | undefined>;
   openInBrowser(url: string): void;
-  startFish: FishSessionStarter;
   startGemini: FishSessionStarter<LiveGeminiSession>;
   startElevenLabs: FishSessionStarter<LiveElevenLabsSession>;
 }
@@ -99,7 +98,6 @@ const defaults: LiveMediaDeps = {
     }
   },
   openInBrowser: (url) => void openExternalLink(url).catch(() => undefined),
-  startFish: startFishAgentSession,
   startGemini: startGeminiLiveSession,
   startElevenLabs: startElevenLabsLiveSession,
 };
@@ -300,7 +298,7 @@ export async function startLiveCall(target: { botId: string; threadId: string; p
   }
 }
 
-/** Fish's SDK, or the Gemini or ElevenLabs session here, opens the microphone and plays the agent; the harness follows the call through
+/** The Gemini or ElevenLabs session here opens the microphone and plays the agent; the harness follows the call through
  * the relay. */
 async function startFishCall(target: { botId: string; threadId: string; provider?: LiveProvider }, mine: number): Promise<void> {
   const wish = target.provider === "gemini" ? verbatimWish : null;
@@ -352,8 +350,8 @@ async function startFishCall(target: { botId: string; threadId: string; provider
     },
     now: () => Date.now(),
   };
-  const call = transport.type === "gemini" ? new FishCall(transport, hooks, deps.startGemini)
-    : transport.type === "elevenlabs" ? new FishCall(transport, hooks, deps.startElevenLabs) : new FishCall(transport, hooks, deps.startFish);
+  if (transport.type !== "gemini" && transport.type !== "elevenlabs") throw new LiveUnsupportedError(t("call.live.unsupported"));
+  const call = transport.type === "gemini" ? new FishCall(transport, hooks, deps.startGemini) : new FishCall(transport, hooks, deps.startElevenLabs);
   fishCall = call;
   if (transport.type === "gemini" && transport.verbatim) {
     callVoice.start({ botId: target.botId, threadId: target.threadId, ...wish }, {
