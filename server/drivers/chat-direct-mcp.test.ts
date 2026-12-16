@@ -48,8 +48,8 @@ async function startStubHarness() {
   return { url: `http://127.0.0.1:${address.port}`, seen };
 }
 
-/** A browser endpoint that never answers a tools/call: says when one arrives and when its caller hangs up. */
-async function startHangingBrowser() {
+/** An email endpoint that never answers a tools/call: says when one arrives and when its caller hangs up. */
+async function startHangingEndpoint() {
   let received!: () => void, disconnected!: () => void;
   const arrivals: Array<Promise<void>> = [], hangups: Array<Promise<void>> = [];
   const next = () => {
@@ -66,10 +66,10 @@ async function startHangingBrowser() {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("stub browser did not bind");
+  if (!address || typeof address === "string") throw new Error("stub endpoint did not bind");
   cleanups.push(() => { server.closeAllConnections(); return new Promise<void>((resolve) => server.close(() => resolve())); });
   return {
-    env: { OMB_HARNESS_URL: `http://127.0.0.1:${address.port}`, OMB_MCP_TOKEN_BROWSER: "browser-token" },
+    env: { OMB_HARNESS_URL: `http://127.0.0.1:${address.port}`, OMB_MCP_TOKEN_EMAIL: "email-token" },
     /** The next call's arrival and hang-up, in order. */
     call: () => { const pair = { arrived: arrivals.at(-1)!, hungUp: hangups.at(-1)! }; return pair; },
     next,
@@ -79,7 +79,7 @@ async function startHangingBrowser() {
 describe("in-process direct MCP transport for built-in proxies", () => {
   it("matches only OpenMausBot's own agents and harnessMcp proxies", () => {
     expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.agents], env: {} }, {})).toBeInstanceOf(InProcessMcpClient);
-    for (const kind of ["browser", "computer", "email", "device"]) {
+    for (const kind of ["computer", "email", "device"]) {
       expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, kind], env: {} }, {})).toBeInstanceOf(InProcessMcpClient);
     }
     expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "unknown"], env: {} }, {})).toBeNull();
@@ -166,32 +166,32 @@ describe("in-process direct MCP transport for built-in proxies", () => {
     await client.close();
   });
 
-  it("ends the browser request when the call is cancelled or the client closes, so the endpoint stops the action", async () => {
-    const browser = await startHangingBrowser();
-    const client = tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "browser"], env: {} }, browser.env);
+  it("ends the request when the call is cancelled or the client closes, so the endpoint stops the action", async () => {
+    const endpoint = await startHangingEndpoint();
+    const client = tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "email"], env: {} }, endpoint.env);
     expect(client).toBeInstanceOf(InProcessMcpClient);
     // Stop: the call's own signal.
     const stop = new AbortController();
-    const first = browser.call();
-    const stopped = client!.call("tools/call", { name: "agent_browser_click", arguments: {} }, stop.signal, 60_000, false, undefined, true);
+    const first = endpoint.call();
+    const stopped = client!.call("tools/call", { name: "EMAIL_SEND", arguments: {} }, stop.signal, 60_000, false, undefined, true);
     await first.arrived;
     stop.abort();
     await expect(stopped).rejects.toThrow("MCP operation cancelled");
     await first.hungUp;
     // The turn ending: closing the client ends every call still running.
-    const other = tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "browser"], env: {} }, browser.env)!;
-    browser.next();
-    const second = browser.call();
-    const running = other.call("tools/call", { name: "agent_browser_open", arguments: {} }, new AbortController().signal, 60_000, false, undefined, true);
+    const other = tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "email"], env: {} }, endpoint.env)!;
+    endpoint.next();
+    const second = endpoint.call();
+    const running = other.call("tools/call", { name: "EMAIL_DRAFT", arguments: {} }, new AbortController().signal, 60_000, false, undefined, true);
     await second.arrived;
     await other.close();
     await expect(running).rejects.toThrow("MCP operation cancelled");
     await second.hungUp;
     // A read kept running past its own timeout still ends when the client closes.
-    const kept = tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "browser"], env: {} }, browser.env)!;
-    browser.next();
-    const third = browser.call();
-    await expect(kept.call("tools/call", { name: "agent_browser_snapshot", arguments: {} }, new AbortController().signal, 1, false, undefined, true)).rejects.toThrow("MCP request timed out");
+    const kept = tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "email"], env: {} }, endpoint.env)!;
+    endpoint.next();
+    const third = endpoint.call();
+    await expect(kept.call("tools/call", { name: "EMAIL_SEARCH", arguments: {} }, new AbortController().signal, 1, false, undefined, true)).rejects.toThrow("MCP request timed out");
     await third.arrived;
     await kept.close();
     await third.hungUp;

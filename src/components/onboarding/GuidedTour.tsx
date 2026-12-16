@@ -13,8 +13,6 @@ import { Spotlight } from "./Spotlight";
 const MASCOT: Record<TourStep["id"], MausState> = {
   "tour.composer": "happy",
   "tour.model": "curious",
-  "tour.computer": "working",
-  "tour.computer-browser": "curious",
   "tour.tools": "curious",
   "tour.apps": "happy",
   "tour.apps-panel": "proud",
@@ -46,7 +44,6 @@ export function GuidedTour() {
     config: s.config,
     tourOpen: s.tourOpen,
     welcomeOpen: s.welcomeOpen,
-    computerOpen: s.computerOpen,
     pluginsOpen: s.pluginsOpen,
   }), sameFields);
   const dispatch = useStoreDispatch();
@@ -73,12 +70,6 @@ export function GuidedTour() {
   const run = useCallback(
     (effect: TourEffect | undefined) => {
       switch (effect) {
-        case "openComputer":
-          if (!state.computerOpen) dispatch({ type: "toggleComputer", open: true });
-          return;
-        case "closeComputer":
-          dispatch({ type: "toggleComputer", open: false });
-          return;
         case "openTools": {
           const trigger = visible("tools");
           if (trigger && trigger.getAttribute("aria-expanded") !== "true") trigger.click();
@@ -100,7 +91,7 @@ export function GuidedTour() {
           return;
       }
     },
-    [dispatch, state.computerOpen],
+    [dispatch],
   );
 
   const save = useCallback(
@@ -139,12 +130,11 @@ export function GuidedTour() {
     if (closed.current) return;
     closed.current = true;
     setDismissed(true);
-    if (state.computerOpen) run("closeComputer");
     if (state.pluginsOpen) run("closeApps");
     run("backToChat");
     void save(true).catch(() => {});
     dispatch({ type: "toggleTour", open: false });
-  }, [state.computerOpen, state.pluginsOpen, run, save, dispatch]);
+  }, [state.pluginsOpen, run, save, dispatch]);
 
   // Only ever started from Settings (Replay app tour): the welcome no longer hands over to it, now or after a reload.
   const active = !dismissed && state.tourOpen && Boolean(record?.completedAt) && !state.welcomeOpen && step !== null;

@@ -20,14 +20,14 @@ describe("named links into a bot's settings", () => {
     expect(Object.keys(dispatch.mock.calls[0]![0])).not.toContain("botId");
   });
 
-  it("lands the access callers on the Simple page that holds what they are about, else in the Where pop-up on Bot settings", () => {
+  it("lands the access callers on the Simple page that holds what they are about, else in the Access pop-up on Bot settings", () => {
     expect(linkTarget("access", link({ section: "access", page: "apps" }))).toEqual({ tab: "details", page: "apps" });
     expect(linkTarget("access", link({ section: "access", page: "folder" }))).toEqual({ tab: "details", page: "folder" });
-    // MCP servers are listed on the apps page; Simple mode has no tool-selection page, so that link opens the Where pop-up on Bot settings.
+    // MCP servers are listed on the apps page; Simple mode has no tool-selection page, so that link opens the Access pop-up on Bot settings.
     expect(linkTarget("access", link({ section: "access", page: "mcp" }))).toEqual({ tab: "details", page: "apps" });
-    expect(linkTarget("access", link({ section: "access", page: "tools" }))).toEqual({ tab: "details", page: "settings", anchor: "computer", popup: "where" });
-    // A plain Access link (the team map's computer button) opens the Where pop-up on Bot settings.
-    expect(linkTarget("access", link({ section: "access" }))).toEqual({ tab: "details", page: "settings", anchor: "computer", popup: "where" });
+    expect(linkTarget("access", link({ section: "access", page: "tools" }))).toEqual({ tab: "details", page: "settings", anchor: "approval", popup: "access" });
+    // A plain Access link (the team map's computer button) opens the Access pop-up on Bot settings.
+    expect(linkTarget("access", link({ section: "access" }))).toEqual({ tab: "details", page: "settings", anchor: "approval", popup: "access" });
   });
 
   it("opens the Vault pop-up on Bot settings for the vault section and for a link to the vault page", () => {

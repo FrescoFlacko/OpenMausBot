@@ -199,22 +199,12 @@ describe("AccessSection Works on", () => {
     return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
   };
 
-  it("is one line and the way to the Computer panel, where the place is chosen", () => {
+  it("is one line saying where the bot works", () => {
     const markup = render(makeBot());
     expect(markup).toContain("Where Scout works: Chooses for you");
-    expect(markup).toContain("Open the Screen panel");
+    expect(markup).not.toContain("Open the Screen panel");
     expect([...markup.matchAll(/>(Auto|Cloud|Local VM|This computer|Browser|Off)<\/button>/g)]).toEqual([]);
     expect(render(makeBot({ computer: "off" }))).toContain("Where Scout works: No screen");
-
-    let tree!: ReturnType<typeof AccessSection>;
-    function Capture() { tree = AccessSection({ bot: makeBot(), derived: makeDerived() }); return tree; }
-    renderToStaticMarkup(createElement(StoreProvider, null, createElement(Capture)));
-    const open = nodes(tree).find((node) => node.type === "button" && renderToStaticMarkup(node).includes("Open the Screen panel"))!;
-    open.props.onClick!();
-    expect(fixture.dispatch.mock.calls).toEqual([
-      [{ type: "toggleSettings", open: false }],
-      [{ type: "toggleComputer", open: true }],
-    ]);
   });
 
   it("offers the place itself in a bot not made yet, which has no Screen panel to open", () => {

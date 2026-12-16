@@ -12,7 +12,6 @@ import {
   currentTaskBot,
   desktopApprovalBridge,
   initialState,
-  liveCallFromFrame,
   loadSnapshotBoundary,
   openBot,
   openThread,
@@ -2026,7 +2025,6 @@ describe("pending queued chip", () => {
       type: "hydrate",
       bots: [{ ...bot, messages: [canonical] }],
       groups: [],
-      computerControl: {},
     });
 
     expect(hydrated.pendingQueued).toEqual({});
@@ -2046,7 +2044,7 @@ describe("pending queued chip", () => {
       defaultResponder: { kind: "everyone" }, bulletin: "", unread: false, messages: [] };
     const state = { ...initialState, groups: [group], pendingQueued: { "team-thread": [{ queueId: "team-q", text: "team work" }] } };
     const queues = { sibling: [{ queueId: "sibling-q", text: "waiting after refresh", reason: "capacity" as const }] };
-    const hydrated = reducer(state, { type: "hydrate", bots: [{ ...bot, messages: [] }], groups: [group], computerControl: {}, botQueuedMessages: queues });
+    const hydrated = reducer(state, { type: "hydrate", bots: [{ ...bot, messages: [] }], groups: [group], botQueuedMessages: queues });
     expect(hydrated.pendingQueued).toEqual({ ...queues, "team-thread": state.pendingQueued["team-thread"] });
     const cancelled = reducer(hydrated, { type: "botQueues", queues: {} });
     expect(cancelled.pendingQueued).toEqual(state.pendingQueued);
@@ -2376,7 +2374,7 @@ describe("thread ordering stamps", () => {
     expect(state.bots[0].tasks?.[1]?.lastThreadOrderAt).toBe(20);
     add({ id: "person", at: 22, role: "user", kind: "text", text: "Hello" });
     expect(state.bots[0].tasks?.[1]?.lastThreadOrderAt).toBe(22);
-    state = reducer(state, { type: "hydrate", bots: [bot], groups: [], computerControl: {} });
+    state = reducer(state, { type: "hydrate", bots: [bot], groups: [] });
     expect(state.bots[0].tasks?.[1]?.lastThreadOrderAt).toBe(22);
   });
 });
@@ -2406,11 +2404,10 @@ describe("bot settings section", () => {
     expect(next.botSettingsExpandAccordion).toBe(true);
   });
 
-  it("toggleSettings leaves the computer panel and inspector open, closes app settings", () => {
-    const withPanels = { ...initialState, computerOpen: true, inspectorOpen: true, appSettingsOpen: true };
+  it("toggleSettings leaves the inspector open, closes app settings", () => {
+    const withPanels = { ...initialState, inspectorOpen: true, appSettingsOpen: true };
     const next = reducer(withPanels, { type: "toggleSettings", open: true });
     expect(next.settingsOpen).toBe(true);
-    expect(next.computerOpen).toBe(true);
     expect(next.inspectorOpen).toBe(true);
     expect(next.appSettingsOpen).toBe(false);
   });
@@ -2598,26 +2595,24 @@ describe("activity panel", () => {
   });
 
   it("toggleActivity opens it and closes the other side panels", () => {
-    const withPanels = { ...initialState, computerOpen: true, inspectorOpen: true, appSettingsOpen: true };
+    const withPanels = { ...initialState, inspectorOpen: true, appSettingsOpen: true };
     const next = reducer(withPanels, { type: "toggleActivity" });
     expect(next.activityOpen).toBe(true);
-    expect(next.computerOpen).toBe(false);
     expect(next.inspectorOpen).toBe(false);
     expect(next.appSettingsOpen).toBe(false);
     expect(reducer(next, { type: "toggleActivity" }).activityOpen).toBe(false);
   });
 
-  it("opening the inspector or the computer closes the activity panel", () => {
+  it("opening the inspector closes the activity panel", () => {
     const open = { ...initialState, activityOpen: true };
     expect(reducer(open, { type: "toggleInspector", open: true }).activityOpen).toBe(false);
-    expect(reducer(open, { type: "toggleComputer", open: true }).activityOpen).toBe(false);
   });
 
   it("opening bot settings closes activity without changing the other panels", () => {
-    const open = { ...initialState, activityOpen: true, computerOpen: true };
+    const open = { ...initialState, activityOpen: true, inspectorOpen: true };
     const next = reducer(open, { type: "toggleSettings", open: true });
     expect(next.activityOpen).toBe(false);
-    expect(next.computerOpen).toBe(true);
+    expect(next.inspectorOpen).toBe(true);
   });
 
   it("switching to routines or the team map closes the activity panel", () => {
@@ -2635,13 +2630,6 @@ describe("activity panel", () => {
     expect(reducer(suggested, { type: "showTeamMap" })).toMatchObject({ activeView: "team-map", filesSuggest: null });
   });
 
-  it("a pinned web panel replaces the main view like the team map, and chat comes back", () => {
-    const open = { ...initialState, activityOpen: true, computerOpen: true, settingsOpen: true };
-    const panel = reducer(open, { type: "showWebPanel", id: "panel-1" });
-    expect(panel).toMatchObject({ activeView: "web-panel", webPanelId: "panel-1", activityOpen: false, computerOpen: false, settingsOpen: false });
-    expect(reducer(panel, { type: "showTeamMap" })).toMatchObject({ activeView: "team-map", webPanelId: "panel-1" });
-    expect(reducer(panel, { type: "showChat" }).activeView).toBe("chat");
-  });
 });
 
 describe("live config frames", () => {
@@ -2834,47 +2822,9 @@ describe("conversation model variant discoveries", () => {
   it("clears runtime capabilities on reload while preserving the saved variant", () => {
     let state = run(start(), { ...base(), type: "turn.started" });
     state = run(state, discovery());
-    state = reducer(state, { type: "hydrate", bots: [owner], groups: [], computerControl: {} });
+    state = reducer(state, { type: "hydrate", bots: [owner], groups: [] });
     expect(state.modelVariantSessions).toEqual({});
     expect(state.bots[0].tasks![0].modelSelection?.variant).toBe("minimal");
-  });
-});
-
-describe("live call state", () => {
-  const call = { callId: "c1", botId: "b1", threadId: "t1", client: "ios", voice: "marin", startedAt: 1, status: "live" } as const;
-  it("starts empty and follows live.call frames", () => {
-    expect(initialState.liveCall).toBeNull();
-    const live = reducer(initialState, { type: "liveCall", call });
-    expect(live.liveCall).toEqual(call);
-    const ended = reducer(live, { type: "liveCall", call: { ...call, status: "ended", endReason: "idle" } });
-    expect(ended.liveCall?.status).toBe("ended");
-    expect(reducer(ended, { type: "liveCall", call: null }).liveCall).toBeNull();
-  });
-
-  it("takes a lookup of the line only if no newer frame landed while it was out", () => {
-    const since = initialState.liveCallVersion;
-    const framed = reducer(initialState, { type: "liveCall", call });
-    expect(reducer(framed, { type: "liveCallLookup", call: null, since, seq: 1 })).toBe(framed);
-    const fresh = reducer(framed, { type: "liveCallLookup", call: { ...call, status: "ended", endReason: "idle" }, since: framed.liveCallVersion, seq: 2 });
-    expect(fresh.liveCall?.status).toBe("ended");
-    expect(fresh.liveCallVersion).toBe(framed.liveCallVersion);
-  });
-
-  it("never lets an earlier lookup's answer replace a later one's", () => {
-    const since = initialState.liveCallVersion;
-    const later = reducer(initialState, { type: "liveCallLookup", call, since, seq: 2 });
-    expect(later.liveCall).toEqual(call);
-    expect(reducer(later, { type: "liveCallLookup", call: null, since, seq: 1 })).toBe(later);
-    const inOrder = reducer(reducer(initialState, { type: "liveCallLookup", call: null, since, seq: 1 }), { type: "liveCallLookup", call, since, seq: 2 });
-    expect(inOrder.liveCall).toEqual(call);
-  });
-
-  it("reads a live.call frame's call, and ignores a frame without one", () => {
-    expect(liveCallFromFrame({ kind: "live.call", botId: "b1", threadId: "t1", call })).toEqual({ call });
-    expect(liveCallFromFrame({ kind: "live.call", botId: "b1", threadId: "t1", call: null })).toEqual({ call: null });
-    expect(liveCallFromFrame({ kind: "live.call", botId: "b1", threadId: "t1" })).toBeNull();
-    expect(liveCallFromFrame({ kind: "live.call", call: "c1" })).toBeNull();
-    expect(liveCallFromFrame({ kind: "live.call", call: { status: "live" } })).toBeNull();
   });
 });
 
@@ -2899,7 +2849,7 @@ describe("restoring the open conversation", () => {
     defaultResponder: { kind: "everyone" }, bulletin: "", unread: false, messages: [],
   };
   const hydrating = (state: AppState, resumeId?: string, bots: Bot[] = [first, second], groups: Group[] = [room]) =>
-    reducer(state, { type: "hydrate", bots, groups, computerControl: {}, resumeId });
+    reducer(state, { type: "hydrate", bots, groups, resumeId });
 
   it("hydrate keeps a known live selection", () => {
     expect(hydrating({ ...initialState, selectedId: "bot-2" }, "room-1").selectedId).toBe("bot-2");
@@ -3442,10 +3392,10 @@ describe("notifications feed", () => {
   });
 
   it("toggleNotifications closes the other docked panels, and vice versa", () => {
-    let state = reducer(initialState, { type: "toggleComputer", open: true });
-    expect(state.computerOpen).toBe(true);
+    let state = reducer(initialState, { type: "toggleInspector", open: true });
+    expect(state.inspectorOpen).toBe(true);
     state = reducer(state, { type: "toggleNotifications", open: true });
-    expect(state).toMatchObject({ notificationsOpen: true, computerOpen: false });
+    expect(state).toMatchObject({ notificationsOpen: true, inspectorOpen: false });
     state = reducer(state, { type: "toggleActivity", open: true });
     expect(state).toMatchObject({ activityOpen: true, notificationsOpen: false });
   });
@@ -3534,10 +3484,9 @@ describe("notifications feed", () => {
     expect(reducer(pinned, { type: "botAdded", bot }).notificationsOpen).toBe(true);
   });
 
-  it("pinned, the feed survives Computer/Inspector/Activity/AppSettings opening", () => {
+  it("pinned, the feed survives Inspector/Activity/AppSettings opening", () => {
     const open = { ...reducer(initialState, { type: "toggleNotifications", open: true }), notificationsPinned: true };
     for (const action of [
-      { type: "toggleComputer", open: true } as const,
       { type: "toggleInspector", open: true } as const,
       { type: "toggleActivity", open: true } as const,
       { type: "toggleAppSettings", open: true } as const,
@@ -3546,11 +3495,10 @@ describe("notifications feed", () => {
     }
   });
 
-  it("unpinned, the same four still close it exactly as before (regression guard)", () => {
+  it("unpinned, the same three still close it exactly as before (regression guard)", () => {
     const open = reducer(initialState, { type: "toggleNotifications", open: true });
     expect(open.notificationsPinned).toBe(false);
     for (const action of [
-      { type: "toggleComputer", open: true } as const,
       { type: "toggleInspector", open: true } as const,
       { type: "toggleActivity", open: true } as const,
       { type: "toggleAppSettings", open: true } as const,
@@ -3576,7 +3524,7 @@ describe("a routine's answer and its broadcast", () => {
 
 describe("room order from the server", () => {
   const room = (id: string): Group => ({ id, threadId: `${id}-thread`, name: id, memberIds: [], createdAt: 1, messages: [] } as unknown as Group);
-  const hydrated = reducer(initialState, { type: "hydrate", bots: [], groups: [room("a"), room("b"), room("c")], computerControl: {} });
+  const hydrated = reducer(initialState, { type: "hydrate", bots: [], groups: [room("a"), room("b"), room("c")] });
   const ids = (state: AppState) => state.groups.map((candidate) => candidate.id);
 
   it("applies a groups.order frame as a stable partial reorder", () => {
@@ -3605,7 +3553,7 @@ describe("fleet order from the server", () => {
     modelSelection: { instanceId: "acp", model: "fake" },
     messages: [],
   });
-  const hydrated = reducer(initialState, { type: "hydrate", bots: [bot("a"), bot("b"), bot("c"), bot("d")], groups: [], computerControl: {} });
+  const hydrated = reducer(initialState, { type: "hydrate", bots: [bot("a"), bot("b"), bot("c"), bot("d")], groups: [] });
   const ids = (state: AppState) => state.bots.map((candidate) => candidate.id);
 
   it("applies a bots.order frame as a stable partial reorder", () => {

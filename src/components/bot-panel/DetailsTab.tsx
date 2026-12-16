@@ -7,7 +7,6 @@ import { EffortRow, ModelPicker } from "../ModelPicker";
 import { PlacedModelPill } from "../PlacedModelPill";
 import { isPlaceId } from "@/lib/place-chat";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
-import { ComputerCard } from "./ComputerTab";
 import { BotConversations } from "./Conversations";
 import type { SimplePageId } from "./page-registry";
 import { PendingCard } from "./Pending";
@@ -54,7 +53,6 @@ export function DetailsTab({ bot, derived, onOpen }: {
       <BotConversations bot={bot} onOpen={onOpen} />
       <RoutinesCard bot={bot} routines={derived.botRoutines} onOpen={onOpen} />
       {!isPlaceId(bot.id) && <PendingCard key={bot.id} bot={bot} />}
-      <ComputerCard bot={bot} />
       <TryAsking bot={bot} />
     </div>
   );

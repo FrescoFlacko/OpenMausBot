@@ -1,4 +1,3 @@
-import { liveSavePatch } from "../live-config.ts";
 import { DISPLAY_NAME_MAX } from "../host/person-names.ts";
 import { ABOUT_ME_MAX, normalizeAboutMe } from "../people-about.ts";
 import { signInEnvRefusal } from "../sign-in-env.ts";
@@ -40,8 +39,6 @@ import type { SharedComputerControl } from "../shared-computer-control.ts";
 import type { SharedComputers } from "../shared-computers.ts";
 import { parseSkillMd } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
-import * as tts from "../tts/index.ts";
-import { DEFAULT_DEEPSEEK_VOICE } from "../../shared/deepseek-voice.ts";
 import * as vps from "../vps-computer.ts";
 import { vpsHostLimitProblem } from "../vps-host-limits.ts";
 import { refusalBody, userError } from "../user-errors.ts";
@@ -137,9 +134,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       const body = await readBody(req);
       if (hostedModels && ["instances", "anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "opencodeGo"].some(key => Object.hasOwn(body, key))) return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
       const patch = parseConfigPatchForPerson(body);
-      if (patch.browserProfiles !== undefined || patch.browserEngine !== undefined || patch.features?.browser !== undefined) {
-        return json(res, 400, { error: "This server has no built-in browser." });
-      }
       if (patch.threadTitles?.model) {
         const checked = checkedModelSelection(patch.threadTitles.model, undefined, true);
         if (!checked.ok) return json(res, checked.status, refusalBody(checked));
@@ -223,13 +217,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         if (!planned.ok) return json(res, 400, refusalBody(planned));
         patch.decider = planned.patch;
       }
-      const changingVoiceProvider = patch.tts?.provider !== undefined
-        && patch.tts.provider !== tts.voiceProvider(cfg);
-      if (changingVoiceProvider && patch.tts?.voice === undefined) {
-        // Voice ids are provider-owned: never carry one from one catalog into another.
-        patch.tts = { ...patch.tts, voice: patch.tts?.provider === "deepseek" ? DEFAULT_DEEPSEEK_VOICE : "" };
-      }
-      if (changingVoiceProvider && patch.tts?.model === undefined) patch.tts = { ...patch.tts, model: "" };
       if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
       if (patch.vps !== undefined || patch.vpsServers !== undefined) {
         providerConfigBusy.set(true);
@@ -478,25 +465,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         );
         if (resourceError) return json(res, 409, { error: resourceError });
       }
-      // Validated against each voice provider's own credential, so no service is ever sent another's key.
-      const newTts = patch.tts;
-      if (newTts?.key?.trim()) {
-        const check = await tts.verifyKey("elevenlabs", newTts.key.trim());
-        if (!check.ok) return json(res, 400, { error: check.message });
-      }
-      if (newTts?.fishKey?.trim()) {
-        const check = await tts.verifyKey("fish", newTts.fishKey.trim());
-        if (!check.ok) return json(res, 400, { error: check.message });
-      }
-      if (newTts?.geminiKey !== undefined) newTts.geminiKey = newTts.geminiKey.trim();
-      if (newTts?.geminiKey) {
-        const check = await tts.verifyKey("gemini", newTts.geminiKey);
-        if (!check.ok) return json(res, 400, { error: check.message });
-      }
-      if (newTts?.cartesiaKey) {
-        const check = await tts.verifyKey("cartesia", newTts.cartesiaKey);
-        if (!check.ok) return json(res, 400, { error: check.message });
-      }
       const deciderKey = patch.decider ? deciderPatchKey(patch.decider, cfg.decider) : null;
       if (deciderKey) {
         const check = await decider.testKey(deciderKey.check);
@@ -530,9 +498,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       // Every check on the rest of the patch has passed, so the profile goes first. A failure after it leaves the
       // profile saved and the settings beside it unsaved: a member's own two fields, never a setting of this server's.
       saveOwnProfile?.();
-      if (patch.live) patch.live = liveSavePatch(cfg.live, patch.live);
-      // Before the provider commit, so a failed write never leaves a foreign voice id to speak.
-      if (changingVoiceProvider) store.clearVoiceSelections();
       if (externalSecretStorage) {
         // Supplied credentials are already in the OS-encrypted store: tombstone them so no older plaintext survives the merge.
         const persisted = structuredClone(patch);
@@ -552,18 +517,10 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         if (persisted.composio?.apiKey !== undefined) persisted.composio.apiKey = "";
         if (persisted.box?.token !== undefined) persisted.box.token = "";
         if (persisted.opencodeGo?.apiKey !== undefined) persisted.opencodeGo.apiKey = "";
-        if (persisted.tts?.key !== undefined) persisted.tts.key = "";
-        if (persisted.tts?.fishKey !== undefined) persisted.tts.fishKey = "";
-        if (persisted.tts?.geminiKey !== undefined) persisted.tts.geminiKey = "";
-        if (persisted.tts?.cartesiaKey !== undefined) persisted.tts.cartesiaKey = "";
         if (persisted.decider?.key !== undefined) persisted.decider.key = "";
         if (persisted.decider?.openrouterKey !== undefined) persisted.decider.openrouterKey = "";
         if (persisted.decider?.workersAiToken !== undefined) persisted.decider.workersAiToken = "";
         if (persisted.decider?.customKey !== undefined) persisted.decider.customKey = "";
-        if (persisted.imageGen?.key !== undefined) persisted.imageGen.key = "";
-        if (persisted.imageGen?.customApiKey !== undefined) persisted.imageGen.customApiKey = "";
-        if (persisted.imageGen?.geminiKey !== undefined) persisted.imageGen.geminiKey = "";
-        if (persisted.live?.key !== undefined) persisted.live.key = "";
         if (persisted.treg?.key !== undefined) persisted.treg.key = "";
         saveConfig(persisted);
         savedVpsNotice = vpsNotice;

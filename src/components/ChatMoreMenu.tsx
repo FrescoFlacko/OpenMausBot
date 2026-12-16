@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bug, Copy, Cpu, Download, Gauge, GraduationCap, List, ListChecks, Monitor, MoreHorizontal, Pin, PinOff, RotateCcw, Search, SquarePen, Star, UserPlus, UserRound, Users } from "lucide-react";
+import { Bug, Copy, Cpu, Download, Gauge, GraduationCap, List, ListChecks, MoreHorizontal, Pin, PinOff, RotateCcw, Search, SquarePen, Star, UserPlus, UserRound, Users } from "lucide-react";
 import { currentTaskBot, openBotThread, visibleMessages, type Bot } from "@/state/store";
 import { skillReviewEnabled } from "@/lib/feature-flags";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -38,7 +38,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: SidebarMenuItem[]; on: boolean } {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
   const messages = useMemo(() => visibleMessages(bot), [bot]);
-  const state = useStoreSelector((s) => ({ activityOpen: s.activityOpen, computerOpen: s.computerOpen, inspectorOpen: s.inspectorOpen, instances: s.instances }), sameFields), dispatch = useStoreDispatch();
+  const state = useStoreSelector((s) => ({ activityOpen: s.activityOpen, inspectorOpen: s.inspectorOpen, instances: s.instances }), sameFields), dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   const showThreads = useShowThreads();
   const findOpen = useChatFindOpen(bot.threadId);
@@ -89,23 +89,14 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => dispatch({ type: "toggleSettings", open: true }),
     },
   ] : [];
-  const phoneScreen: SidebarMenuItem[] = phoneHeader ? [
-    ...(remoteClient ? [] : [{
-      key: "model",
-      label: t("model.simple.model"),
-      icon: <Cpu size={16} />,
-      value: modelName,
-      trailing: <UsageBars engine={selection?.instanceId} hover={false} />,
-      onSelect: () => openBotSettings(dispatch, "model"),
-    } satisfies SidebarMenuItem]),
-    {
-      key: "computer",
-      label: t("chat.computer"),
-      icon: <Monitor size={16} />,
-      active: state.computerOpen,
-      onSelect: () => dispatch({ type: "toggleComputer" }),
-    },
-  ] : [];
+  const phoneScreen: SidebarMenuItem[] = phoneHeader && !remoteClient ? [{
+    key: "model",
+    label: t("model.simple.model"),
+    icon: <Cpu size={16} />,
+    value: modelName,
+    trailing: <UsageBars engine={selection?.instanceId} hover={false} />,
+    onSelect: () => openBotSettings(dispatch, "model"),
+  }] : [];
   const items: SidebarMenuItem[] = [
     ...phoneItems,
     {

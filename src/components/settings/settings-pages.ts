@@ -5,7 +5,6 @@ export const SETTINGS_PAGE_IDS = [
   "devices",
   "ai",
   "bots",
-  "desktops",
   "vault",
   "usage",
   "transfer",
@@ -18,7 +17,6 @@ export const SETTINGS_PAGE_IDS = [
   "plan",
   "app",
   "general",
-  "voice",
   "appearance",
   "privacy",
 ] as const satisfies readonly SettingsPageId[];

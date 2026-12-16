@@ -136,7 +136,7 @@ describe("lazyScreen", () => {
     vi.useFakeTimers();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const load = vi.fn(() => Promise.reject(new TypeError("Failed to fetch dynamically imported module")));
-    const Screen = lazyScreen("ComputerPanel", load);
+    const Screen = lazyScreen("InspectorPanel", load);
     render(createElement(Screen, {}));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(load).toHaveBeenCalledTimes(1);
@@ -158,7 +158,7 @@ describe("preloadScreens", () => {
   it("a page on this machine fetches nothing ahead: each screen loads when it opens", () => {
     vi.useFakeTimers();
     const preloads = stubPreloads();
-    expect(preloads.length).toBe(30);
+    expect(preloads.length).toBe(25);
     for (const host of ["127.0.0.1", "localhost", "[::1]"]) preloadScreens(host);
     vi.runAllTimers();
     for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
@@ -291,15 +291,15 @@ describe("launch bundle", () => {
     expect(reached.has("App.tsx")).toBe(true);
     expect(reached.has("components/Sidebar.tsx")).toBe(true);
     const deferred = [
-      "ActivityPanel", "BotSettingsDialog", "ComputerPanel", "InspectorPanel", "KeyboardShortcutsModal",
-      "LocalVmWorkspace", "NewBotDialog", "PhoneAppDialog", "PhoneSetupFlow", "PluginsPanel", "published-apps/PublishedAppsPage", "skill-burger/SkillBurgersPage", "RemoteAgentSettingsPanel", "remote-desktop-panel", "RoutineCalendarPage",
+      "ActivityPanel", "BotSettingsDialog", "InspectorPanel", "KeyboardShortcutsModal",
+      "NewBotDialog", "PhoneAppDialog", "PhoneSetupFlow", "PluginsPanel", "skill-burger/SkillBurgersPage", "RemoteAgentSettingsPanel", "RoutineCalendarPage",
       "RoutinesPage", "SettingsModal", "ShareTemplateDialog", "ImportDialog", "TeamLibraryPanel", "TeamMapPage", "team-files/TeamFilesPage", "TriggersPage", "WebhookTrigger", "room-panel/RoomPanel",
-      "inbox/InboxPanel", "TeamDialog", "TeamSettingsDialog", "VoiceSetupDialog", "usage/TraceView", "bot-access/ShareBotDialog", "CommandAllowlistDialog", "WorkspaceBackupSettings",
-      "GroupView", "room-feed/RoomFeedView", "ForkPanel", "WebPanelPage", "TeamWelcome", "CloudIntent", "CloudEngineSignIn", "NoEngines", "MemberApps", "skill-burger/SkillBurgerSlot", "published-apps/SiteFrame",
+      "inbox/InboxPanel", "TeamDialog", "TeamSettingsDialog", "usage/TraceView", "bot-access/ShareBotDialog", "CommandAllowlistDialog", "WorkspaceBackupSettings",
+      "GroupView", "room-feed/RoomFeedView", "ForkPanel", "TeamWelcome", "CloudIntent", "CloudEngineSignIn", "NoEngines", "MemberApps", "skill-burger/SkillBurgerSlot",
     ].map((name) => `components/${name}.tsx`);
     expect(deferred.filter((file) => reached.has(file))).toEqual([]);
     expect(reached.has("lib/template-details.ts"), "the team library brings the YAML parser in").toBe(false);
-    expect(reached.has("../shared/browser-mates.ts")).toBe(true);
+    expect(reached.has("../shared/file-comment.ts")).toBe(true);
     expect(reached.has("../shared/logins.ts"), "saved logins bring the public-suffix list in").toBe(false);
     expect(reached.has("components/settings/settings-index.ts"), "settings metadata stays out of App boot").toBe(false);
     expect(reached.has("lib/table-data.ts"), "papaparse stays in the table worker").toBe(false);

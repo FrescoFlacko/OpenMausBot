@@ -74,7 +74,7 @@ describe("reloadConfig", () => {
     write({
       everyBotRules: "Be kind.",
       signIn: { admins: ["boss@example.test"] },
-      features: { browser: false },
+      features: { sharedComputers: true },
       instances: { githubCopilot: { driver: "copilotAgent", enabled: true } },
     });
     expect(reload(cfg)).toEqual({ ok: true, applied: ["everyBotRules"], restart: ["features", "instances", "signIn"] });
@@ -85,15 +85,15 @@ describe("reloadConfig", () => {
   });
 
   it("applies a feature switch that closes nothing", () => {
-    write({ features: { browser: true } });
+    write({ features: { sharedComputers: true } });
     const cfg = loadConfig();
-    write({ features: { browser: true, showToolCalls: true } });
+    write({ features: { sharedComputers: true, showToolCalls: true } });
     expect(reload(cfg)).toMatchObject({ ok: true, applied: ["features"], restart: [] });
-    expect(cfg.features).toMatchObject({ browser: true, showToolCalls: true });
+    expect(cfg.features).toMatchObject({ sharedComputers: true, showToolCalls: true });
   });
 
   it("lists sections the app reads only at start or changes with side effects", () => {
-    for (const section of ["instances", "signIn", "browserEngine", "browserProfiles", "localVm", "box", "customDomain", "cliStartup"]) expect(RESTART_SECTIONS.has(section), section).toBe(true);
+    for (const section of ["instances", "signIn", "localVm", "box", "customDomain", "cliStartup"]) expect(RESTART_SECTIONS.has(section), section).toBe(true);
     for (const section of ["rooms", "everyBotRules", "memory", "threadTitles", "mcpServers"]) expect(RESTART_SECTIONS.has(section), section).toBe(false);
   });
 });

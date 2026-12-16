@@ -131,7 +131,7 @@ export function createSetupImportRoutes(deps: SetupImportRouteDeps): RouteHandle
         return answer ? json(res, 200, answer) : json(res, 404, { error: "bot not found" });
       }
       const assets = grokMove.assetsFor(grokName);
-      const answer = await importGrokAssets({ ...deps.grokAssets, store: deps.store }, botId, assets);
+      const answer = importGrokAssets({ ...deps.grokAssets, store: deps.store }, botId, assets);
       if (!answer) return json(res, 404, { error: "bot not found" });
       grokMove.dropAssets(assets.map((asset) => asset.seq));
       return json(res, 200, answer);

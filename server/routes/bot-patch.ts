@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { normalizeConnectorScopes, widensConnectorScopes } from "../../shared/connector-scopes.ts";
-import { isBotLiveVoice } from "../../shared/live-call.ts";
 import { normalizeOutboundPolicy } from "../../shared/outbound.ts";
 import { sameModelSelection } from "../../shared/thread-model.ts";
 import { parseToolScope, toolScopeWidens } from "../../shared/tool-scope.ts";
@@ -33,7 +32,7 @@ import type { MemoryUpkeep } from "../memory-upkeep.ts";
 import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
 import { memberBotPatchViolation, ownerOrAdmin, pairedDeviceBotPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts";
-import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
+import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import { parseConnectorTools } from "../connector-tools.ts";
@@ -109,10 +108,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
     revokeInternalCapabilitiesForThread, runningTurnInstance, closeOpenApprovals, assertTeamComputerChangeIdle,
   } = deps;
   const pinnedClientThread = pinnedClientThreadGuard(store);
-  const liveOverrideSchema = z.discriminatedUnion("provider", [
-    z.strictObject({ provider: z.literal("openai") }),
-    z.strictObject({ provider: z.literal("fish"), fishAgentId: z.string().trim().regex(FISH_AGENT_ID).optional() }),
-  ]).nullable();
   return async ({ req, res, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
     const routines = deps.routines();
@@ -339,17 +334,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.voiceNoteEveryReply !== undefined) {
         if (body.voiceNoteEveryReply !== null && typeof body.voiceNoteEveryReply !== "boolean") return json(res, 400, { error: "voiceNoteEveryReply must be true, false or null" });
         patch.voiceNoteEveryReply = body.voiceNoteEveryReply ?? undefined;
-      }
-      // The bot's own Live call voice; "" or null: the app's voice again.
-      if (body.liveVoice !== undefined) {
-        if (body.liveVoice !== null && body.liveVoice !== "" && !isBotLiveVoice(body.liveVoice)) return json(res, 400, { error: "liveVoice must be a GPT-Live or Gemini Live voice, or empty" });
-        patch.liveVoice = body.liveVoice || undefined;
-      }
-      if (body.liveOverride !== undefined) {
-        if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only a workspace admin can change a bot's Live provider." });
-        const parsed = liveOverrideSchema.safeParse(body.liveOverride);
-        if (!parsed.success) return json(res, 400, { error: "Select OpenAI or Fish Audio Live 3, with an optional Fish agent ID." });
-        patch.liveOverride = parsed.data ?? undefined;
       }
       // Spends the Cloud plan's monthly X research calls: an admin decision too.
       if (body.xResearch !== undefined) {

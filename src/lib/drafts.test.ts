@@ -107,11 +107,12 @@ describe("channel draft delivery mode", () => {
     expect(failedComposerSends(draftId)[0]?.requestText).toBe(requestText);
   });
 
-  it("keeps what a failed send pointed at with its Retry, and sends it beside an untouched draft when its picks no longer fit back", () => {
+  it("keeps the file comments a failed send carried with its Retry", () => {
     const draftId = "bot:pointed-outbox:task";
-    const pointed = [{ kind: "browser" as const, what: "area" as const, pageUrl: "https://example.com/", title: "", viewport: { width: 800, height: 600 }, rect: { x: 0, y: 0, width: 10, height: 10 }, picture: "example.com-area-0a1b2c3d.png" }];
+    const pointed = [{ kind: "file" as const, threadId: "task", path: "/w/plan.md", quote: "ship", before: "", after: "", anchor: { kind: "passage" as const }, note: "When?" }];
     const sent = { draftId, revision: draftRevision(draftId), sendId: "pointed-send", threadId: "task", text: "Here", requestText: "Here", attachments: [], pointed };
-    expect(recoverFailedComposerSend(sent, true)).toBe("outbox");
+    markDraftEdited(draftId);
+    expect(recoverFailedComposerSend(sent)).toBe("outbox");
     expect(failedComposerSends(draftId)[0]?.pointed).toEqual(pointed);
   });
 

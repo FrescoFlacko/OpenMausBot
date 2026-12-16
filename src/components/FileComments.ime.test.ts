@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { storeDraftPart } from "@/lib/drafts";
-import { fileCommentsFor, forgetPointedChips, takePointedChips } from "@/lib/pointed-chips";
+import { fileCommentsFor, forgetFileComments, takeFileComments } from "@/lib/file-comments";
 import { FileCommentLayer } from "./FileComments";
 
 const SOURCE = "Leave Friday at 9.\nBring the red flashlight.\n";
@@ -31,7 +31,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  forgetPointedChips();
+  forgetFileComments();
   localStorage.clear();
   vi.unstubAllGlobals();
 });
@@ -79,7 +79,7 @@ describe("FileComments IME composition guard", () => {
 
     await press(field, { key: "Enter" });
     expect(host.querySelector("[data-file-comment-draft]")).toBeNull();
-    expect(takePointedChips("t1")!.comments).toEqual([
+    expect(takeFileComments("t1")!.comments).toEqual([
       expect.objectContaining({ path: "/w/plan.md", quote: "red flashlight", note: "ni" }),
     ]);
   });

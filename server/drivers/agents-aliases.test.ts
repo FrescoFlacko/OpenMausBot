@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { isOutboundTool } from "../../shared/outbound.ts";
-import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
 import { AGENTS_ACTION_TOOLS, AGENTS_TOOL_ALIASES, agentsCallIdentities, agentsCallMember, RENAMED_AGENTS_TOOLS, resolveAgentsCall } from "../../shared/agents-tool-names.ts";
 import { allowsTool } from "../../shared/tool-scope.ts";
 import { isReadOnlyAgentTool } from "../agent-tool-policy.ts";
@@ -11,8 +10,8 @@ import type { Json } from "./agents-client.ts";
 import { agentsMcp } from "./agents-mcp.ts";
 
 const EVERYTHING = {
-  OMB_BOT_ID: "bot-alias", OMB_CHIEF_OF_STAFF: "1", OMB_SKILL_AUTHORING_ENABLED: "1", OMB_SHARED_COMPUTERS_ENABLED: "1",
-  OMB_VOICE_NOTES: "1", OMB_X_RESEARCH: "1", OMB_RESEARCH: "1", OMB_TEAM_PEOPLE: "1", OMB_MAUSBOT: "1",
+  OMB_BOT_ID: "bot-alias", OMB_CHIEF_OF_STAFF: "1", OMB_SKILL_AUTHORING_ENABLED: "1",
+  OMB_X_RESEARCH: "1", OMB_RESEARCH: "1", OMB_TEAM_PEOPLE: "1", OMB_MAUSBOT: "1",
 };
 const LISTED = new Set(availableTools(catalogProfileFromEnv(EVERYTHING)).map((tool) => tool.name));
 
@@ -24,8 +23,6 @@ const CALLS: Record<string, Json> = {
   manage_trigger: { trigger_id: "t-1", action: "update", changes: { name: "Morning news", continuity: true } },
   create_room: { name: "Launch", member_bot_ids: ["bot-a"], bulletin: "Ship it." },
   session_read: { thread_id: "thread-old", message_id: "message-old" },
-  update_widget: { widget_id: "m7", widget: WIDGET_SAMPLES.buildStatus },
-  update_html: { app_id: "m9", html: "<p>v2</p>" },
   x_user_posts: { handle: "@openmausbot", limit: 5 },
   x_post: { post: "https://x.com/openmausbot/status/123", replies: true },
   x_profile: { handle: "openmausbot" },
@@ -36,7 +33,7 @@ async function run(name: string, args: Json) {
   const sent: Array<{ path: string; body?: unknown }> = [];
   const answer = { ok: true, status: 201, body: { messageId: "m1", resultId: "t-1", now: "2026-10-29T09:00:00Z", timeZone: "UTC", triggers: [], ok: true, file: "memory/log/2026-10-29.md", line: "- 09:00 · Deployed the site.", text: "Saved." } };
   const context: ToolCallContext = {
-    botId: "bot-alias", threadId: "thread-alias", externalRuntime: false, sharedComputers: true,
+    botId: "bot-alias", threadId: "thread-alias", externalRuntime: false,
     client: {
       api: async (path, init) => { sent.push({ path, body: init?.body }); return answer.body; },
       apiResponse: async (path, init) => { sent.push({ path, body: init?.body }); return answer; },
@@ -72,8 +69,6 @@ describe("the agents tools' aliases", () => {
   });
 
   it("keep refusing what the name refused, rather than doing something else", async () => {
-    expect((await run("update_widget", { widget: WIDGET_SAMPLES.buildStatus })).result).toEqual({ text: "widget_id: is required, the id show_widget returned.", isError: true });
-    expect((await run("update_html", { html: "<p>x</p>" })).result).toEqual({ text: "app_id: is required, the id show_html returned.", isError: true });
     expect((await run("session_read", { thread_id: "thread-old" })).result.text).toContain("needs both thread_id and message_id");
     const created = await run("manage_trigger", { trigger_id: "t-1", action: "create", changes: { name: "A", instructions: "B", when: "webhook" } });
     expect(created.result.isError).toBe(true);
@@ -115,7 +110,6 @@ describe("the agents action tools", () => {
   const MEMBER_REACH: Record<string, number> = {
     list_triggers: READ, list_trigger_events: READ, create_trigger: CHANGE, manage_trigger: DELETE,
     manage_room: CHANGE, create_room: CHANGE, session_search: READ, session_read: READ,
-    show_widget: CHANGE, update_widget: CHANGE, show_html: CHANGE, update_html: CHANGE,
     x_search: READ, x_user_posts: READ, x_post: READ, x_profile: READ,
   };
   /** Every call each action tool makes, by its action or by the id that picks it. */
@@ -125,8 +119,6 @@ describe("the agents action tools", () => {
     delete_trigger: { delete: DELETE },
     manage_room: { create: CHANGE, add_members: CHANGE, remove_members: CHANGE, set_members: CHANGE, rename: CHANGE, set_bulletin: CHANGE, new_thread: CHANGE },
     session_search: { search: READ, read: READ },
-    show_widget: { show: CHANGE, update: CHANGE },
-    show_html: { show: CHANGE, update: CHANGE },
     x_search: { search: READ, user_posts: READ, post: READ, profile: READ },
   };
 
@@ -175,8 +167,8 @@ describe("a tool selection over the agents action tools", () => {
     expect(allowsTool(noRoomChanges, tool("manage_room"), { action: "create", name: "A" })).toBe(true);
     expect(allowsTool(noRoomChanges, tool("manage_room"), { action: "rename", room_id: "r1" })).toBe(false);
     expect(allowsTool({ allow: ["mcp:agents:manage_room"] }, tool("manage_room"), { action: "create" })).toBe(false);
-    expect(allowsTool({ allow: ["mcp:agents:update_widget"] }, tool("show_widget"), { widget: {} })).toBe(false);
-    expect(allowsTool({ allow: ["mcp:agents:update_widget"] }, tool("show_widget"), { widget_id: "m1", widget: {} })).toBe(true);
+    expect(allowsTool({ allow: ["mcp:agents:session_read"] }, tool("session_search"), { query: "launch" })).toBe(false);
+    expect(allowsTool({ allow: ["mcp:agents:session_read"] }, tool("session_search"), { thread_id: "t1", message_id: "m1" })).toBe(true);
   });
 
   it("reads a delete by the name that deleted before, and by delete_trigger, never by trigger", () => {

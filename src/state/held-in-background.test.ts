@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { lastLine } from "@/components/sidebar-preview";
 import { botUnreadCount } from "@/lib/bot-unread";
 import { forgetTranscriptPositions, rememberTranscriptPosition } from "@/lib/transcript-follow";
-import { setWebPanels } from "@/lib/web-panel-preferences";
 import { createAppStore } from "./app-store";
 import { followHeldTails, noteSnapshotTails } from "./held-tails";
 import { HELD_AFTER_LEAVING, HELD_IN_BACKGROUND } from "./message-history";
@@ -49,14 +48,6 @@ describe("a conversation nobody has on screen, as its rows keep landing", () => 
     }
   });
 
-  it("never trims a conversation whose pinned page the web panel shows", () => {
-    setWebPanels([{ id: "panel-1", name: "Sales", page: { botId: "worker", threadId: "work", messageId: "w3" } }]);
-    let state: AppState = { ...initialState, bots: [worker(HELD_IN_BACKGROUND), reader], selectedId: "reader", activeView: "web-panel", webPanelId: "panel-1" };
-    state = land(state, HELD_IN_BACKGROUND);
-    expect(held(state).messages).toHaveLength(HELD_IN_BACKGROUND + 1);
-    setWebPanels([]);
-  });
-
   it("keeps the row the reader left it at", () => {
     const place = `w${HELD_IN_BACKGROUND - 450}`;
     rememberTranscriptPosition("worker:work", { atEnd: false, rowId: place, offsetWithinRow: 0 });
@@ -93,7 +84,7 @@ describe("a conversation the snapshot sent as a short tail", () => {
   }
 
   it("asks for the page before its tail however it becomes selected", async () => {
-    for (const select of [{ type: "select", id: "worker" }, { type: "toggleComputer", botId: "worker", open: true }, { type: "toggleSettings", botId: "worker", open: true }] as Action[]) {
+    for (const select of [{ type: "select", id: "worker" }, { type: "toggleSettings", botId: "worker", open: true }] as Action[]) {
       const bot = tailed(20);
       const { store, asked, stop, settle } = await follow({ ...initialState, bots: [reader, bot], selectedId: "reader", activeView: "team-map" }, [bot]);
       expect(asked).toEqual([]);

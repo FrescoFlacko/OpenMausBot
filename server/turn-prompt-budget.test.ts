@@ -3,13 +3,11 @@
 import { describe, expect, it } from "vitest";
 import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
 import { withVolatileNote } from "./drivers/prompt-split.ts";
-import { replyHabitsPrompt } from "./reply-habits.ts";
+import { REPLY_HABITS_PROMPT } from "./reply-habits.ts";
 import { setupSystemPrompt } from "./setup-mode.ts";
-import { computerSelectionPrompt } from "./surface.ts";
 import { memoryRulesPrompt, workspaceDir } from "./workspace.ts";
 import {
-  AGENTS_TOOL_BRIDGE_PROMPT, CREDENTIAL_PROMPT, PROFILE_PROMPT, SIGN_IN_PROMPT, TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, botPersona, buildSystemPrompt,
-  computerPrompt, longCommandsPrompt, type ComputerPromptKind, type PromptPart,
+  AGENTS_TOOL_BRIDGE_PROMPT, CREDENTIAL_PROMPT, PROFILE_PROMPT, TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, botPersona, buildSystemPrompt, type PromptPart,
 } from "./system-prompt.ts";
 
 const BOT = { id: "bot-budget", name: "Kiwi" };
@@ -18,8 +16,6 @@ const BOT = { id: "bot-budget", name: "Kiwi" };
 function directChatParts(setup: boolean): PromptPart[] {
   return [
     { id: "setup", label: "Setup", text: setupSystemPrompt(setup, { skills: true, connectedApps: { state: "available" } }) },
-    // Both used to ride the volatile note; they are the same every turn, so the stable half carries them now.
-    { id: "computer-selection", label: "Choosing a computer", text: computerSelectionPrompt() },
     { id: "credential", label: "Credentials", text: CREDENTIAL_PROMPT },
     { id: "routine", label: "Triggers", text: TRIGGER_PROMPT },
     { id: "profile", label: "Profile changes", text: PROFILE_PROMPT },
@@ -27,58 +23,43 @@ function directChatParts(setup: boolean): PromptPart[] {
   ];
 }
 
-const KINDS: ComputerPromptKind[] = ["vm-private", "vm-shared", "box", "vps", "local"];
-
 async function measured(): Promise<Record<string, number>> {
   const bytes = (text: string) => Buffer.byteLength(text, "utf8");
-  // A direct chat has the agents tools, so its reply habits carry the publishing sentence.
   const chat = buildSystemPrompt(botPersona(BOT), "", directChatParts(false), { env: {} });
   const setup = buildSystemPrompt(botPersona(BOT), "", directChatParts(true), { env: {} });
   const chief = chiefOfStaffSystemPrompt(BOT.id, [{ ...BOT, chiefOfStaff: true }] as never, true, undefined, [] as never);
   return {
-    "reply-habits": bytes(replyHabitsPrompt(true)),
+    "reply-habits": bytes(REPLY_HABITS_PROMPT),
     "tool-bridge": bytes(AGENTS_TOOL_BRIDGE_PROMPT),
-    "sign-in": bytes(SIGN_IN_PROMPT),
     "chief-of-staff": bytes(chief),
     // The bot's own memory paths vary with the data folder, so they count as empty strings here.
     "memory-rules": bytes(memoryRulesPrompt(BOT.id, { managedWrites: true }).replaceAll(JSON.stringify(workspaceDir(BOT.id)).slice(0, -1), "\"")),
     ...Object.fromEntries(directChatParts(true).map((part) => [part.id, bytes(part.text)])),
-    ...Object.fromEntries(KINDS.map((kind) => [`computer:${kind}`, bytes(computerPrompt(kind) + longCommandsPrompt(kind))])),
     "direct-chat": bytes(chat.stable),
     "setup-chat": bytes(setup.stable),
     "volatile-note": bytes(withVolatileNote("", "x", true)) - 1,
   };
 }
 
-/** Bytes when the budget was last set. The direct chat's stable half now also carries "computer-selection", and a bot's
- * stable half "memory-rules" too (with its own paths), both moved out of the volatile note: 8,895 before the move and the
- * rewording (when the two rode the note, about 3,800 more bytes per conversation), 8,391 + 2,048 after. */
+/** Bytes when the budget was last set. */
 const PROMPT_BUDGET_BASELINE: Record<string, number> = {
-  // +278 on purpose: say what you will deliver, publish what others will open (only with publish_page), own an undone look-up.
+  // +278 on purpose: say what you will deliver, own an undone look-up.
   // +137 on purpose: a learned skill's format for a task (its next steps, owners, due dates) wins over "stop when done".
   // +281 on purpose: keep replies short and scannable (a few lines, under about 120 words; no restated question, bullets for points or steps, tables only to compare).
   // +281 on purpose: finish every step or test they listed before replying; the length guide is for that one report.
-  "reply-habits": 3023,
+  "reply-habits": 2745,
   "tool-bridge": 593,
-  "sign-in": 2552,
   "chief-of-staff": 4856,
   // +290 on purpose: how to do one kind of task (format, required fields, corrections) goes in that task's skill, not MEMORY.md.
   "memory-rules": 2338,
   "setup": 2396,
-  "computer-selection": 1269,
-  "credential": 823,
+  "credential": 668,
   // +308 on purpose: a schedule whose check usually finds nothing gets a script, so its quiet ticks cost no AI tokens.
-  "routine": 2932,
+  "routine": 2783,
   "profile": 931,
   "team-memory": 286,
-  // Both sandbox kinds carry +130 bytes on purpose: the person's own files (C:\Users\…, /Users/…, Desktop) are reached only on This computer.
-  "computer:vm-private": 5565,
-  "computer:vm-shared": 5560,
-  "computer:box": 4034,
-  "computer:vps": 4678,
-  "computer:local": 4987,
-  "direct-chat": 9308,
-  "setup-chat": 11704,
+  "direct-chat": 7457,
+  "setup-chat": 9853,
   "volatile-note": 178,
 };
 

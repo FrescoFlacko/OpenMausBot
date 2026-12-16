@@ -142,7 +142,7 @@ describe("the divider in the store", () => {
     const opened = reducer(short, { type: "select", id: "pepper" });
     expect(opened.unreadDivider?.messageId ?? null).toBeNull();
     const read = bot("pepper", { messages: full, tasks });
-    expect(reducer(opened, { type: "hydrate", bots: [bot("other"), read], groups: [], computerControl: {} }).unreadDivider).toEqual({ threadId: "pepper-a", messageId: "b2" });
+    expect(reducer(opened, { type: "hydrate", bots: [bot("other"), read], groups: [] }).unreadDivider).toEqual({ threadId: "pepper-a", messageId: "b2" });
     expect(reducer({ ...opened, bots: [bot("other"), read] }, { type: "select", id: "pepper" }).unreadDivider).toEqual({ threadId: "pepper-a", messageId: "b2" });
   });
 
@@ -157,7 +157,7 @@ describe("the divider in the store", () => {
 
   it("leaves no divider alone when a snapshot has a conversation without a thread", () => {
     const loose = bot("loose", { threadId: undefined as unknown as string });
-    expect(reducer(base, { type: "hydrate", bots: [bot("other"), loose], groups: [], computerControl: {} }).unreadDivider).toBeNull();
+    expect(reducer(base, { type: "hydrate", bots: [bot("other"), loose], groups: [] }).unreadDivider).toBeNull();
   });
 
   it("is dropped once done, only for its own conversation", () => {

@@ -145,7 +145,6 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     bots: store.bots,
     selectedId: store.selectedId,
     settingsOpen: store.settingsOpen,
-    computerStarts: store.computerStarts,
     instances: store.instances,
   }), sameFields);
   const viewport = useRef<HTMLDivElement>(null);
@@ -393,7 +392,6 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
   const shownState = (computer: MapComputer): MapComputerState => {
     const users = computer.botIds.flatMap((id) => botById.get(id) ?? []);
     if (computer.state === "idle" && users.some((bot) => bot.busy)) return "working";
-    if (computer.state !== "working" && users.some((bot) => state.computerStarts[bot.id])) return "starting";
     return computer.state;
   };
   const dropSection = sections.find((section) => section.key === dropKey);

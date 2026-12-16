@@ -3,7 +3,7 @@
 // way page publishing signs its token request: a desktop's MausBot sign-in token, or a Cloud home's machine signature
 // over the label `omb-community-v1`.
 import { COMMUNITY_REPOSITORY_URL } from "../shared/share-card.ts";
-import { pagesAuthHeaders, type PagesAccess } from "./pages/access.ts";
+import { pagesAuthHeaders, type PagesAccess } from "./admin-access.ts";
 
 export const COMMUNITY_SUBMISSIONS_PATH = "/api/cloud/community/submissions";
 export const COMMUNITY_SIGNATURE_LABEL = "omb-community-v1";

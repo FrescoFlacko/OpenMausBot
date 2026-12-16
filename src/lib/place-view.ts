@@ -4,7 +4,6 @@ import { activeLocale, t } from "@/lib/i18n";
 import { cloudPlanView } from "@/lib/cloud-plan";
 import { engineSignedOut } from "@/lib/failed-turn";
 import { browserAvailable, builtInBrowserEnabled, type FeatureFlagConfig } from "@/lib/feature-flags";
-import { askComputerPanelView } from "@/lib/computer-panel-focus";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { pageOnRemoteServer } from "@/lib/local-computer";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
@@ -156,12 +155,6 @@ export function openPlaceAction(
     case "clear-pin":
       if (!target.threadId) return false;
       dispatch({ type: "updateTask", botId: target.botId, threadId: target.threadId, patch: { surface: null } });
-      return true;
-    case "watch":
-    case "open-computer-panel":
-    case "turn-on-browser":
-      askComputerPanelView(target.botId, "computer");
-      dispatch({ type: "toggleComputer", open: true });
       return true;
     default:
       return false;

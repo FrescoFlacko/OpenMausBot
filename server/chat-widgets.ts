@@ -5,8 +5,6 @@ import {
   type WidgetAction, type WidgetNode, type WidgetPayload, type WidgetRoot, type WidgetSettled,
 } from "../shared/widget.ts";
 import type { MausColor } from "../shared/wire.ts";
-import type { ChatApps } from "./chat-apps.ts";
-import type { BotFolders } from "./pages/bundle.ts";
 import { createDraftBlock } from "./draft-block.ts";
 import { createOptionsCard } from "./options-card.ts";
 import { isSecretName, mask, redactSecretsInText } from "./redact.ts";
@@ -20,9 +18,8 @@ export interface AgentCardStore {
 }
 
 export type AgentCardResult =
-  /** `masked`: something in the widget read as a secret and was stored masked. `leftOut`: a folder page's sentence naming
-   * the files it left out. */
-  | { ok: true; messageId: string; masked?: true; leftOut?: string }
+  /** `masked`: something in the widget read as a secret and was stored masked. */
+  | { ok: true; messageId: string; masked?: true }
   | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
 const NO_SUCH_WIDGET = "No widget with that id in this conversation.";
@@ -122,27 +119,11 @@ export interface AgentCardArgs {
   authored?(messageId: string): void;
   /** The server built this card from records, not the bot. */
   serverCard?: true;
-  apps?: Pick<ChatApps, "createAppCard" | "recordMcpAppCall">;
-  /** The bot's own folders, for a page shown from a folder. */
-  folders?: BotFolders;
 }
 
-export type McpAppCardInput = { tool: "mcp_app" } & Record<string, unknown>;
-
-export function createAgentCard(args: AgentCardArgs & { input: McpAppCardInput }): Promise<AgentCardResult>;
-export function createAgentCard(args: AgentCardArgs & { folders: BotFolders }): AgentCardResult | Promise<AgentCardResult>;
-export function createAgentCard(args: AgentCardArgs): AgentCardResult;
-export function createAgentCard(args: AgentCardArgs): AgentCardResult | Promise<AgentCardResult> {
+export function createAgentCard(args: AgentCardArgs): AgentCardResult {
   const { store, bot, threadId, input } = args;
   if (!isRecord(input) || input.tool === undefined) return createOptionsCard(args);
-  if (input.tool === "mcp_app") {
-    if (!args.apps?.recordMcpAppCall) return Promise.resolve({ ok: false, status: 400, error: "MCP apps are not available on this computer." });
-    return args.apps.recordMcpAppCall({ bot, threadId, input, ...(args.authored ? { authored: args.authored } : {}) });
-  }
-  if (input.tool === "show_html" || input.tool === "update_html") {
-    if (!args.apps) return { ok: false, status: 400, error: "Pages are not available on this computer." };
-    return args.apps.createAppCard({ bot, threadId, input, ...(args.authored ? { authored: args.authored } : {}), ...(args.folders ? { folders: args.folders } : {}) });
-  }
   if (input.tool === "show_draft") return createDraftBlock({ ...args, input });
   if (input.tool !== "show_widget" && input.tool !== "update_widget") {
     return { ok: false, status: 400, error: "tool: must be show_widget or update_widget." };

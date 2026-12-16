@@ -3,7 +3,7 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { forgetPointedChips, takePointedChips } from "@/lib/pointed-chips";
+import { forgetFileComments, takeFileComments } from "@/lib/file-comments";
 import { FileCommentLayer } from "./FileComments";
 
 const SOURCE = "Leave Friday at 9.\nBring the red flashlight.\n";
@@ -18,7 +18,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  forgetPointedChips();
+  forgetFileComments();
   localStorage.clear();
   vi.unstubAllGlobals();
 });
@@ -74,7 +74,7 @@ describe("a comment being written", () => {
     await write("Make it two");
     await save();
     expect(noteField()).toBeNull();
-    expect(takePointedChips("t1")!.comments).toEqual([expect.objectContaining({ path: "/w/plan.md", quote: "red flashlight", note: "Make it two", anchor: expect.objectContaining({ kind: "lines", startLine: 2 }) })]);
+    expect(takeFileComments("t1")!.comments).toEqual([expect.objectContaining({ path: "/w/plan.md", quote: "red flashlight", note: "Make it two", anchor: expect.objectContaining({ kind: "lines", startLine: 2 }) })]);
   });
 
   it("is not replaced when the person selects other text and presses the shortcut again", async () => {
@@ -119,7 +119,7 @@ describe("a comment on a PDF", () => {
     await startComment("clarity fell");
     expect(placeLabel()).toBe("Page 2");
     await save();
-    expect(takePointedChips("t1")!.comments[0]).toMatchObject({ quote: "clarity fell", anchor: { kind: "page", page: 2 }, before: "Water ", after: " by a third." });
+    expect(takeFileComments("t1")!.comments[0]).toMatchObject({ quote: "clarity fell", anchor: { kind: "page", page: 2 }, before: "Water ", after: " by a third." });
   });
 });
 
@@ -134,7 +134,7 @@ describe("a comment on a spreadsheet", () => {
     await startComment("1204");
     expect(placeLabel()).toBe("Visits, C4");
     await save();
-    expect(takePointedChips("t1")!.comments[0]).toMatchObject({ quote: "1204", anchor: { kind: "cells", sheet: "Visits", cells: "C4" } });
+    expect(takeFileComments("t1")!.comments[0]).toMatchObject({ quote: "1204", anchor: { kind: "cells", sheet: "Visits", cells: "C4" } });
   });
 
   it("names the block of cells a selection runs over, leaving out a cell it only touches", async () => {
@@ -157,7 +157,7 @@ describe("a comment on a Word file", () => {
     await startComment("stays closed");
     expect(placeLabel()).toBe("Passage");
     await save();
-    expect(takePointedChips("t1")!.comments[0]).toMatchObject({ quote: "stays closed", anchor: { kind: "passage" }, after: " until the dock is fixed." });
+    expect(takeFileComments("t1")!.comments[0]).toMatchObject({ quote: "stays closed", anchor: { kind: "passage" }, after: " until the dock is fixed." });
   });
 });
 

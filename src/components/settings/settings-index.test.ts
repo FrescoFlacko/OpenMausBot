@@ -11,7 +11,7 @@ import { SETTINGS_PAGE_IDS } from "./settings-pages";
 beforeEach(() => setLocale("en"));
 
 const ids = (ctx: SettingsContext) => visiblePages(ctx).map((page) => page.id);
-const PLACE_PAGES = ["overview", "ai", "bots", "desktops", "usage", "transfer", "data"];
+const PLACE_PAGES = ["overview", "ai", "bots", "usage", "transfer", "data"];
 const find = (query: string, ctx: SettingsContext = fullContext()) => searchSettings(query, ctx, (entry) => t(entry.labelKey), (page) => t(page.labelKey));
 const first = (query: string, ctx?: SettingsContext) => find(query, ctx)[0]?.entry;
 
@@ -31,7 +31,7 @@ describe("the pages", () => {
 
   it.each(Object.entries(PEOPLE))("keeps the same place pages, in the same order, for %s", (who, ctx) => {
     // A team's member is offered none of the installation's admin pages (AI, Desktops, Spending, Import & export, Data).
-    const expected = who === "a team member" ? PLACE_PAGES.filter((id) => !["ai", "desktops", "usage", "transfer", "data"].includes(id)) : PLACE_PAGES;
+    const expected = who === "a team member" ? PLACE_PAGES.filter((id) => !["ai", "usage", "transfer", "data"].includes(id)) : PLACE_PAGES;
     expect(ids(ctx).filter((id) => PLACE_PAGES.includes(id))).toEqual(expected);
   });
 
@@ -80,7 +80,7 @@ describe("the pages", () => {
   });
 
   it("offers a team's member none of the installation's admin pages, and a team's admin all of them", () => {
-    for (const page of ["ai", "desktops", "usage", "transfer", "data"] as const) {
+    for (const page of ["ai", "usage", "transfer", "data"] as const) {
       expect(ids(PEOPLE["a team member"])).not.toContain(page);
       expect(ids(PEOPLE["a team admin"])).toContain(page);
     }
@@ -91,7 +91,7 @@ describe("the pages", () => {
     expect(ids(member)).toContain("ai");
     expect(resolveSettingsTarget("ai", member)).toEqual({ page: "ai" });
     expect(resolveSettingsTarget("ai", PEOPLE["a team member"])).toEqual({ page: "overview", missing: "ai" });
-    for (const page of ["desktops", "usage", "transfer", "data"] as const) expect(ids(member)).not.toContain(page);
+    for (const page of ["usage", "transfer", "data"] as const) expect(ids(member)).not.toContain(page);
     expect(ids(fullContext({ client: true, ownSignIn: true }))).not.toContain("ai");
   });
 
@@ -115,8 +115,8 @@ describe("old links", () => {
     expect(resolveSettingsTarget("remote", fullContext({ client: true }))).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("engines")).toEqual({ page: "ai", anchor: "providers" });
     expect(where("connections")).toEqual({ page: "ai", anchor: "ai-keys" });
-    expect(where("imageGeneration")).toEqual({ page: "ai", anchor: "images" });
-    expect(where("computer")).toEqual({ page: "desktops" });
+    expect(where("imageGeneration")).toEqual({ page: "ai" });
+    expect(where("computer")).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("desktopWorkspaces")).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("backups")).toEqual({ page: "transfer", anchor: "take-out" });
     expect(where("import")).toEqual({ page: "transfer", anchor: "bring-in" });
@@ -144,7 +144,6 @@ describe("search", () => {
   it.each(["notifications", "sounds"])("puts General › Notifications first for “%s”", (query) => expect(first(query)?.anchor).toBe("notifications"));
   it.each(["dark mode", "night mode"])("puts Light or dark first for “%s”", (query) => expect(first(query)?.id).toBe("light-dark"));
   it.each(["wallpaper", "background"])("puts Sidebar picture first for “%s”", (query) => expect(first(query)?.id).toBe("sidebar-picture"));
-  it.each(["voice", "microphone", "dictation"])("puts the Talk shortcut first for “%s” on the desktop", (query) => expect(first(query)?.id).toBe("talk"));
   it("puts All bots on You and your bots", () => expect(first("all bots")?.page).toBe("bots"));
   it.each(["kimi", "hidden providers", "unhide"])("puts AI › Providers first for “%s”", (query) => expect(first(query)?.id).toBe("providers"));
   it("finds AI › Providers for “cursor” beside importing from Cursor", () => expect(find("cursor").map((hit) => hit.entry.id)).toEqual(expect.arrayContaining(["providers", "ai-apps"])));
@@ -152,15 +151,6 @@ describe("search", () => {
     expect(resolveSettingsTarget("activity", fullContext({ advanced: false }))).toEqual({ page: "data", advanced: true });
     expect(resolveSettingsTarget("activity", fullContext())).toEqual({ page: "data" });
     expect(resolveSettingsTarget("activity", fullContext({ desktop: false, admin: false, advanced: false }))).toEqual({ page: "data", advanced: true });
-  });
-
-  it("finds Repeat computer tasks without AI only where the server can repeat saved steps", () => {
-    const simple = fullContext({ advanced: false });
-    expect(find("saved", simple).map((hit) => hit.entry.id)).toContain("saved-steps");
-    for (const ctx of [{ ...simple, savedSteps: false }, { ...simple, savedSteps: undefined }, fullContext({ savedSteps: false })]) {
-      expect(find("saved", ctx).map((hit) => hit.entry.id)).not.toContain("saved-steps");
-      expect(find("repeat", ctx)).toEqual([]);
-    }
   });
 
   it("finds Activity in Data where it exists: a browser, for an admin", () => {

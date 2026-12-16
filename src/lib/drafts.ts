@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type SetStateAction } from "react";
-import type { PointedItem } from "../../shared/file-comment.js";
+import type { FileComment } from "../../shared/file-comment.js";
 import type { FollowUp } from "../../shared/follow-up.js";
-import type { BrowserPick } from "../../shared/browser-pick.js";
-import type { ScreenPick } from "../../shared/screen-pick.js";
-import type { DemonstrationPick } from "../../shared/demonstration.js";
 import { isAttachment, type Attachment } from "./composer-attachments.js";
 
 const KEY = "omb-drafts";
@@ -33,8 +30,8 @@ export interface FailedComposerSend {
   /** Bot ids picked from the @ list. */
   mentions?: string[];
   followUp?: FollowUp;
-  /** The page parts, browser picks and file comments the send carried; a retry carries the same. */
-  pointed?: Array<PointedItem | BrowserPick | ScreenPick | DemonstrationPick>;
+  /** The file comments the send carried; a retry carries the same. */
+  pointed?: FileComment[];
   /** The ids of the file comments in `pointed`, in their file's list. */
   commentIds?: string[];
 }
@@ -577,11 +574,10 @@ function landedSend(sent: ComposerSendSnapshot): ComposerSendSnapshot {
   return { ...sent, threadId, draftId, revision: draftRevision(draftId) === 0 ? 0 : -1, replyToId: undefined };
 }
 
-/** A failed send goes back into its untouched draft, or beside an edited one with a Retry. `keepBeside` sends it beside
- * the draft anyway, for a send whose pointed parts no longer fit back into the message box. */
-export function recoverFailedComposerSend(sent: ComposerSendSnapshot, keepBeside = false): "restored" | "outbox" {
+/** A failed send goes back into its untouched draft, or beside an edited one with a Retry. */
+export function recoverFailedComposerSend(sent: ComposerSendSnapshot): "restored" | "outbox" {
   sent = landedSend(sent);
-  if (keepBeside || draftRevision(sent.draftId) !== sent.revision) {
+  if (draftRevision(sent.draftId) !== sent.revision) {
     rememberFailedComposerSend(sent.draftId, {
       sendId: sent.sendId,
       text: sent.text,

@@ -3,8 +3,8 @@
 // down: a new off-scale class fails the test, and fixing one asks for the count to be lowered with it.
 //
 // Most of the debt sits in the non-Settings branches of shared components (the onboarding importer, the chat's own
-// Select variants, the bot panel's usage view) and in builder-detail folds not yet rebuilt (Desktop details, the engine
-// cards, browser profiles). Settings' own rows, cards and fields are already clean.
+// Select variants, the bot panel's usage view) and in builder-detail folds not yet rebuilt (the engine cards).
+// Settings' own rows, cards and fields are already clean.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -18,8 +18,6 @@ const FILES = [
   "src/components/AppearanceSelectRows.tsx",
   "src/components/AttachmentStorageSettings.tsx",
   "src/components/AutomaticRecoverySettings.tsx",
-  "src/components/BrowserProfilesManager.tsx",
-  "src/components/BrowserSettingsRows.tsx",
   "src/components/CacheKeepWarmSettings.tsx",
   "src/components/CloudAccountSettings.tsx",
   "src/components/CloudKeepHere.tsx",
@@ -32,17 +30,12 @@ const FILES = [
   "src/components/EveryBotRules.tsx",
   "src/components/HiddenProviders.tsx",
   "src/components/HomeLine.tsx",
-  "src/components/ImageGenerationSettings.tsx",
   "src/components/ImportSettings.tsx",
-  "src/components/LiveProviderSettings.tsx",
-  "src/components/LocalComputerSection.tsx",
-  "src/components/MacLocalControl.tsx",
   "src/components/McpCallTimeoutSettings.tsx",
   "src/components/NewBotDialog.tsx",
   "src/components/OrganizationSettings.tsx",
   "src/components/PairedPhones.tsx",
   "src/components/PhoneDevicesSection.tsx",
-  "src/components/PinnedPanelsSettings.tsx",
   "src/components/PlaceLookCard.tsx",
   "src/components/PlanUsage.tsx",
   "src/components/ProIntroduction.tsx",
@@ -65,8 +58,6 @@ const FILES = [
   "src/components/UsageSection.tsx",
   "src/components/usage/UsageInsights.tsx",
   "src/components/VaultSettings.tsx",
-  "src/components/VideoGenerationSettings.tsx",
-  "src/components/VpsComputersCard.tsx",
   "src/components/WindowFrameBar.tsx",
   "src/components/WorkersAiKeyCard.tsx",
   "src/components/WorkspaceBackupRecovery.tsx",
@@ -76,7 +67,6 @@ const FILES = [
   "src/components/keys/KeyRow.tsx",
   "src/components/keys/KeysPage.tsx",
   "src/components/settings/AdvancedSection.tsx",
-  "src/components/settings/DesktopKinds.tsx",
   "src/components/settings/SettingsDialog.tsx",
   "src/components/settings/SettingsNav.tsx",
   "src/components/settings/SettingsPageHeader.tsx",
@@ -89,7 +79,6 @@ const FILES = [
   "src/components/settings/pages/AppPages.tsx",
   "src/components/settings/pages/BotsPage.tsx",
   "src/components/settings/pages/DataPages.tsx",
-  "src/components/settings/pages/DesktopsPage.tsx",
   "src/components/settings/pages/ImportExportPage.tsx",
   "src/components/settings/pages/OverviewPage.tsx",
   "src/components/settings/pages/SettingsPageBody.tsx",
@@ -102,14 +91,11 @@ const FILES = [
 const DEBT: Record<string, number> = {
   "src/components/AboutMeSettings.tsx": 2,
   "src/components/ActivitySection.tsx": 4,
-  "src/components/BrowserProfilesManager.tsx": 10,
   "src/components/CloudAccountSettings.tsx": 2,
   "src/components/CloudUsageMeter.tsx": 8,
   "src/components/EnginesSettings.tsx": 13,
   "src/components/HomeLine.tsx": 1,
   "src/components/ImportSettings.tsx": 6,
-  "src/components/LocalComputerSection.tsx": 11,
-  "src/components/MacLocalControl.tsx": 2,
   "src/components/NewBotDialog.tsx": 10,
   "src/components/OrganizationSettings.tsx": 3,
   "src/components/PhoneDevicesSection.tsx": 5,
@@ -125,7 +111,6 @@ const DEBT: Record<string, number> = {
   "src/components/SwatchRadios.tsx": 2,
   "src/components/UsageSection.tsx": 11,
   "src/components/VaultSettings.tsx": 6,
-  "src/components/VpsComputersCard.tsx": 5,
   "src/components/WorkspaceBackupRecovery.tsx": 1,
   "src/components/keys/KeyRow.tsx": 2,
   "src/components/keys/KeysPage.tsx": 2,

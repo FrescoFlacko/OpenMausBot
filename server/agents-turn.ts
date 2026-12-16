@@ -10,17 +10,12 @@ import type { TeammateSkillsMode } from "./config-switches.ts";
 /** The facts of a conversation that decide its agents tools. A settings change may change them; a turn never does. */
 export interface AgentsConversation {
   threadId: string;
-  bot: NonNullable<Parameters<typeof roleToolEnv>[0]> & { id: string; computer?: string; memoryEnabled?: boolean; xResearch?: boolean; toolsOff?: readonly string[] };
-  /** A room's thread: rooms refuse widgets, pages and a computer pick. */
+  bot: NonNullable<Parameters<typeof roleToolEnv>[0]> & { id: string; memoryEnabled?: boolean; xResearch?: boolean; toolsOff?: readonly string[] };
+  /** A room's thread: rooms hold no waits and refuse the chat-only tools. */
   room: boolean;
-  /** The bot works on its team's cloud computer, so it has no computer of its own to pick. */
-  teamComputer: boolean;
-  /** Only bots or automation drive it (`botDrivenConversation`): no turn in it is a person's own message to pick a computer for. */
-  botDriven?: boolean;
-  /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
-   * the plan's included app hosting reaches this server; `teammateSkills`: the server's setting, "off" leaving the
-   * Chief's teammates action out. */
-  host: { skillAuthoring: boolean; skillBurger?: boolean; sharedComputers: boolean; cloudHome: boolean; team: boolean; voiceNotes: boolean; speech?: boolean; x: boolean; research: boolean; imageGeneration: boolean; videoGeneration?: boolean; meetings?: boolean; appHosting?: boolean; localVm: boolean; board?: boolean; teammateSkills?: TeammateSkillsMode };
+  /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `teammateSkills`:
+   * the server's setting, "off" leaving the Chief's teammates action out. */
+  host: { skillAuthoring: boolean; skillBurger?: boolean; team: boolean; x: boolean; research: boolean; board?: boolean; teammateSkills?: TeammateSkillsMode };
 }
 
 /** What one turn may do. Its bearer carries this to the harness, which checks it on every call. */
@@ -46,63 +41,33 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
     OMB_SKILL_AUTHORING_ENABLED: flag(host.skillAuthoring),
     OMB_SKILL_BURGER: flag(host.skillBurger !== false),
     OMB_MEMORY_ENABLED: flag(bot.memoryEnabled !== false),
-    OMB_SHARED_COMPUTERS_ENABLED: flag(host.sharedComputers),
-    OMB_CLOUD_HOME: flag(host.cloudHome), OMB_TEAM_PEOPLE: flag(host.team), OMB_TEAM_BOARD: flag(host.board === true), OMB_ROOM: flag(conversation.room),
-    OMB_VOICE_NOTES: flag(host.voiceNotes),
-    OMB_SPEECH: flag(host.speech === true),
+    OMB_TEAM_PEOPLE: flag(host.team), OMB_TEAM_BOARD: flag(host.board === true), OMB_ROOM: flag(conversation.room),
     OMB_X_RESEARCH: flag(host.x && bot.xResearch !== false),
     OMB_RESEARCH: flag(host.x && host.research && bot.xResearch !== false),
     ...roleToolEnv(bot),
     OMB_TEAMMATE_SKILLS: flag(host.teammateSkills !== "off"),
-    OMB_IMAGE_GENERATION: flag(host.imageGeneration),
-    OMB_VIDEO_GENERATION: flag(host.videoGeneration === true),
-    OMB_MEETINGS: flag(host.meetings === true && !conversation.room),
-    OMB_APP_HOSTING: flag(host.appHosting === true),
-    OMB_COMPUTER_SELECTION: flag(!conversation.room && bot.computer !== "off" && !conversation.teamComputer && !conversation.botDriven),
-    OMB_LOCAL_VM: flag(host.localVm),
     [TOOLS_OFF_ENV]: (bot.toolsOff ?? []).join(","),
   };
 }
 
-/** A conversation a bot opened, the Bot API's, or a routine's run: a fact of the conversation, so its tool list stays the same turn to turn. */
-export function botDrivenConversation(task: { openedBy?: unknown; botApi?: boolean; routineRunId?: string } | undefined): boolean {
-  return Boolean(task && (task.openedBy || task.botApi || task.routineRunId));
-}
-
-/** What started a direct turn, in the words a refusal uses. */
+/** What started a direct turn. */
 export type TurnKind = "person" | "routine" | "webhook" | "api" | "handoff" | "continuation";
 
 export function directTurnKind(turn: {
   automationSource?: string; commsDepth?: number; coordination?: unknown; peerAsk?: unknown;
-  cardContinuation?: boolean; computerSelectionContinuation?: boolean; unattended?: boolean; compactOnly?: boolean;
+  cardContinuation?: boolean; unattended?: boolean; compactOnly?: boolean;
 }): TurnKind {
   if (turn.automationSource === "webhook") return "webhook";
   if (turn.automationSource === "api") return "api";
   if (turn.automationSource !== undefined) return "routine";
   if (turn.commsDepth || turn.coordination || turn.peerAsk) return "handoff";
-  if (turn.cardContinuation || turn.computerSelectionContinuation || turn.unattended || turn.compactOnly) return "continuation";
+  if (turn.cardContinuation || turn.unattended || turn.compactOnly) return "continuation";
   return "person";
-}
-
-const THIS_TURN: Record<Exclude<TurnKind, "person">, string> = {
-  routine: "This turn is a routine run",
-  webhook: "This turn was started by a webhook",
-  api: "This turn came in through the Bot API",
-  handoff: "This turn is a teammate's hand-off",
-  continuation: "This turn continues earlier work",
-};
-
-export const COMPUTER_OFF_REFUSAL = "This bot's Works on setting is Off, so it has no computer to pick. Work without one, or ask the person to choose a place in this bot's settings.";
-
-/** select_computer on a turn that may not pick, `kind` being what started it. */
-export function computerPickRefusal(kind: TurnKind | undefined): string {
-  if (kind === undefined || kind === "person") return "Picking a computer works only once per request, on a person's own message. Carry on with the computer already in use.";
-  return `Picking a computer works only on a person's own message. ${THIS_TURN[kind]}, so carry on with the computer already in use.`;
 }
 
 /** skills_list or skill_manage on a room turn that is neither the first answer to a person's message nor a bot it @mentioned. */
 export function roomSkillsRefusal(handoff: boolean): string {
-  return `In a room, only the first bot answering a person's message, and a bot it @mentions in that answer, can list or write skills. ${handoff ? THIS_TURN.handoff : "This turn is a follow-up"}, so carry on without changing skills.`;
+  return `In a room, only the first bot answering a person's message, and a bot it @mentions in that answer, can list or write skills. ${handoff ? "This turn is a teammate's hand-off" : "This turn is a follow-up"}, so carry on without changing skills.`;
 }
 
 /** Who may still list and write skills on one person's message in a room: the first bot answering it (hop 0), once, and each

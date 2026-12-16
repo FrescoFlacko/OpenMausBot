@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { BotLibrary } from "../../shared/bot-library.ts";
 import type { BotLibraryRows } from "../bot-library.ts";
 import { json, readBody } from "../harness/http.ts";
-import type { PublishedPageRecord } from "../pages/store.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
 import { createBotLibraryRoutes } from "./bot-library.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -22,8 +21,6 @@ afterEach(async () => {
 
 const ADA = { kind: "session", scopes: ["client"], session: { id: "s1", email: "ada@acme.test" } } as unknown as RequestAuth;
 const BOT = { id: "scout", threadId: "open", tasks: [{ threadId: "open" }, { threadId: "archived", archivedAt: 5 }, { threadId: "rui-private" }] };
-const PAGE: PublishedPageRecord = { pageId: "aaaaaaaaaaaaaaaaaaaa", url: "https://aaaaaaaaaaaaaaaaaaaa.mausbot.page/", title: "Menu", botId: "scout", source: "/w/menu",
-  cards: [{ threadId: "rui-private", messageId: "p1" }], createdAt: 1, updatedAt: 1 };
 
 async function fixture(seen: { bot: boolean; hidden: readonly string[] }) {
   const asked: string[][] = [];
@@ -46,7 +43,6 @@ async function fixture(seen: { bot: boolean; hidden: readonly string[] }) {
       expect(auth).toBe(ADA);
       return { bot: () => seen.bot, thread: (threadId: string) => !seen.hidden.includes(threadId) };
     },
-    pages: () => [PAGE],
     rows,
     folder: (botId, threadId) => join(root, botId === BOT.id ? threadId : "wrong bot"),
   })];
@@ -77,7 +73,7 @@ describe("GET /api/bots/:id/library", () => {
     expect(answer.status).toBe(200);
     expect(asked).toEqual([["open", "archived", "rui-private"]]);
     expect(answer.body.apps.map((app) => app.threadId)).toEqual(["open", "archived", "rui-private"]);
-    expect(answer.body.pages.map((page) => page.title)).toEqual(["Menu"]);
+    expect(answer.body.pages).toEqual([]);
   });
 
   it("lists the files in each of the bot's conversation folders, by path", async () => {

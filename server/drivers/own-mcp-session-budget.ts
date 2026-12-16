@@ -1,11 +1,8 @@
 // OpenMausBot's own servers in one session's MCP tool budget: the least cut that brings every sized list under the
 // budget together is found when the session's servers are sent, and each own server gets what its list comes to at that
 // cut plus its part of what is left, as its OMB_TOOL_SCHEMA_PROFILE. Each server then fits the list it really serves into
-// that share: a browser engine listing more than the estimate here only cuts its own. The agents list is sized exactly;
-// the others by the catalogs their endpoints serve (email and phone show fewer when the bot may use fewer, and
-// agent-browser's own list replaces the browser catalog).
-import { withScriptTool } from "../browser/script-tool.ts";
-import { TOOL_LIST as BROWSER_TOOLS } from "../browser/tools.ts";
+// that share. The agents list is sized exactly; the others by the catalogs their endpoints serve (email and phone show
+// fewer when the bot may use fewer).
 import { CLOUD_COMPUTER_TOOLS } from "../cloud-computer-tools.ts";
 import { EMAIL_TOOLS } from "../email/tools.ts";
 import { ICLOUD_CALENDAR_TOOLS } from "../icloud-calendar/tools.ts";
@@ -20,11 +17,8 @@ import { ownMcpOverHttp, type AcpMcpServer } from "./turn-mcp.ts";
 
 type OwnKind = "agents" | HarnessMcpKind;
 
-/** The browser's list as its endpoint serves it: the engine's tools and the script tool the router adds. */
-export const BROWSER_CATALOG = (withScriptTool({ tools: BROWSER_TOOLS }, true) as { tools: ListedTool[] }).tools;
-
 const CATALOGS: Record<HarnessMcpKind, readonly ListedTool[]> = {
-  browser: BROWSER_CATALOG, computer: CLOUD_COMPUTER_TOOLS as readonly ListedTool[],
+  computer: CLOUD_COMPUTER_TOOLS as readonly ListedTool[],
   email: EMAIL_TOOLS as readonly ListedTool[], device: PHONE_TOOLS as readonly ListedTool[],
   icloudcalendar: ICLOUD_CALENDAR_TOOLS as readonly ListedTool[],
 };

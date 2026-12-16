@@ -1,12 +1,11 @@
 // What a bot's Library tab lists across all of its conversations, read without loading any conversation into memory:
-// its live published pages from the pages store, and its apps and file-sharing replies straight from messages.db by the
+// its apps and file-sharing replies straight from messages.db by the
 // conversations' index. The panel adds what the open conversation holds in memory on top.
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { BOT_LIBRARY_MAX, type BotLibrary, type BotLibraryApp, type BotLibraryFileMessage, type BotLibraryPage } from "../shared/bot-library.ts";
+import { BOT_LIBRARY_MAX, type BotLibrary, type BotLibraryApp, type BotLibraryFileMessage } from "../shared/bot-library.ts";
 import { windowsPathDestinations } from "../shared/markdown-windows-paths.ts";
 import { prepared } from "./message-db.ts";
 import { LIBRARY_FILE_REPLY_FILTER } from "./message-db-bot-text-indexes.ts";
-import type { PublishedPageRecord } from "./pages/store.ts";
 
 /** Replies read for file links, newest first; most replies share nothing, so this reads well past the files shown. */
 const FILE_REPLIES_READ = 600;
@@ -69,22 +68,11 @@ function attachmentsOf(raw: unknown): BotLibraryFileMessage["attachments"] {
     : []);
 }
 
-/** The bot's live pages, apps and file-sharing replies in these conversations, newest first. A page counts once, in the
- * newest of these conversations that shows its card; a fork's copy of an app or a reply counts once, as the original.
- * Pages taken down are not in the pages store, and a deleted conversation is not among `threadIds`. */
-export function collectBotLibrary(input: { botId: string; threadIds: readonly string[]; pages: readonly PublishedPageRecord[]; rows?: BotLibraryRows }): BotLibrary {
+/** The bot's apps and file-sharing replies in these conversations, newest first. A fork's copy of an app or a reply
+ * counts once, as the original; a deleted conversation is not among `threadIds`. */
+export function collectBotLibrary(input: { botId: string; threadIds: readonly string[]; rows?: BotLibraryRows }): BotLibrary {
   const rows = input.rows ?? messageRows, threads = new Set(input.threadIds);
   if (!threads.size) return { pages: [], apps: [], files: [] };
-  const seenUrls = new Set<string>();
-  const pages: BotLibraryPage[] = [...input.pages].filter((page) => page.botId === input.botId)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .flatMap((page) => {
-      const card = page.cards.findLast((each) => threads.has(each.threadId));
-      if (!card || !page.url || seenUrls.has(page.url)) return [];
-      seenUrls.add(page.url);
-      return [{ threadId: card.threadId, messageId: card.messageId, at: page.updatedAt, title: page.title || page.url, url: page.url }];
-    })
-    .slice(0, BOT_LIBRARY_MAX);
   const ids = [...threads];
   const seenApps = new Set<string>();
   const apps: BotLibraryApp[] = rows.apps(ids, BOT_LIBRARY_MAX * 2).flatMap((row) => {
@@ -105,5 +93,5 @@ export function collectBotLibrary(input: { botId: string; threadIds: readonly st
     shared += links.length + attachments.length;
     files.push({ threadId: row.threadId, messageId: row.messageId, at: row.at, attachments, links });
   }
-  return { pages, apps, files };
+  return { pages: [], apps, files };
 }

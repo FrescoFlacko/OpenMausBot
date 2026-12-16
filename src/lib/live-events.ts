@@ -3,7 +3,6 @@ import { isDirectWebBrowser, websocketEvents } from "./websocket-events";
 import type { ServerFrame } from "../../shared/wire";
 import { cloudAsleep, markCloudAsleep, onCloudPower, sleepingFrame } from "./cloud-power";
 import { relayEventSource, relayLink, type LiveEventSourceLike } from "./relay-server";
-import { recordBotTextMessage, recordRuntimeEvent } from "./voice-latency-probe";
 import { noteTurnEvent } from "@/state/turn-status";
 import { forgetLiveReplies, noteLiveReplyEvent, noteLiveReplyMessage } from "@/state/live-reply";
 
@@ -98,13 +97,6 @@ export function listenLiveFrames(listener: LiveFrameListener): () => void {
   };
 }
 
-/** A frame kept for later (before the first snapshot is drawn) needs no pixels: viewers saw them as it arrived. */
-export function withoutScreenPixels(frame: ServerFrame): ServerFrame {
-  if (frame.kind !== "screen") return frame;
-  const { png: _png, ...rest } = frame;
-  return { ...rest, png: "" };
-}
-
 /** Where frames of a bot open in place (src/lib/place-chat.ts) go: the store's own way in for this page's live frames. */
 let placeSink: ((frame: LiveFrame) => void) | null = null;
 export function placeFrames<T extends (frame: LiveFrame) => void>(sink: T): T {
@@ -163,10 +155,8 @@ function tapLiveFrame(frame: ServerFrame): void {
     // The chat's status line reads every live runtime frame; none of them is stored.
     noteTurnEvent(frame.event);
     noteLiveReplyEvent(frame.event);
-    recordRuntimeEvent(frame.event);
   } else if (frame.kind === "message" && frame.message?.role === "bot" && frame.message?.kind === "text") {
     noteLiveReplyMessage(frame.threadId, frame.message);
-    recordBotTextMessage(frame.message, frame.threadId);
   }
 }
 

@@ -1,6 +1,6 @@
 import { track } from "@/lib/analytics";
 import {
-  allow, APP, BOT_SOURCE, BOT_TEMPLATE, CALL_MODE, CONNECTOR_RESULT, engineSlug, KEY_PROVIDER, KEY_RESULT, KEY_VIA, ROOM_MODE,
+  allow, APP, BOT_SOURCE, BOT_TEMPLATE, CONNECTOR_RESULT, engineSlug, KEY_PROVIDER, KEY_RESULT, KEY_VIA, ROOM_MODE,
   type BotSource, type ConnectorResult, type KeyProvider, type KeyResult, type KeyVia,
 } from "@/lib/analytics-allowlist";
 
@@ -51,8 +51,4 @@ export function directMessageSent(instances: Instances, instanceId: unknown, que
 
 export function roomMessageSent(mode: string, queued: boolean): void {
   track("message_sent", { room: true, mode: allow(mode, ROOM_MODE), queued });
-}
-
-export function callStarted(instances: Instances, instanceId: unknown, mode: string): void {
-  track("call_started", { driver: engineSlug(instances, instanceId), mode: allow(mode, CALL_MODE) });
 }

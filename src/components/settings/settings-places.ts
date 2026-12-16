@@ -28,7 +28,6 @@ const KINDS: ReadonlyArray<{ only: string; ctx: Partial<SettingsContext> }> = [
   { only: "a place with the skills library on", ctx: { skills: true } },
   { only: "a server that manages installations", ctx: { installations: true } },
   { only: "a MausBot Cloud's Settings, for its owner or admins", ctx: { cloud: true, storage: true } },
-  { only: "the Mac app on Apple silicon, on this computer's own page", ctx: { voice: true } },
 ];
 
 /** Where it shows: everywhere (`{}`), on one kind of place (`only`), or on none (`hidden`). */

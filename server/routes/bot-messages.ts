@@ -12,17 +12,14 @@ import { personWait } from "../../shared/person-wait.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
 import { admit } from "../admission.ts";
 import { dismissQuestionCard } from "../card-dismissal.ts";
-import { AppMessageRate, appContextBlock, prepareAppMessage } from "../chat-apps.ts";
 import { prepareWidgetPress, reopenCancelledPress } from "../chat-widgets.ts";
 import type { ModelSelection, RequestOutcome, SteerOutcome } from "../contracts.ts";
 import { parseDataContext, type DataContext } from "../data-context.ts";
-import { OPEN_PAGE_BAD, openPageBlock } from "../open-page.ts";
 import { BROWSER_PAGE_BAD, browserPageBlock } from "../browser-page.ts";
-import { carriesDemonstration, carriesFileComment, preparePointed } from "../pointed.ts";
+import { carriesFileComment, preparePointed } from "../pointed.ts";
 import type { Handoffs } from "../delta-context.ts";
 import type { OneOnOneGoals } from "../host/one-on-one-goals.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import { spokenLineFields } from "../live-call-record.ts";
 import { messageTextRefusal } from "../message-text.ts";
 import { stopReachesLiveTurn } from "../person-stops.ts";
 import type { ReplyTarget } from "../replies.ts";
@@ -217,7 +214,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     : auth.scopes.includes("admin");
   /** widget -> sendId of a press on its way in: a second tap before acceptance must not send a second answer. */
   const pressesInFlight = new Map<string, string | undefined>();
-  const appMessageRate = new AppMessageRate();
   const route: RouteHandler = async (ctx) => {
     const { req, res, path, method, auth, json, readBody } = ctx;
     let m: RegExpMatchArray | null = null;
@@ -232,29 +228,24 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       }
       const pressed = body.widgetAction !== undefined && body.widgetAction !== null;
       if (guarded && pressed) return json(res, 400, { error: "guarded sends cannot answer a widget" });
-      const fromAnApp = body.appMessage !== undefined && body.appMessage !== null;
-      if (guarded && fromAnApp) return json(res, 400, { error: "guarded sends cannot speak for an app" });
-      if (pressed && fromAnApp) return json(res, 400, { error: "send widgetAction or appMessage, not both" });
       if (body.answer !== undefined && body.answer !== ANSWER_NEVER) {
         return json(res, 400, { error: `answer must be "${ANSWER_NEVER}" when set` });
       }
       const answerNever = body.answer === ANSWER_NEVER;
-      if (answerNever && (guarded || pressed || fromAnApp)) {
+      if (answerNever && (guarded || pressed)) {
         return json(res, 400, { error: `answer: "${ANSWER_NEVER}" applies only to a typed message` });
       }
       const pointing = body.pointed !== undefined && body.pointed !== null;
-      if (pointing && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry what the person pointed at" });
-      const pageOpen = body.openPage !== undefined && body.openPage !== null;
-      if (pageOpen && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry the page the person has open" });
+      if (pointing && (guarded || pressed)) return json(res, 400, { error: "only a typed message can carry what the person pointed at" });
       const browserPageSent = body.page !== undefined && body.page !== null;
-      if (browserPageSent && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry a page from the browser" });
+      if (browserPageSent && (guarded || pressed)) return json(res, 400, { error: "only a typed message can carry a page from the browser" });
       const followUp = parseFollowUp(body.followUp);
       if (followUp === null) return json(res, 400, { error: "followUp must be steer, queue or restart" });
       const mentions = parseMentionPicks(body.mentions);
       if (mentions === null) return json(res, 400, { error: "mentions must be a list of up to 20 bot ids" });
       const apps = parseAppMentions(body.apps);
       if (apps === null) return json(res, 400, { error: `apps must be a list of up to ${APP_MENTIONS_MAX} app slugs` });
-      if (followUp && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can choose how it meets the running turn" });
+      if (followUp && (guarded || pressed)) return json(res, 400, { error: "only a typed message can choose how it meets the running turn" });
       // A distinct route, so an older server answers 404 instead of ignoring the safety preconditions.
       const guardedBody = guarded ? guardedSendSchema.safeParse(body) : null;
       if (guardedBody && !guardedBody.success) {
@@ -267,10 +258,10 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (guardedBody?.data?.reaction !== undefined && (!reactionAnswer(relayed) || !body.replyToId || !guardedBody.data.onBehalfOf)) {
         return json(res, 400, { error: "a relayed reaction is a 👍 or 👎 on the message in replyToId, made by the person in onBehalfOf" });
       }
-      const textRefused = pressed || fromAnApp ? null : messageTextRefusal(body.text);
+      const textRefused = pressed ? null : messageTextRefusal(body.text);
       if (textRefused) return json(res, 400, { error: textRefused });
-      const typed = pressed || fromAnApp ? "" : relayed ?? String(body.text ?? "").trim();
-      if (!pressed && !fromAnApp && !typed && !carriesFileComment(body.pointed) && !carriesDemonstration(body.pointed)) return json(res, 400, { error: "text required" });
+      const typed = pressed ? "" : relayed ?? String(body.text ?? "").trim();
+      if (!pressed && !typed && !carriesFileComment(body.pointed)) return json(res, 400, { error: "text required" });
       const bot = store.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such bot" });
       requirePinnedClientThread(bot.id, body.threadId);
@@ -278,12 +269,12 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         return json(res, 400, { error: "threadId must be a task id" });
       }
       const threadId = body.threadId ?? bot.threadId;
-      if ((pressed || fromAnApp) && store.groupByThread(threadId)) return json(res, 409, { error: ROOM_VIEW_ONLY });
+      if (pressed && store.groupByThread(threadId)) return json(res, 409, { error: ROOM_VIEW_ONLY });
       const notYours = cloudGuestSendRefusal(auth, threadId);
       if (notYours) return json(res, 403, { error: notYours });
       if (body.mode !== undefined && body.mode !== "chat" && body.mode !== "goal") return json(res, 400, { error: "mode must be chat or goal" });
       if (body.mode === "goal") {
-        if (guarded || pressed || fromAnApp || pointing || browserPageSent) return json(res, 400, { error: "a goal is a plain typed message" });
+        if (guarded || pressed || pointing || browserPageSent) return json(res, 400, { error: "a goal is a plain typed message" });
         if (!store.taskByThread(bot.id, threadId)) return json(res, 404, userError("serverError.chat.missingConversation"));
         const goalRefused = directSendRefusal(bot.id, threadId);
         if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
@@ -314,50 +305,40 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (refused) return json(res, refused.status, refused.body);
       const alreadySent = Boolean(sendId && (store.messagesFor(threadId).some((message) => message.sendId === sendId) || queuedSteeredMessage(bot.id, threadId, sendId)));
       if (answerNever && !alreadySent && waitsOnCard(store.activePath(threadId))) return json(res, 409, CARD_WAITING_BODY);
-      const appSent = fromAnApp ? prepareAppMessage(store, threadId, body.appMessage) : null;
-      if (appSent && !appSent.ok) return json(res, appSent.status, { error: appSent.error });
-      const pointed = pointing ? preparePointed(store, threadId, body.pointed) : null;
+      const pointed = pointing ? preparePointed(threadId, body.pointed) : null;
       if (pointed && !pointed.ok) return json(res, pointed.status, refusalBody(pointed));
-      const openPage = pageOpen ? openPageBlock(store, threadId, body.openPage) : null;
-      if (openPage === false) return json(res, 400, { error: OPEN_PAGE_BAD });
       const browserPage = browserPageSent ? browserPageBlock(body.page) : null;
       if (browserPage === false) return json(res, 400, { error: BROWSER_PAGE_BAD });
       const pageAttached = browserPage?.attached === true;
-      const text = press ? press.text : appSent ? appSent.text : typed;
-      const target = resolveReplyTarget(threadId, press ? press.messageId : appSent ? appSent.messageId : body.replyToId);
+      const text = press ? press.text : typed;
+      const target = resolveReplyTarget(threadId, press ? press.messageId : body.replyToId);
       if (relayed && target?.role !== "bot") return json(res, 400, { error: "a relayed reaction answers a bot's message" });
-      const passedBack = !guarded && !press && !appSent && !pointed && !pageAttached && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
+      const passedBack = !guarded && !press && !pointed && !pageAttached && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
       const queuedAgain = Boolean(sendId && queuedSteeredMessage(bot.id, threadId, sendId));
-      const typedAnswer = answerNever || passedBack || guarded || press || appSent || pointed || pageAttached || queuedAgain ? null : await deps.typedCardAnswer?.(auth, threadId, text, target, { sendId, sender: messageSender(auth) });
+      const typedAnswer = answerNever || passedBack || guarded || press || pointed || pageAttached || queuedAgain ? null : await deps.typedCardAnswer?.(auth, threadId, text, target, { sendId, sender: messageSender(auth) });
       const answeredBack = passedBack ?? typedAnswer;
       if (answeredBack) return json(res, answeredBack.status, answeredBack.message ? { ok: true, threadId, message: answeredBack.message } : refusalText(answeredBack.error ?? ""));
       // Only a real press or reaction, or an app's own words, marks the reply; a typed reply to the same row never does, whatever its words.
       const records = press && target ? pressRecords(bot, press.action) : null;
       const replyTo: ReplyTarget | undefined = press && target ? { ...target, widgetPress: { label: press.label, action: press.action, ...(records ? { records } : {}) } }
-        : appSent && target ? { ...target, appMessage: { title: appSent.title, origin: appSent.origin } }
           : relayed && target ? { ...target, reactedWith: relayed } : target;
       const pressKey = press?.settles ? `${threadId}:${press.messageId}` : undefined;
       if (pressKey && pressesInFlight.has(pressKey) && !(sendId && pressesInFlight.get(pressKey) === sendId)) {
         return json(res, 409, userError("serverError.chat.answerSent"));
       }
-      const dataContext = press || appSent ? undefined : parseDataContext(body.dataContext);
+      const dataContext = press ? undefined : parseDataContext(body.dataContext);
       const retried = Boolean(sendId && (store.messagesFor(threadId).some((message) => message.sendId === sendId) || queuedSteeredMessage(bot.id, threadId, sendId)));
-      const slot = appSent ? appMessageRate.reserve(`${threadId}:${appSent.messageId}`, sendId) : null;
-      if (appSent && !slot) return json(res, 429, { error: "This app has sent too many messages. Wait a while, or type your message." });
-      // A relay is not the person at this screen: it never carries what their apps last showed.
-      const appContext = guarded || retried ? null : appContextBlock(store, threadId);
-      const context = `${appContext?.block ?? ""}${openPage ?? ""}${pointed?.block ?? ""}${browserPage?.block ?? ""}`;
-      const app = context || appSent || pointed
+      const context = `${pointed?.block ?? ""}${browserPage?.block ?? ""}`;
+      const app = context || pointed
         ? {
             ...(context ? { context } : {}),
-            ...(appSent ? { fromApp: { messageId: appSent.messageId, title: appSent.title } } : {}),
             ...(pointed ? { pointed: pointed.refs } : {}),
             ...(pageAttached ? { attachedPage: true as const } : {}),
             ...(browserPage && !pageAttached && context === browserPage.block ? { onlyTab: true as const } : {}),
           }
         : undefined;
       const sender = messageSender(auth);
-      const refine = !guarded && !press && !appSent && !pointed && !pageAttached ? refineFocus(text) : null;
+      const refine = !guarded && !press && !pointed && !pageAttached ? refineFocus(text) : null;
       // A resent /refine answers with the line already saved and starts no second review.
       const resent = refine !== null && retried && sendId ? acceptedSendMatch(store.messagesFor(threadId), sendId, text) : null;
       if (resent?.kind === "match") return json(res, 202, { ok: true, threadId, message: resent.message });
@@ -376,7 +357,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         void review.then(reviewLine, () => deps.reviewSkillsLine?.(bot.id, threadId, "failed"));
         return json(res, 202, { ok: true, threadId, message });
       }
-      if (!guarded && !press && !appSent && !pointed && !pageAttached && deps.skipBotForPersonMention?.(bot, threadId, text, mentions)) {
+      if (!guarded && !press && !pointed && !pageAttached && deps.skipBotForPersonMention?.(bot, threadId, text, mentions)) {
         if (sendId) {
           const accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id);
           if (accepted.kind === "conflict") return json(res, 409, { error: "sendId already belongs to another message" });
@@ -419,11 +400,11 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       // The bot's own shell reaches this route on a headless server (loopback is the owner), so only a
       // paired session or the desktop capability proves a person and lifts the webhook block.
       const personPresent = auth.kind === "session" || DESKTOP_MANAGED;
-      if (personPresent && sendId && !guarded && !press && !appSent) noteTypedSend(threadId, sendId, text);
+      if (personPresent && sendId && !guarded && !press) noteTypedSend(threadId, sendId, text);
       const notedSession = auth.kind === "session" && sendId ? noteSendingSession(threadId, sendId, auth.session.id) : false;
       // The desktop app's own window: in the desktop app a loopback change needs its private capability.
       // Only a new line the send itself adds: a repeat or a collision must not lend the proof to a line already there or waiting.
-      const ownWindowSend = DESKTOP_MANAGED && auth.kind === "loopback" && sendId && !guarded && !press && !appSent
+      const ownWindowSend = DESKTOP_MANAGED && auth.kind === "loopback" && sendId && !guarded && !press
         && !store.messagesFor(threadId).some((line) => line.sendId === sendId) && !queuedSteeredMessage(bot.id, threadId, sendId);
       if (pressKey) pressesInFlight.set(pressKey, sendId);
       const ownWindowSettled = ownWindowSend ? ownWindowSendStarting(threadId, sendId, text) : undefined;
@@ -431,17 +412,15 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         const receipt = await acceptDirectSend({
           botId: bot.id, threadId, text, sendId, replyTo, sender, trigger, dataContext, ...(app ? { app } : {}),
           personPresent, admin: owners.admin(auth), ...(press ? { followUp: "queue" as const } : followUp ? { followUp } : {}),
-          ...(mentions?.length && !press && !appSent ? { mentions } : {}),
-          ...(apps?.length && !press && !appSent ? { apps } : {}),
+          ...(mentions?.length && !press ? { mentions } : {}),
+          ...(apps?.length && !press ? { apps } : {}),
         }, guardedStart);
         ownWindowSettled?.(true);
         press?.settle("queueId" in receipt ? receipt.queueId : undefined);
-        appContext?.deliver();
         if (relayed && target && onBehalfOf) relayedReaction(threadId, target.id, onBehalfOf, relayed);
         // An older server ignores `page`; this tells MausBot the page reached the bot.
         return json(res, 202, browserPage ? { ...receipt, page: true } : receipt);
       } catch (error) {
-        slot?.release();
         ownWindowSettled?.(false);
         if (notedSession) forgetSendingSession(threadId, sendId!);
         if (error instanceof DirectSendRefused) return json(res, error.status, error.body);
@@ -524,7 +503,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           peerAsk: item.peerAsk,
           steered: true,
           sender: item.sender,
-          ...spokenLineFields(item.via, item.callId),
           ...(item.fromApp ? { fromApp: item.fromApp } : {}),
           ...(item.pointedRefs ? { pointed: item.pointedRefs } : {}),
         }));

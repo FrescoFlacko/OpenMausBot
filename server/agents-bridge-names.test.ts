@@ -14,7 +14,7 @@ import { toolDetailPreview } from "./tool-summary.ts";
 
 describe("the catalog's names", () => {
   it("are every tool a turn could be given, whoever may call it, and neither of the bridge's own", () => {
-    for (const tool of ["coordinate_bots", "list_triggers", "vm_exec", "create_bot", "shared_computer", "skill_manage", "send_voice_note", "create_options_card", "memory_log"]) {
+    for (const tool of ["coordinate_bots", "list_triggers", "mcp_server", "create_bot", "x_search", "skill_manage", "message_person", "create_options_card", "memory_log", "list_unread_notifications"]) {
       expect(CATALOG_TOOL_NAMES.has(tool), tool).toBe(true);
     }
     expect(CATALOG_TOOL_NAMES.has(FIND_TOOL)).toBe(false);
@@ -66,11 +66,11 @@ describe("the bot's Activity log", () => {
 
   it("names a bridged call by the tool it ran, from the event alone", () => {
     ran("mcp__agents__use_tool", { name: "list_triggers", arguments: {} });
-    ran("mcp__agents__use_tool", { name: "vm_exec", arguments: { command: "ls" } }, false);
+    ran("mcp__agents__use_tool", { name: "memory_log", arguments: { text: "Deployed." } }, false);
     ran("agents_use_tool", { name: "session_search", arguments: { query: "pricing" } });
     expect(log()).toEqual([
       { tool: "mcp__agents__list_triggers", app: "Team", label: "List triggers", outcome: "ran" },
-      { tool: "mcp__agents__vm_exec", app: "Team", label: "Vm exec", outcome: "failed" },
+      { tool: "mcp__agents__memory_log", app: "Team", label: "Memory log", outcome: "failed" },
       { tool: "agents_session_search", app: null, label: "Agents session search", outcome: "ran" },
     ]);
   });
@@ -78,7 +78,7 @@ describe("the bot's Activity log", () => {
   it("leaves a call it cannot place as it was logged", () => {
     // named no tool of the catalog, or none at all
     ran("mcp__agents__use_tool", { name: "schedule_task" }, false);
-    ran("mcp__agents__use_tool", { arguments: { name: "vm_exec" } }, false);
+    ran("mcp__agents__use_tool", { arguments: { name: "memory_log" } }, false);
     // a plain use_tool is not known to be this server's: Codex logs any server's tool by its name alone
     ran("use_tool", { name: "list_triggers" });
     // another server's, and the bridge's other tool

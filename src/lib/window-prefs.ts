@@ -19,8 +19,6 @@ import { loadPinnedCircles, loadSidebarToolsLayout, loadUniversalPins, setPinned
 import { applySkinChoice, readSkinChoice } from "./skins";
 import { setShowThreads, showThreads, threadsChosenOn } from "./thread-preferences";
 import { readColorUserBubbles, setColorUserBubbles } from "./user-bubble-preference";
-import { latestWebPanels, setWebPanels } from "./web-panel-preferences";
-import { newWebPanelId, validateWebPanel, type WebPanel } from "./web-panels";
 import { onWindowPrefChanged } from "./window-pref-changes";
 import { serverFetch } from "./relay-server";
 
@@ -38,7 +36,7 @@ const route = (name: CompanionRoute): { read(): unknown; write(on: boolean): unk
 });
 
 // Called, never referenced at load: many tests mock these modules with only the exports they use.
-const PREFS: { [I in WindowPrefId]: Pref<I> } = {
+const PREFS: { [I in WindowPrefId]?: Pref<I> } = {
   "appearance.skin": { read: () => readSkinChoice(), write: (choice) => applySkinChoice(choice) },
   "appearance.advanced": { read: () => readAdvancedMode(), write: (on) => setAdvancedMode(on) },
   "appearance.font": { read: () => readFont(), write: (font) => applyFont(font) },
@@ -52,19 +50,6 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
   "appearance.usageIndicator": { read: () => readUsageIndicator(), write: (choice) => setUsageIndicator(choice) },
   "appearance.composerOrder": { read: () => readComposerOrder(), write: (order) => setComposerOrder(order) },
   "appearance.universalPins": { read: () => loadUniversalPins(), write: (on) => setUniversalPins(on) },
-  "appearance.pinnedPages": {
-    read: () => latestWebPanels().flatMap((panel) => (panel.url === undefined ? [] : [{ name: panel.name, url: panel.url }])),
-    write: (pages) => {
-      // Chat pages pinned from a conversation stay; only the web pages are replaced.
-      const next: WebPanel[] = latestWebPanels().filter((panel) => panel.url === undefined);
-      for (const page of pages) {
-        const check = validateWebPanel(page, window.location.origin);
-        if (!check.ok) return;
-        next.push({ id: newWebPanelId(next), name: check.name, url: check.url });
-      }
-      setWebPanels(next);
-    },
-  },
   "appearance.showComputers": {
     read: async () => { const state = await ogb()?.rail?.state?.(); return state?.available ? !state.hidden : undefined; },
     write: (on) => ogb()?.rail?.setHidden?.(!on),
@@ -105,12 +90,14 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
 export function applyWindowPref(frame: WindowPrefFrame): void {
   const parsed = WINDOW_PREFS[frame.id]?.safeParse(frame.value);
   if (!parsed?.success) return;
-  void Promise.resolve((PREFS[frame.id] as Pref<WindowPrefId>).write(parsed.data as never)).catch(() => undefined).finally(reportWindowPrefs);
+  const pref = PREFS[frame.id] as Pref<WindowPrefId> | undefined;
+  if (!pref) return;
+  void Promise.resolve(pref.write(parsed.data as never)).catch(() => undefined).finally(reportWindowPrefs);
 }
 
 export async function windowPrefValues(): Promise<Partial<Record<WindowPrefId, unknown>>> {
   const ids = Object.keys(PREFS) as WindowPrefId[];
-  const values = await Promise.all(ids.map((id) => Promise.resolve().then(() => PREFS[id].read()).catch(() => undefined)));
+  const values = await Promise.all(ids.map((id) => Promise.resolve().then(() => PREFS[id]?.read()).catch(() => undefined)));
   return Object.fromEntries(ids.flatMap((id, index) => (values[index] === undefined ? [] : [[id, values[index]]])));
 }
 

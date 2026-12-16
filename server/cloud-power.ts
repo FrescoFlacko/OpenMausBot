@@ -12,7 +12,7 @@ import { writeFileAtomic } from "./atomic.ts";
 import { cloudClockWoke } from "./cloud-clock.ts";
 
 /** Why a home is not idle, as fixed codes (the Admin keeps the latest one for its operator page). */
-export type CloudPowerBusy = "turn" | "run" | "handoff" | "live-call" | "computer" | "maintenance" | "recent-activity" | "recent-work" | "just-woke" | "due-soon";
+export type CloudPowerBusy = "turn" | "run" | "handoff" | "computer" | "maintenance" | "recent-activity" | "recent-work" | "just-woke" | "due-soon";
 
 export interface CloudPowerReport {
   v: 1; at: number; bootedAt: number; wokeAt: number;
@@ -36,7 +36,6 @@ export interface CloudPowerProbes {
   /** Work one bot handed another moves on without anyone: an assignment queued, running or due to resume its requester, or a
    * report to send. One parked on a person's answer is not: the answer wakes the home. */
   handoff(): boolean;
-  liveCall(): boolean;
   /** A cloud computer is on, starting or within its own idle window: its idle timer lives in this process. */
   computer(): boolean;
   /** Backup or restore, Move to Cloud, an engine or browser install, a provider sign-in. */
@@ -150,7 +149,6 @@ export function createCloudPower(options: {
     if (probes.turn()) busy.push("turn");
     if (probes.run()) busy.push("run");
     if (probes.handoff()) busy.push("handoff");
-    if (probes.liveCall()) busy.push("live-call");
     if (probes.computer()) busy.push("computer");
     if (probes.maintenance() || inFlight > 0) busy.push("maintenance");
     return busy;

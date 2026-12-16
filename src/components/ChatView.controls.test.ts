@@ -70,14 +70,13 @@ describe("the header's right side", () => {
     return { markup, controls: markup.slice(markup.indexOf("data-chathead-controls"), markup.indexOf("role=\"log\"")) };
   };
 
-  it("keeps the model picker and the bot's computer in view in Simple mode, with ⋯ left to the bot panel", () => {
+  it("keeps the model picker in view in Simple mode, with ⋯ left to the bot panel", () => {
     fixture.advanced = false;
     try {
       const { markup, controls } = header();
       expect(controls).toContain("data-test-model-control");
+      expect(controls).not.toContain('data-tour="computer"');
       expect(fixture.model).toMatchObject({ threadId: "selected" });
-      const computer = controls.match(/<button[^>]*data-tour="computer"[^>]*>/)?.[0] ?? "";
-      expect(computer.split(" ")).toEqual(expect.arrayContaining(["rounded-full", "size-9", "shadow-(--shadow-float)"]));
       expect(markup).not.toContain('data-testid="chat-more"');
       expect(fixture.menus.find((menu) => menu.ariaLabel === "More")).toBeUndefined();
       expect(markup).toContain("data-chathead-pill");
@@ -86,7 +85,7 @@ describe("the header's right side", () => {
     }
   });
 
-  it("keeps the model, the computer and ⋯ in a remote client's Simple header, whose settings panel has no room for them", () => {
+  it("keeps the model and ⋯ in a remote client's Simple header, whose settings panel has no room for them", () => {
     fixture.advanced = false;
     window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
     try {
@@ -94,7 +93,6 @@ describe("the header's right side", () => {
       // The host checks the model against its own catalog, so a paired desktop can change it like the phone can.
       expect(markup).toContain("data-test-model-control");
       expect(fixture.model).toMatchObject({ bot: { id: "bot" }, threadId: "selected" });
-      expect(markup).toContain('data-tour="computer"');
       expect(markup).toContain('data-testid="chat-more"');
       const more = fixture.menus.find((menu) => menu.ariaLabel === "More")!;
       expect(more.items.map((item) => item.key)).toEqual(["find", "new-thread", "start-fresh", "pin-thread", "publish", "copy", "download"]);
@@ -104,7 +102,7 @@ describe("the header's right side", () => {
     }
   });
 
-  it("moves Stop out of the Simple header into the composer's round button while a turn runs, Call beside it", () => {
+  it("moves Stop out of the Simple header into the composer's round button while a turn runs", () => {
     fixture.advanced = false;
     try {
       const busy = { ...bot, busy: true, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: true })) };
@@ -112,7 +110,6 @@ describe("the header's right side", () => {
       expect(controls).not.toContain("Stop this turn");
       const stop = markup.match(/<button[^>]*data-composer-stop="slot"[^>]*>/)?.[0] ?? "";
       expect(stop).toContain('aria-label="Stop this turn"');
-      expect(markup).toContain('data-call-button="composer"');
       expect(header({ ...busy, waitingForTeammates: true, busy: false, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: false, waitingForTeammates: true })) }).markup)
         .toContain('data-composer-stop="slot"');
     } finally {
@@ -125,11 +122,11 @@ describe("the header's right side", () => {
     expect(controls).toContain('title="Stop this turn"');
   });
 
-  it("leaves Advanced mode's model, computer and ⋯ exactly as they were, the inspector unlocked", () => {
+  it("leaves Advanced mode's model and ⋯ exactly as they were, the inspector unlocked", () => {
     fixture.advanced = true;
     const { markup } = header();
     expect(markup).toContain("data-test-model-control");
-    expect(markup).toContain('data-tour="computer"');
+    expect(markup).not.toContain('data-tour="computer"');
     expect(markup).toContain('data-testid="chat-more"');
     const more = fixture.menus.find((menu) => menu.ariaLabel === "More")!;
     expect(more.items.map((item) => item.key)).toEqual(["find", "start-fresh", "pin-thread", "publish", "copy", "download", "activity", "inspector"]);
@@ -267,53 +264,6 @@ describe("header name", () => {
     fixture.advanced = true;
   });
 
-  it("marks the computer button live while a turn works in the browser, so a closed panel still shows it", () => {
-    const working = (computer: Bot["computer"], busy: boolean) => renderToStaticMarkup(createElement(ChatView, {
-      bot: { ...bot, computer, busy, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy })) },
-    }));
-    const button = (markup: string) => markup.match(/<button[^>]*data-tour="computer"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
-    expect(button(working("browser", true))).toContain('data-testid="computer-button-live"');
-    expect(button(working("browser", true))).toContain('aria-label="Bot&#x27;s screen, In use now"');
-    expect(button(working("browser", false))).toContain('aria-label="Bot&#x27;s screen"');
-    expect(button(working("browser", false))).not.toContain("computer-button-live");
-    expect(button(working("local", true))).not.toContain("computer-button-live");
-    const pinned = renderToStaticMarkup(createElement(ChatView, {
-      bot: { ...bot, computer: undefined, busy: true, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: true, surface: "browser" as const })) },
-    }));
-    expect(button(pinned)).toContain('data-testid="computer-button-live"');
-  });
-
-  it("offers a Watch button only while a running tool uses the bot's screen", () => {
-    const working = (tool: string, busy = true, computer: Bot["computer"] | "auto" = "cloud", ok?: boolean) => renderToStaticMarkup(createElement(ChatView, {
-      bot: { ...bot, computer: computer === "auto" ? undefined : computer, busy, turnStartedAt: 1, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy, turnStartedAt: 1 })), messages: [
-        { id: "ask", role: "user", kind: "text", at: 1, text: "Check the site" },
-        { id: "tool", role: "bot", kind: "activity", at: 2, tool: { name: tool, ok } },
-      ] } as Bot,
-    }));
-    const watch = (markup: string) => markup.match(/<button[^>]*data-testid="watch-screen"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
-    expect(watch(working("mcp__computer__click"))).toContain(">Watch<");
-    expect(watch(working("mcp__browser__browser_snapshot", true, "auto"))).toContain(">Watch<");
-    expect(watch(working("mcp__computer__click", false))).toBe("");
-    expect(watch(working("Bash"))).toBe("");
-    expect(watch(working("screenshot", true, "auto"))).toBe("");
-    expect(watch(working("mcp__browser__browser_snapshot", true, "cloud", true))).toBe("");
-    fixture.advanced = false;
-    try {
-      // Simple: one round monitor button, on the model's inline-start side. It is Watch while a screen is live.
-      const monitors = (markup: string) => markup.match(/<button[^>]*data-tour="computer"[^>]*>/g) ?? [];
-      const live = working("mcp__computer__click"), idle = working("Bash");
-      expect(monitors(live)).toHaveLength(1);
-      expect(watch(live)).toContain('aria-label="Watch"');
-      expect(watch(live).split(" ")).toEqual(expect.arrayContaining(["size-9", "rounded-full"]));
-      expect(watch(live)).not.toContain(">Watch<");
-      expect(monitors(idle)).toHaveLength(1);
-      expect(monitors(idle)[0]).toContain('aria-label="Bot&#x27;s screen"');
-      for (const markup of [live, idle]) expect(markup.indexOf('data-tour="computer"')).toBeGreaterThan(markup.indexOf("data-test-model-control"));
-    } finally {
-      fixture.advanced = true;
-    }
-  });
-
   it("opens an empty chat in Simple mode on the welcome, and keeps Advanced mode's plain empty chat", () => {
     const markup = () => renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, busy: false } }));
     expect(markup()).not.toContain("data-chat-welcome");
@@ -394,16 +344,14 @@ describe("thread control placement", () => {
     fixture.advanced = true;
   });
 
-  it.each([true, false])("calls from the composer beside dictation, not the header (advanced %s)", (advanced) => {
+  it.each([true, false])("has no call button in the header or the composer (advanced %s)", (advanced) => {
     fixture.advanced = advanced;
-    const markup = renderToStaticMarkup(createElement(ChatView, { bot }));
-    const header = markup.slice(markup.indexOf("data-chathead-controls"), markup.indexOf("data-composer-row"));
-    expect(header).not.toContain("data-call-button");
-    expect(markup).not.toContain('data-call-button="header"');
-    const actions = markup.slice(markup.indexOf("data-composer-actions"));
-    expect(actions).toContain('data-call-button="composer"');
-    expect(markup.match(/data-call-button=/g)).toHaveLength(1);
-    fixture.advanced = true;
+    try {
+      const markup = renderToStaticMarkup(createElement(ChatView, { bot }));
+      expect(markup).not.toContain("data-call-button");
+    } finally {
+      fixture.advanced = true;
+    }
   });
 
   it("gives the editor its own line above the composer's footer of controls", () => {
@@ -516,7 +464,7 @@ describe("thread control placement", () => {
     ];
     const render = () => renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, busy: false, messages } }));
     expect(render()).toContain("Retry</button>");
-    expect(render()).toContain('data-testid="call-record"');
+    expect(render()).not.toContain("Call with Pepper");
     messages.push({ id: "next", role: "user", kind: "text", at: 4, text: "A different request" });
     expect(render()).not.toContain("Retry</button>");
   });

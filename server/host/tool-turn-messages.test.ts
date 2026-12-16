@@ -74,7 +74,6 @@ it("starts and patches in-flight tool messages via host helpers while ignoring e
         if (hit) hit.tool = patch.tool;
       },
       bridgedTitle: (_t, title) => title,
-      narrate: (name) => `running ${name}`,
       scrub: (text) => text.replaceAll("vault-pass-99", HELD_SECRET_MASK),
       whose: (_t, name) => (name.includes("gmail") ? { whose: { person: "ada@example.test", app: "Gmail" } } : {}),
     };
@@ -105,7 +104,6 @@ it("starts and patches in-flight tool messages via host helpers while ignoring e
       "bot-1",
     );
     expect(rows[0]?.tool?.name).toContain(HELD_SECRET_MASK);
-    expect(rows[0]?.tool?.spoken).toContain("running gmail_search");
     expect(rows[0]?.tool?.whose).toEqual({ person: "ada@example.test", app: "Gmail" });
     expect(JSON.stringify(rows[0]?.tool)).not.toContain("vault-pass-99");
   } finally {
@@ -124,7 +122,6 @@ it("preserves canonical tool identity for completion handling while upgrading ge
       if (hit) hit.tool = patch.tool;
     },
     bridgedTitle: (_t, title) => title,
-    narrate: (name) => `running ${name}`,
     scrub: (text) => text,
     whose: () => ({}),
   };

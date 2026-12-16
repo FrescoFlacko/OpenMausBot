@@ -87,7 +87,7 @@ describe("a selected tail while its older page is still loading", () => {
   });
 });
 
-describe("review: the Computer panel's recently changed files on a tailed bot (opened from the Team map, no chat drawn)", () => {
+describe("review: a tailed bot's recently changed files once it is selected from the Team map", () => {
   it("lists the same files as a whole page once the bot is selected and the page before its tail lands", async () => {
     const rows: Row[] = [];
     let parent: string | null = null;
@@ -108,7 +108,7 @@ describe("review: the Computer panel's recently changed files on a tailed bot (o
     const asked: Action[] = [];
     noteSnapshotTails([tail]);
     const stop = followHeldTails(store, (action) => asked.push(action));
-    store.dispatch({ type: "toggleComputer", botId: "b", open: true });
+    store.dispatch({ type: "select", id: "b" });
     await Promise.resolve();
     expect(asked).toEqual([{ type: "loadOlderMessages", threadId: "t" }]);
     const first = tail.messages[0]!.id;

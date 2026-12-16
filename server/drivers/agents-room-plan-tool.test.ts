@@ -8,7 +8,7 @@ function context(body: Record<string, unknown>, ok = true): { value: ToolCallCon
   return {
     calls,
     value: {
-      botId: "bot-1", threadId: "room-thread", externalRuntime: false, sharedComputers: false,
+      botId: "bot-1", threadId: "room-thread", externalRuntime: false,
       client: {
         api: async () => ({}),
         apiResponse: async (path, init) => {
@@ -22,7 +22,7 @@ function context(body: Record<string, unknown>, ok = true): { value: ToolCallCon
 
 describe("room_plan", () => {
   it("is mounted only in rooms", () => {
-    const profile = { skillAuthoring: false, sharedComputers: false, voiceNotes: false, cloudHome: false, chief: false, botId: "bot-1" };
+    const profile = { skillAuthoring: false, chief: false, botId: "bot-1" };
     expect(availableTools(profile).some((tool) => tool.name === "room_plan")).toBe(false);
     expect(availableTools({ ...profile, room: true }).some((tool) => tool.name === "room_plan")).toBe(true);
   });

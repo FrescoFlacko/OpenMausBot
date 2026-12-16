@@ -25,7 +25,7 @@ function render(query = "", reveal: BotRowProps["reveal"] = null, selectedId?: s
     bots, density: "comfortable", circles: true, listItem: () => null,
     row: (bot): BotRowProps => ({ bot, selected: bot.id === selectedId, deleting: false, mascotMotion: null,
       reveal: bot.tasks?.some(task => task.threadId === reveal?.threadId) ? reveal : null,
-      pendingQueued: initialState.pendingQueued, instances: [], liveCall: null,
+      pendingQueued: initialState.pendingQueued, instances: [],
       locale: "en", density: "comfortable", query, dispatch: vi.fn(), onMenu: vi.fn() }),
   })));
 }

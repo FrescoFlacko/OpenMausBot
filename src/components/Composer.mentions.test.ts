@@ -33,8 +33,6 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 // The model picker in Advanced mode's footer reads a store this file does not build.
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
-vi.mock("./CallView", () => ({ CallButton: () => null }));
-vi.mock("./GroupCallView", () => ({ GroupCallButton: () => null }));
 const sideApi = vi.hoisted(() => vi.fn());
 vi.mock("@/state/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/state/api")>();

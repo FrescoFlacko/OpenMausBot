@@ -1,5 +1,3 @@
-import type { PointedElement } from "./app-frame/point.ts";
-
 export const FILE_COMMENT_LIMITS = {
   path: 1_024,
   quote: 1_000,
@@ -38,8 +36,6 @@ export interface FileComment {
   note: string;
 }
 
-export type PointedItem = PointedElement | FileComment;
-
 /** A comment without its note, read back from the page's storage, which may hold anything. */
 export function isStoredFileComment(value: unknown): value is Omit<FileComment, "note"> {
   if (!value || typeof value !== "object") return false;
@@ -47,10 +43,6 @@ export function isStoredFileComment(value: unknown): value is Omit<FileComment, 
   const anchor = comment.anchor as Record<string, unknown> | null | undefined;
   return comment.kind === "file" && ["threadId", "path", "quote", "before", "after"].every((field) => typeof comment[field] === "string")
     && ANCHOR_KINDS.includes(String(anchor?.kind));
-}
-
-export function isFileComment(item: PointedItem): item is FileComment {
-  return "kind" in item && item.kind === "file";
 }
 
 /** Security: a selection is matched by walking the text, never by a regular expression, so no file can make the

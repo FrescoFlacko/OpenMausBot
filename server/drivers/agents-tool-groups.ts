@@ -1,40 +1,35 @@
 // Every built-in tool a bot can be shown, by the switch that leaves it out. agents-tool-groups.test.ts holds every
 // catalog tool to exactly one entry here, so a new tool is placed on purpose.
 import { isToolGroup, type ToolGroup } from "../../shared/tool-groups.ts";
-import { HOSTING_TOOL_NAMES } from "./agents-hosting-tools.ts";
-import { IMAGE_TOOL_NAMES } from "./agents-image-tools.ts";
-import { MEETING_TOOL_NAMES } from "./agents-meeting-tools.ts";
-import { PAGE_TOOL_NAMES } from "./agents-pages-tools.ts";
 import { RESEARCH_TOOL_NAMES } from "./agents-research-tools.ts";
 import { SHARE_TOOL_NAMES } from "./agents-share-tool.ts";
 
 /** Each group's tools on the agents server, and the whole MCP servers (turn integrations) it stands for. */
 export const TOOL_GROUP_MEMBERS: Readonly<Record<ToolGroup, { tools: ReadonlySet<string>; servers: readonly "email"[] }>> = {
-  meetings: { tools: MEETING_TOOL_NAMES, servers: [] },
-  // The Data tools are not in this build: the group stays in the protocol but is never offered (server/tool-groups.ts).
+  // Meetings, Data and Images are not in this build: each group stays in the protocol with no tools.
+  meetings: { tools: new Set(), servers: [] },
   data: { tools: new Set(), servers: [] },
-  pages: { tools: new Set(["show_html", ...PAGE_TOOL_NAMES, ...HOSTING_TOOL_NAMES, ...SHARE_TOOL_NAMES]), servers: [] },
-  images: { tools: IMAGE_TOOL_NAMES, servers: [] },
+  pages: { tools: SHARE_TOOL_NAMES, servers: [] },
+  images: { tools: new Set(), servers: [] },
   email: { tools: new Set(), servers: ["email"] },
 };
 
 /** Groups with a bot switch of their own, kept where it was: Memory (`memoryEnabled`), Research (`xResearch`), and
- * Connected apps (`composio`) and the built-in browser (`browser`), which are whole servers. */
+ * Connected apps (`composio`), a whole server. */
 export const OWN_SWITCH_TOOLS: Readonly<Record<"memory" | "research", ReadonlySet<string>>> = {
   memory: new Set(["memory_update", "memory_log", "propose_team_memory"]),
   research: RESEARCH_TOOL_NAMES,
 };
 
-/** What every bot keeps: talking to the person and its team, its own setup, routines and waits, and its computer. */
+/** What every bot keeps: talking to the person and its team, its own setup, routines and waits. */
 export const CORE_TOOLS: ReadonlySet<string> = new Set([
-  "tool_result_read", "list_shared_computers", "shared_computer", "ask_for_computer", "list_room_targets", "coordinate_bots",
-  "assignment_status", "list_bots", "usage_limits", "list_rooms", "select_computer", "reset_cloud_computer", "list_threads",
-  "close_thread", "rename_thread", "set_main_thread", "chat_folders", "start_thread", "swarm", "list_models", "vm_exec", "attach_file", "show_widget", "show_draft", "create_options_card",
+  "tool_result_read", "list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "usage_limits", "list_rooms", "list_threads",
+  "close_thread", "rename_thread", "set_main_thread", "chat_folders", "start_thread", "swarm", "list_models", "attach_file", "show_draft", "create_options_card",
   "post_to_room", "react", "post_to_thread", "create_bot", "list_team_setup", "list_team_library", "propose_team_setup",
-  "propose_bot_deletion", "manage_room", "request_credential", "request_sign_in", "fill_login", "send_voice_note", "decide",
+  "propose_bot_deletion", "manage_room", "request_credential", "request_sign_in", "fill_login", "decide",
   "extract", "what_changed", "message_person", "report_bug", "retry_thread", "session_search", "trigger_info", "trigger", "delete_trigger",
   "wait_until", "list_waits", "cancel_wait", "check_back", "board_add", "board_list", "board_update", "propose_profile", "propose_model", "skills_list",
-  "skill_manage", "run_workflow", "workflow_edit", "mcp_server", "app_settings", "list_unread_notifications", "mark_notifications_read", "generate_video", "generate_speech",
+  "skill_manage", "run_workflow", "workflow_edit", "mcp_server", "app_settings", "list_unread_notifications", "mark_notifications_read",
 ]);
 
 /** The agents tools the groups in `off` leave out. */

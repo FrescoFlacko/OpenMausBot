@@ -8,7 +8,7 @@ import { noCloudComputerNote } from "../../shared/team-setup.ts";
 import { peerName } from "../peer-roster.ts";
 import { callCardTool, CARD_TOOL_NAMES } from "./agents-call-cards.ts";
 import { callTriggerTool, TRIGGER_TOOL_NAMES } from "./agents-call-triggers.ts";
-import { catalogProfileFromEnv, fullInputSchema, SHARED_COMPUTER_TOOL_NAMES } from "./agents-catalog.ts";
+import { catalogProfileFromEnv, fullInputSchema } from "./agents-catalog.ts";
 import { harnessClientFromEnv } from "./agents-client.ts";
 import type { HarnessClient, Json } from "./agents-client.ts";
 import { memoryMovedText, memorySavedText, memorySearchText, threadReadText, threadsListText } from "./memory-search-text.ts";
@@ -27,12 +27,7 @@ import { callReactionTool, REACTION_TOOL } from "./agents-reaction-tool.ts";
 import { callRoomPlanTool, ROOM_PLAN_TOOL } from "./agents-room-plan-tool.ts";
 import { callWaitTool, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { callCheckBackTool, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { BOARD_TOOL_NAMES, callBoardTool } from "./agents-board-tools.ts";
 import { callBurstTool } from "./agents-burst-tool.ts";
-import { callComputerAskTool, COMPUTER_ASK_TOOL_NAMES } from "./agents-computer-ask-tool.ts";
-import { callMediaTool, MEDIA_TOOL_NAMES } from "./agents-media-tools.ts";
-import { callHostingTool, HOSTING_TOOL_NAMES } from "./agents-hosting-tools.ts";
-import { callMeetingTool, MEETING_TOOL_NAMES } from "./agents-meeting-tools.ts";
 import { callMausBotTool, MAUSBOT_TOOL_NAMES } from "./agents-mausbot-tools.ts";
-import { callPageTool, PAGE_TOOL_NAMES } from "./agents-pages-tools.ts";
 import { callShareTool, SHARE_TOOL_NAMES } from "./agents-share-tool.ts";
 import { callPersonTool, PERSON_TOOL_NAMES } from "./agents-person-tools.ts";
 import { callDevsTool, DEVS_TOOL_NAMES } from "./agents-devs-tools.ts";
@@ -42,8 +37,6 @@ export interface ToolCallContext {
   threadId: string;
   /** A standing external runtime: its capability cannot reach the result cache, so big results are cut. */
   externalRuntime: boolean;
-  // Presentation only: the server still authenticates and scopes every call.
-  sharedComputers: boolean;
   client: HarnessClient;
 }
 
@@ -59,7 +52,6 @@ export function toolCallContextFromEnv(env: NodeJS.ProcessEnv): ToolCallContext 
     botId: profile.botId,
     threadId: env.OMB_THREAD_ID ?? "",
     externalRuntime: env.OMB_EXTERNAL_RUNTIME === "1",
-    sharedComputers: profile.sharedComputers,
     client: harnessClientFromEnv(env),
   };
 }
@@ -188,21 +180,6 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   const member = agentsCallMember(name, args);
   const { botId: BOT_ID, threadId: THREAD_ID } = context;
   const { api, apiResponse } = context.client;
-  if (name === "vm_exec") {
-    const { ok, body } = await apiResponse("/api/internal/vm-exec", {
-      method: "POST",
-      body: JSON.stringify({ command: args.command, ...(typeof args.timeout_seconds === "number" ? { timeout_seconds: args.timeout_seconds } : {}) }),
-    });
-    if (!ok) return { text: String(body.error ?? "Could not run that command."), isError: true };
-    const exitCode = Number(body.exitCode ?? 0);
-    const stdout = String(body.stdout ?? "");
-    const stderr = String(body.stderr ?? "");
-    const lines = [body.timedOut ? "The command was stopped: it ran past its time limit." : `exit code ${exitCode}`];
-    if (stdout) lines.push("--- stdout ---", stdout.replace(/\s+$/, ""));
-    if (stderr) lines.push("--- stderr ---", stderr.replace(/\s+$/, ""));
-    if (!stdout && !stderr && !body.timedOut) lines.push("(no output)"); if (typeof body.note === "string" && body.note) lines.push("--- note ---", body.note);
-    return { text: lines.join("\n"), ...(exitCode !== 0 || body.timedOut ? { isError: true } : {}) };
-  }
   if (name === "attach_file") {
     const { ok, body } = await apiResponse("/api/internal/attach-file", {
       method: "POST",
@@ -215,31 +192,13 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (RESEARCH_TOOL_NAMES.has(name)) return callResearchTool(name, args, context);
   if (HELPER_TOOL_NAMES.has(name)) return callHelperTool(name, args, context);
   if (name === WHAT_CHANGED_TOOL) return callWhatChangedTool(args, context);
-  if (MEDIA_TOOL_NAMES.has(name)) return callMediaTool(name, args, context);
-  if (HOSTING_TOOL_NAMES.has(name)) return callHostingTool(name, args, context);
-  if (MEETING_TOOL_NAMES.has(name)) return callMeetingTool(name, args, context);
   if (MAUSBOT_TOOL_NAMES.has(name)) return callMausBotTool(name, args, context);
-  if (PAGE_TOOL_NAMES.has(name)) return callPageTool(name, args, context);
   if (SHARE_TOOL_NAMES.has(name)) return callShareTool(args, context);
   if (PERSON_TOOL_NAMES.has(name)) return callPersonTool(name, args, context);
   if (DEVS_TOOL_NAMES.has(name)) return callDevsTool(name, args, context);
   if (TRIGGER_TOOL_NAMES.has(name)) return callTriggerTool(name, args, context);
   if (WAIT_TOOL_NAMES.has(name)) return callWaitTool(name, args, context); if (CHECK_BACK_TOOL_NAMES.has(name)) return callCheckBackTool(args, context); if (BOARD_TOOL_NAMES.has(name)) return callBoardTool(name, args, context);
   if (name === USAGE_LIMITS_TOOL) return callUsageLimitsTool(context, args);
-  if (COMPUTER_ASK_TOOL_NAMES.has(name)) return callComputerAskTool(args, context);
-  // Second lock: with sharing off the catalog already omits these tools.
-  if (SHARED_COMPUTER_TOOL_NAMES.has(name) && !context.sharedComputers) {
-    return { text: "Computer sharing is turned off in this workspace. There are no shared computers to use.", isError: true };
-  }
-  if (name === "list_shared_computers") {
-    return { text: JSON.stringify(await api("/api/internal/shared-computers")) };
-  }
-  if (name === "shared_computer") {
-    const response = await api("/api/internal/shared-computers", { method: "POST", body: JSON.stringify(args) });
-    const result = response.result as Json;
-    if (Array.isArray(result?.content)) return { text: "", passthrough: result };
-    return { text: JSON.stringify(result) };
-  }
   if (name === "tool_result_read") {
     if (typeof args.id !== "string" || !/^r-[0-9a-f-]{36}$/.test(args.id) ||
       (args.offset !== undefined && (!Number.isSafeInteger(args.offset) || Number(args.offset) < 0))) {
@@ -366,17 +325,16 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (name === "post_to_room") {
     const groupId = String(args.group_id ?? "").trim();
     const message = String(args.message ?? "").trim();
-    const attachVoiceNote = args.attach_voice_note === true;
     if (!groupId || !message) {
       return { text: "post_to_room needs group_id (from list_rooms) and message.", isError: true };
     }
     const r = await api("/api/internal/post-to-room", {
       method: "POST",
-      body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, groupId, message, attachVoiceNote, ...(args.mention_ids !== undefined ? { mentionIds: args.mention_ids } : {}) }),
+      body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, groupId, message, ...(args.mention_ids !== undefined ? { mentionIds: args.mention_ids } : {}) }),
     });
     if (r.error) return { text: String(r.error), isError: true };
     return {
-      text: `Posted in ${r.roomName ?? "the room"}${r.attachedVoiceNote ? " with the voice note attached" : ""}. Nobody's turn was started, so expect no reply — tell the user it is posted.`,
+      text: `Posted in ${r.roomName ?? "the room"}. Nobody's turn was started, so expect no reply — tell the user it is posted.`,
     };
   }
   if (name === REACTION_TOOL) return callReactionTool(args, context);
@@ -385,23 +343,6 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (name === RENAME_THREAD_TOOL) return callRenameThreadTool(args, context);
   if (name === SET_MAIN_THREAD_TOOL) return callSetMainThreadTool(args, context); if (name === CHAT_FOLDERS_TOOL) return callChatFoldersTool(args, context);
   if (WORKFLOW_TOOL_NAMES.has(name)) return callWorkflowTool(name, args, context);
-  if (name === "select_computer") {
-    if (args.surface !== undefined && (typeof args.surface !== "string" || !["auto", "cloud", "vm", "local", "browser"].includes(args.surface))) {
-      return { text: "Choose auto, cloud, vm, local or browser; omit surface to inspect connected choices.", isError: true };
-    }
-    const result = await api("/api/internal/computer/select", args.surface === undefined ? undefined : {
-      method: "POST", body: JSON.stringify({ surface: args.surface }),
-    });
-    return { text: JSON.stringify(result) };
-  }
-  if (name === "reset_cloud_computer") {
-    const forBotId = String(args.for_bot_id ?? "").trim();
-    const r = await apiResponse("/api/internal/cloud-computer/reset", {
-      method: "POST", body: JSON.stringify({ why: args.why, ...(forBotId ? { targetBotId: forBotId } : {}) }),
-    });
-    if (!r.ok) return { text: String(r.body.error ?? `reset_cloud_computer failed (HTTP ${r.status}).`), isError: true };
-    return { text: String(r.body.text ?? "") };
-  }
   if (name === LIST_THREADS_TOOL) return callListThreadsTool(args, context);
   if (name === "close_thread") {
     const threadId = String(args.thread_id ?? "").trim() || THREAD_ID;
@@ -632,31 +573,9 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     });
     return { text: typeof r.text === "string" && r.text ? r.text : "fill_login did not answer. Call request_sign_in instead.", ...(r.ok === true ? {} : { isError: true }) };
   }
-  if (name === "send_voice_note") {
-    if (typeof args.text !== "string" || !args.text.trim()) {
-      return { text: "send_voice_note needs text: the short speakable note, at most 1000 characters.", isError: true };
-    }
-    const text = args.text.trim();
-    if (text.length > 1000) {
-      return { text: `send_voice_note is limited to 1000 characters; this one is ${text.length}. Shorten the note.`, isError: true };
-    }
-    try {
-      const r = await api("/api/internal/voice-note", {
-        method: "POST",
-        body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, text }),
-      });
-      if (r.attached !== true || typeof r.file !== "string" || !r.file) {
-        return { text: "Voice note not sent: OpenMausBot did not confirm the audio was saved. Tell the person the note did not go through; do not say it is attached.", isError: true };
-      }
-      return { text: "Voice note recorded. It will be attached to this turn's reply when the turn ends; the note text is also the visible caption." };
-    } catch (error) {
-      return { text: `Voice note not sent: ${error instanceof Error ? error.message : String(error)}`, isError: true };
-    }
-  }
   if (name === "propose_profile") {
-    if ((args.notifications !== undefined && typeof args.notifications !== "boolean")
-      || (args.speakReplies !== undefined && typeof args.speakReplies !== "boolean")) {
-      return { text: "propose_profile notifications and speakReplies must be true or false.", isError: true };
+    if (args.notifications !== undefined && typeof args.notifications !== "boolean") {
+      return { text: "propose_profile notifications must be true or false.", isError: true };
     }
     const changes: Json = {};
     if (typeof args.name === "string") changes.name = args.name.trim();
@@ -665,11 +584,9 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     if (typeof args.soul === "string") changes.soul = args.soul;
     if (typeof args.cwd === "string") changes.cwd = args.cwd.trim();
     if (typeof args.notifications === "boolean") changes.notifications = args.notifications;
-    if (typeof args.speakReplies === "boolean") changes.speakReplies = args.speakReplies;
-    if (typeof args.browserProfile === "string") changes.browserProfile = args.browserProfile.trim();
     const picture = typeof args.picture === "string" ? args.picture.trim() : undefined;
     if (!Object.keys(changes).length && picture === undefined) {
-      return { text: "propose_profile needs at least one of name, title, description, soul, cwd, notifications, speakReplies, browserProfile, or picture.", isError: true };
+      return { text: "propose_profile needs at least one of name, title, description, soul, cwd, notifications, or picture.", isError: true };
     }
     const forBotId = String(args.for_bot_id ?? "").trim();
     let profile: ToolCallResult | undefined;

@@ -4,7 +4,6 @@ import { brokeredServer, type BrokerPath } from "../bot-box/broker-probe.ts";
 import { probeMcpServer, sendsCredentials, type McpProbeOptions, type McpProbeResult } from "../mcp-probe.ts";
 import { isRemoteMcpServer, mcpServerLimitError, mcpServerNotFound, parseStoredMcpServer, type McpRunsOn, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
 import type { AppConfig } from "../config.ts";
-import type { ChatAppsMcp } from "../chat-apps-mcp.ts";
 import type { CloudHomeConfig } from "../cloud-home.ts";
 import type { BusyFlag } from "../routes/config.ts";
 import type { SessionRegistry } from "../sessions.ts";
@@ -24,7 +23,6 @@ export interface McpConfigDeps {
   mcpPolicyRefusal(name: string, server: object): string | undefined;
   persistMcpServers(next: Record<string, unknown>): void;
   savedCustomDomain(): string | null;
-  appCatalog?: Pick<ChatAppsMcp, "probeOptions" | "serverChanged" | "forgetServer"> & Partial<Pick<ChatAppsMcp, "hasApps">>;
   /** A Team Cloud: each member's own key and sign-in for a removed server go with it. */
   forgetPeople?(name: string): void;
   /** Whether each command server starts for each bot: checked again when one is added, changed, turned on or restarted. */
@@ -98,7 +96,7 @@ const MAX_CONCURRENT_MCP_PROBES = 2;
 export const MCP_CONFIG_BUSY = "MCP servers are already being updated.";
 
 export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpConfig {
-  const { cfg, mcpOAuth, mcpConfigBusy, mcpServerResponse, mcpPolicyRefusal, persistMcpServers, appCatalog, forgetPeople, health } = deps;
+  const { cfg, mcpOAuth, mcpConfigBusy, mcpServerResponse, mcpPolicyRefusal, persistMcpServers, forgetPeople, health } = deps;
   const personalHeaderRefusal = (name: string, server: StoredMcpServer) => personalHeaderValueRefusal(deps.teamConnections.personMcp(), name, server);
   let mcpProbesInFlight = 0;
 
@@ -150,7 +148,6 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       if (keys) deps.keys?.grant(name, keys);
       persistMcpServers({ ...current, [name]: server });
       deps.teamConnections.serverAdded?.(name, server);
-      appCatalog?.serverChanged(name);
       health?.changed(name);
       deps.connectionsChanged?.("added");
       return saved(201);
@@ -188,8 +185,6 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       if (refusal) return refusal;
       if (keys) deps.keys?.grant(name, keys);
       persistMcpServers({ ...found.current, [name]: server });
-      appCatalog?.forgetServer(name);
-      appCatalog?.serverChanged(name);
       health?.changed(name);
       // A sign-in belongs to one address: a token never follows the entry elsewhere.
       const before = isRemoteMcpServer(found.existing) ? found.existing.url : null;
@@ -209,7 +204,6 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
         if (refusal) return { status: 403, error: refusal, code: "managed_policy" };
       }
       persistMcpServers({ ...found.current, [name]: { ...found.existing, enabled } });
-      if (enabled) appCatalog?.serverChanged(name);
       health?.changed(name);
       return saved(200);
     }),
@@ -224,7 +218,6 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       if (!found.existing) return found.result!;
       const { apps: _apps, ...rest } = found.existing;
       persistMcpServers({ ...found.current, [name]: { ...rest, ...(apps ? {} : { apps: false }) } });
-      if (apps) appCatalog?.serverChanged(name);
       return saved(200);
     }),
     remove: (name) => write(() => {
@@ -236,7 +229,6 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       deps.keys?.forgetServer(name);
       mcpOAuth.forget(name);
       forgetPeople?.(name);
-      appCatalog?.forgetServer(name);
       deps.connectionsChanged?.("removed");
       return saved(200);
     }),
@@ -261,13 +253,11 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
           oauth = own.oauth;
           target = { ...target, headers: own.key ? { [own.key.header]: own.key.value } : {} };
         }
-        // Plain servers keep probing as they are saved; the app catalog is keyed by what actually runs.
-        let cataloged: StoredMcpServer = parsed.server;
         if (!personal && deps.keys) {
           await deps.keys.warm(name, target);
           const keyed = deps.keys.resolve(name, target, asBot?.id);
           if (!keyed.ok) return { status: 200, body: { ok: false, reason: "keys", error: keyed.why } satisfies McpProbeResult };
-          if (keyed.server !== target) cataloged = target = keyed.server;
+          if (keyed.server !== target) target = keyed.server;
         }
         let sentSignIn = false;
         if (isRemoteMcpServer(target) && oauth.authState(name, target.url) === "signed-in") {
@@ -277,7 +267,7 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
             sentSignIn = true;
           }
         }
-        const options = { tryReadOnlyTool: true, ...(personal ? {} : appCatalog?.probeOptions(name, cataloged) ?? {}), ...(asBot ? { asBot } : isRemoteMcpServer(target) ? {} : { asBot: deps.probeAs?.(target) ?? {} }) };
+        const options = { tryReadOnlyTool: true, ...(asBot ? { asBot } : isRemoteMcpServer(target) ? {} : { asBot: deps.probeAs?.(target) ?? {} }) };
         const viaBots = isRemoteMcpServer(target) ? deps.botsPath?.() ?? null : null;
         const probe = (server: typeof target) => viaBots && isRemoteMcpServer(server)
           ? probeAsBots(viaBots, name, server, signal, options)

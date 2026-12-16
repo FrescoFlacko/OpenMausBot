@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 
 import { watchFilePreview } from "@/lib/file-preview";
 import { t } from "@/lib/i18n";
-import { speaker } from "@/lib/tts";
 import type { MessageAttachmentContext } from "../AttachmentPreview";
 import type { GalleryFile } from "../AttachmentGallery";
 import { mediaKey, remember, rememberPlayback, readPlayback } from "./media-item";
@@ -43,10 +42,9 @@ export interface VideoEntry {
 type Loader = (file: GalleryFile, message: MessageAttachmentContext, signal: AbortSignal) => Promise<Blob | string>;
 
 const entries = new Map<string, VideoEntry>();
-const voices = new WeakMap<HTMLVideoElement, () => void>();
-function giveBackVoice(video: HTMLVideoElement): void {
-  voices.get(video)?.();
-  voices.delete(video);
+let sounding: HTMLVideoElement | null = null;
+function letGo(video: HTMLVideoElement): void {
+  if (sounding === video) sounding = null;
 }
 const controllers = new Map<string, AbortController>();
 const listeners = new Map<string, Set<() => void>>();
@@ -105,8 +103,8 @@ export function ensureVideo(key: string, file: GalleryFile, message: MessageAtta
     video.dataset.mediaVideo = key;
     video.addEventListener("play", () => {
       const entry = entries.get(key);
-      giveBackVoice(video);
-      voices.set(video, speaker.claimExternalVoice(() => video.pause()));
+      if (sounding && sounding !== video) sounding.pause();
+      sounding = video;
       if (entry) { entry.playing = true; entry.blocked = false; notify(key); }
     });
     // A released element's late pause (after load() reset its time) must not overwrite where it was.
@@ -115,7 +113,7 @@ export function ensureVideo(key: string, file: GalleryFile, message: MessageAtta
       // A pause event the browser queued before the clip played again is stale.
       if (event.type === "pause" && !video.paused) return;
       save();
-      giveBackVoice(video);
+      letGo(video);
       const entry = entries.get(key);
       if (entry?.playing) { entry.playing = false; notify(key); }
     };
@@ -291,7 +289,7 @@ export function releaseVideo(key: string): void {
   }
   entry.playWhenReady = false;
   entries.delete(key);
-  giveBackVoice(video);
+  letGo(video);
   video.pause();
   video.removeAttribute("src");
   video.load?.();

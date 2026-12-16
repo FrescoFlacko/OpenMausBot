@@ -39,7 +39,6 @@ export const BRIDGE_HOT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "coordinate_bots",
   "list_bots",
   "list_rooms",
-  "select_computer",
   "attach_file",
   "post_to_room",
   "post_to_thread",
@@ -48,7 +47,6 @@ export const BRIDGE_HOT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "request_sign_in",
   "fill_login",
   "message_person",
-  "send_voice_note",
   "memory_update",
   "skill_manage",
 ]);

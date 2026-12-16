@@ -1,4 +1,4 @@
-import { AppWindow, FolderOpen, FolderTree, Blocks, Globe, Rocket, Sparkles, UsersRound, Zap } from "lucide-react";
+import { FolderOpen, FolderTree, Blocks, Sparkles, UsersRound, Zap } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -7,13 +7,11 @@ import { cn } from "@/lib/cn";
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useSidebarToolsLayout, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { UpdateIndicator } from "./UpdateIndicator";
-
 
 function NavRow({
   id,
@@ -118,10 +116,9 @@ export function SidebarFooterNav({
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
 }) {
-  const { activeView, pluginsOpen, hasTeam, webPanelId } = useStoreSelector((state) => ({ activeView: state.activeView, pluginsOpen: state.pluginsOpen, hasTeam: Boolean(state.config?.team), webPanelId: state.webPanelId }), sameFields);
+  const { activeView, pluginsOpen, hasTeam } = useStoreSelector((state) => ({ activeView: state.activeView, pluginsOpen: state.pluginsOpen, hasTeam: Boolean(state.config?.team) }), sameFields);
   const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
-  const webPanels = useWebPanels();
   const iconsOnly = density === "icons";
   const toolsLayout = useSidebarToolsLayout();
   const toolbar = advanced && !iconsOnly && toolsLayout === "toolbar";
@@ -185,14 +182,6 @@ export function SidebarFooterNav({
         />
       )}
       {filesRow}
-      <NavRow
-        id="published-apps"
-        label={t("sidebar.nav.publishedApps")}
-        iconsOnly={iconsOnly || toolbar}
-        active={activeView === "published-apps"}
-        icon={(active) => <Rocket size={iconSize} className={tone(active)} />}
-        onClick={() => dispatch({ type: "showPublishedApps" })}
-      />
       {hasTeam && (
         <NavRow
           id="team-files"
@@ -203,17 +192,6 @@ export function SidebarFooterNav({
           onClick={() => dispatch({ type: "showTeamFiles" })}
         />
       )}
-      {advanced && webPanels.map((panel) => (
-        <NavRow
-          key={panel.id}
-          id={`web-panel-${panel.id}`}
-          label={panel.name}
-          iconsOnly={iconsOnly || toolbar}
-          active={activeView === "web-panel" && webPanelId === panel.id}
-          icon={(active) => (panel.page ? <AppWindow size={iconSize} className={tone(active)} /> : <Globe size={iconSize} className={tone(active)} />)}
-          onClick={() => dispatch({ type: "showWebPanel", id: panel.id })}
-        />
-      ))}
     </>
   );
 

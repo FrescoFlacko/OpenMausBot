@@ -1,25 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { SignInRequestCardData } from "../../shared/wire";
-import { handoffEnd, handoffSummary, newestWaitingHandoff, PILL_ACTION, viewerPillState } from "./handoff";
+import { handoffEnd, handoffSummary, newestWaitingHandoff } from "./handoff";
 
 const card = (fields: Partial<SignInRequestCardData> = {}): SignInRequestCardData =>
   ({ url: "", site: "", place: "browser", instruction: "Solve the check.", need: "captcha", ...fields });
-
-describe("the viewer's one pill", () => {
-  it("watches until the person is in control", () => {
-    expect(viewerPillState({ inControl: false, requestPending: false })).toBe("watching");
-    expect(viewerPillState({ inControl: false, requestPending: true })).toBe("watching");
-    expect(PILL_ACTION.watching).toBe("take");
-  });
-
-  it("offers Stop for control the person took, and I'm done while a request waits", () => {
-    expect(viewerPillState({ inControl: true, requestPending: false })).toBe("control");
-    expect(PILL_ACTION.control).toBe("stop");
-    expect(viewerPillState({ inControl: true, requestPending: true })).toBe("control-request");
-    expect(PILL_ACTION["control-request"]).toBe("done");
-  });
-});
 
 describe("how a handoff ended", () => {
   it.each([

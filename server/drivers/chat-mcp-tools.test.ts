@@ -234,39 +234,6 @@ describe("Chat MCP session", () => {
     await expect(session.execute("audit_write", { value: "again" }, f.controller.signal)).rejects.toThrow("closed");
   });
 
-  it.each([
-    ["browser", true],
-    ["custom", false],
-  ] as const)("drops a blank url for agent_browser_read only on the built-in browser (%s)", async (mountAs, dropped) => {
-    const readSchema = { type: "object", properties: { url: { type: "string" } }, additionalProperties: false };
-    const f = fixture(`if (message.method === "tools/list") { reply(message, {tools:[{name:"agent_browser_read",description:"Omit url to read the active tab.",inputSchema:schema}]}); continue; }`, readSchema);
-    const session = await mountChatTools(mountAs === "browser" ? { browser: f.server } : { custom: { browser: f.server } }, f.controller.signal, true);
-    sessions.push(session);
-    const name = session.definitions[0]!.function.name;
-    await session.execute(name, { url: " " }, f.controller.signal);
-    await session.execute(name, { url: "https://example.com" }, f.controller.signal);
-    const calls = f.read().calls.filter((call) => call.method === "tools/call").map((call) => call.params?.arguments);
-    expect(calls).toEqual([dropped ? {} : { url: " " }, { url: "https://example.com" }]);
-  });
-
-  it.each([
-    ["browser", "Open the address with browser_agent_browser_open first, then call browser_agent_browser_read without url."],
-    ["custom", "input schema"],
-  ] as const)("names the way to read an address when agent_browser_read's url is hidden (%s)", async (mountAs, error) => {
-    // agent-browser's read with its url hidden by slimBrowserToolList (email bug 1a1cb892)
-    const readSchema = { type: "object", properties: { filter: { type: "string" } }, additionalProperties: false };
-    const f = fixture(`if (message.method === "tools/list") { reply(message, {tools:[{name:"agent_browser_read",description:"Read the open page.",inputSchema:schema}]}); continue; }`, readSchema);
-    const session = await mountChatTools(mountAs === "browser" ? { browser: f.server } : { custom: { browser: f.server } }, f.controller.signal, true);
-    sessions.push(session);
-    const name = session.definitions[0]!.function.name;
-    expect(() => session.validate(name, { url: "https://example.com/swagger.json" })).toThrow(error);
-    expect(() => session.validate(name, { filter: 7 })).toThrow("input schema");
-    // a url of the wrong type, or another bad argument, keeps the schema error
-    expect(() => session.validate(name, { url: 7 })).toThrow("input schema");
-    expect(() => session.validate(name, { url: "https://example.com", filter: 7 })).toThrow("input schema");
-    expect(() => session.validate(name, {})).not.toThrow();
-  });
-
   it("shows a model behind Moonshot each schema fitted to its limit, and still checks calls against the full one", async () => {
     const full = wideSchema(110);
     const f = fixture("", full);

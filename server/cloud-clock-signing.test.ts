@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { PHONE_PUSH_RELAY_PATHS } from "../shared/phone-push.ts";
 import { CLOCK_STEP_MS, cloudSignedTimestamp, cloudSigningTime, registerCloudClock } from "./cloud-clock.ts";
 import { createWokeNotifier } from "./cloud-woke.ts";
-import { pagesAuthHeaders } from "./pages/access.ts";
+import { pagesAuthHeaders } from "./admin-access.ts";
 import { cloudHomePushRequest } from "./phone-push-admin.ts";
 
 // A home a resume left behind signs its own calls to the Admin (phone notifications, the wake notice, Pages, Slack, team rules,

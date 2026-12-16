@@ -92,10 +92,6 @@ async function chooseRoot(): Promise<React.ReactNode> {
     signInGateShown("service_trust");
     return framed(<PairPage initialCode={null} reason={t("pair.serviceTrust")} />);
   }
-  if (location.pathname === "/local-app") {
-    const { LocalAppWindow } = await import("./local-app-window");
-    return <LocalAppWindow id={new URLSearchParams(location.search).get("id") ?? ""} />;
-  }
   const { default: App } = await (appPage ?? loadApp());
   void loadTheme();
   return <App />;

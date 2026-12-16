@@ -11,19 +11,18 @@ export type ConfigReloadResult =
   | { ok: true; applied: string[]; restart: string[] }
   | { ok: false; code: "missing" | "unreadable" | "json" | "schema"; error: string };
 
-/** Sections a save changes with more than the new value (closing browsers, ending sign-ins, restarting engines or
+/** Sections a save changes with more than the new value (ending sign-ins, restarting engines or
  * timers, server/routes/config.ts after the save and the onConfigSaved listeners) or that only starting reads. A
  * reload leaves them as they run now; quitting and reopening applies them. */
 export const RESTART_SECTIONS: ReadonlySet<string> = new Set([
   "instances", "opencodeGo", // engines are started with them
-  "browserEngine", "browserProfiles", // a running browser is closed or moved
   "localVm", "vpsIdle", "vps", "vpsServers", "box", // computers and their idle timers
   "signIn", // signed-in people are checked again
   "cacheKeepWarm", "threads", // their own timers and queues
   "customDomain", "cliStartup", // read when the server starts
 ]);
 /** features.* flags whose change closes something that is open (a viewer, a lent computer, a phone being watched). */
-const RESTART_FEATURES = ["browser", "sharedComputers", "usbPhoneTakeover"] as const;
+const RESTART_FEATURES = ["sharedComputers", "usbPhoneTakeover"] as const;
 
 const NAME = "config.json";
 

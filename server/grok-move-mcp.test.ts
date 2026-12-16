@@ -150,10 +150,10 @@ describe("the move MCP a Bot in Grok Bot talks to", () => {
     expect(heavy.inbox.arrivals).toHaveLength(fits);
   });
 
-  it("takes a Bot's page as a page file that compiles, beside its original, and counts it in the status", async () => {
+  it("takes a Bot's page as a page file, beside its original, and counts it in the status", async () => {
     const to = link();
     const sent = await call(to, "send_page", { bot: "  New Bot   1731b8e0 ", title: " Sales\ndashboard ", page: PAGE, source: GROK_SOURCE });
-    expect(sent).toEqual({ refused: false, text: "Arrived in MausBot: the page \"Sales dashboard\" for New Bot 1731b8e0. The person imports it in MausBot, under Settings → Import & export, and it opens in New Bot 1731b8e0's Library." });
+    expect(sent).toEqual({ refused: false, text: "Arrived in MausBot: the page \"Sales dashboard\" for New Bot 1731b8e0. The person imports it in MausBot, under Settings → Import & export, and it is saved in New Bot 1731b8e0's folder." });
     expect((await call(to, "send_page", { bot: "Tango", title: "Notes", page: PAGE })).refused).toBe(false);
     expect(to.inbox.assets).toEqual([
       { seq: 1, at: 7, kind: "page", bot: "New Bot 1731b8e0", title: "Sales dashboard", page: PAGE, source: GROK_SOURCE },
@@ -178,8 +178,6 @@ describe("the move MCP a Bot in Grok Bot talks to", () => {
       [{ ...good, title: "" }, "give the page's title as `title`"],
       [{ ...good, page: 5 }, "send the page as `page`"],
       [{ ...good, page: "const a = 1;" }, "`page` needs `export default`"],
-      [{ ...good, page: GROK_SOURCE }, "`page`: imports grok/canvas; a page can import only react,"],
-      [{ ...good, page: "export default function Page() { return <div>; }" }, "`page`: line 1:"],
       [{ ...good, page: `${PAGE}\n// ${"x".repeat(MOVE_PAGE_MAX_BYTES)}` }, "`page` is larger than 1 MB"],
       [{ ...good, source: "x".repeat(MOVE_PAGE_MAX_BYTES + 1) }, "Send the page again without `source`"],
       [{ ...good, source: { tsx: true } }, "`source` is the original file's text"],

@@ -66,8 +66,8 @@ const reply = (path: string): unknown => {
 
 let host: HTMLDivElement, root: Root;
 const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
-const store = (over: { section?: BotSettingsSection; computer?: boolean } = {}) => ({
-  state: { ...initialState, connected: true, hydrated: true as const, bots: [bot], selectedId: bot.id, settingsOpen: !over.computer, computerOpen: Boolean(over.computer),
+const store = (over: { section?: BotSettingsSection } = {}) => ({
+  state: { ...initialState, connected: true, hydrated: true as const, bots: [bot], selectedId: bot.id, settingsOpen: true,
     botSettingsSection: over.section ?? initialState.botSettingsSection, botSettingsExpandAccordion: Boolean(over.section) },
   dispatch: vi.fn(), flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
 });
@@ -125,7 +125,7 @@ describe("the panel of a My Cloud bot open in place", () => {
     expect(host.querySelector("[data-placed-panel]")).toBeNull();
     expect(host.textContent).not.toContain("everything else besides this conversation");
     await click(host.querySelector("[data-panel-gear]"));
-    for (const row of ["model", "voice", "where", "access", "check-work", "connect", "archive", "delete"]) expect(host.querySelector(`[data-panel-row="${row}"]`), row).not.toBeNull();
+    for (const row of ["model", "voice", "access", "check-work", "connect", "archive", "delete"]) expect(host.querySelector(`[data-panel-row="${row}"]`), row).not.toBeNull();
     expect(host.querySelector('[data-panel-edit="soul"]')).not.toBeNull();
     expect(host.querySelector('[data-panel-row="vault"]'), "the vault is the place's account, never relayed").toBeNull();
     expect(host.querySelector('[data-panel-row="open-there"]')?.textContent).toContain("Open on My Cloud's page");
@@ -184,13 +184,5 @@ describe("the panel of a My Cloud bot open in place", () => {
     expect(host.ownerDocument.querySelector('[aria-label="Remove rough-cut"]')).not.toBeNull();
     expect(allBotsActions()).toEqual([]);
     expect(asked.filter((line) => line.includes("/all-bots"))).toEqual([]);
-  });
-
-  it("shows its screen as the place takes it, and its live view on the place's own page", async () => {
-    await mount({ computer: true });
-    expect(asked).toContain("POST /api/bots/cloud%3Ascout/computer/screenshot?threadId=cloud%3At1");
-    expect(host.querySelector("[data-placed-live]")?.textContent).toBe("Watch live on My Cloud's page");
-    expect(strays()).toEqual([]);
-    expect(bridge.screenFrame).not.toHaveBeenCalled();
   });
 });

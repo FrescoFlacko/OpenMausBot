@@ -110,7 +110,7 @@ describe("a home a resume left behind, with no jump to notice", () => {
     let woke = 0;
     const dir = mkdtempSync(join(tmpdir(), "omb-cloud-clock-"));
     const power = createCloudPower({ dataDir: dir, now: w.clocks.wall, broadcast: () => {}, onWoke: () => { woke += 1; }, probes: {
-      turn: () => false, run: () => false, handoff: () => false, liveCall: () => false, computer: () => false, maintenance: () => false, nextDueAt: () => null } });
+      turn: () => false, run: () => false, handoff: () => false, computer: () => false, maintenance: () => false, nextDueAt: () => null } });
     try {
       w.suspend(SIX_HOURS);
       power.tick();

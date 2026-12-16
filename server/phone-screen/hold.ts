@@ -1,4 +1,4 @@
-import { HoldClock, type HoldLimits } from "../browser/hold.ts";
+import { HoldClock, type HoldLimits } from "../hold-clock.ts";
 
 export type PhoneHoldWait = "free" | "held" | "handed-back";
 

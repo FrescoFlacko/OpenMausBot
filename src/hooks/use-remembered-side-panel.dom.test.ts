@@ -18,7 +18,6 @@ function Shell() {
   return h("div", null,
     state.activeView === "chat" && h("main", { "data-view": "chat" }),
     state.appSettingsOpen && h("dialog", { "data-modal": "settings" }),
-    state.computerOpen && h("aside", { "data-panel": "computer" }),
     state.inspectorOpen && h("aside", { "data-panel": "inspector" }));
 }
 
@@ -47,16 +46,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("opens the bot's screen again after a restart when the person left it open", async () => {
-  await start();
-  expect(panel()).toBeNull();
-  await run({ type: "toggleComputer" });
-  expect(panel()).toBe("computer");
-
-  await start();
-  expect(panel()).toBe("computer");
-});
-
 it("opens the bot info panel again after a restart", async () => {
   await start();
   await run({ type: "toggleInspector" });
@@ -67,8 +56,8 @@ it("opens the bot info panel again after a restart", async () => {
 
 it("stays closed after a restart when the person closed the panel", async () => {
   await start();
-  await run({ type: "toggleComputer" });
-  await run({ type: "toggleComputer", open: false });
+  await run({ type: "toggleInspector" });
+  await run({ type: "toggleInspector", open: false });
 
   await start();
   expect(panel()).toBeNull();
@@ -77,35 +66,35 @@ it("stays closed after a restart when the person closed the panel", async () => 
 
 it("opens the panel again when the person comes back from routines, without forgetting it there", async () => {
   await start();
-  await run({ type: "toggleComputer" });
+  await run({ type: "toggleInspector" });
   await run({ type: "showRoutines" });
   expect(panel()).toBeNull();
-  expect(localStorage.getItem(SIDE_PANEL_OPEN_KEY)).toBe("computer");
+  expect(localStorage.getItem(SIDE_PANEL_OPEN_KEY)).toBe("inspector");
 
   await run({ type: "showChat" });
-  expect(panel()).toBe("computer");
+  expect(panel()).toBe("inspector");
 });
 
 it("leaves panels closed and the choice untouched in the phone layout", async () => {
   await start();
-  await run({ type: "toggleComputer" });
+  await run({ type: "toggleInspector" });
   options = { enabled: false, inspector: true };
 
   await start();
   expect(panel()).toBeNull();
-  expect(localStorage.getItem(SIDE_PANEL_OPEN_KEY)).toBe("computer");
+  expect(localStorage.getItem(SIDE_PANEL_OPEN_KEY)).toBe("inspector");
 });
 
 it("opens the remembered panel when the window grows out of the phone layout", async () => {
   await start();
-  await run({ type: "toggleComputer" });
+  await run({ type: "toggleInspector" });
   options = { enabled: false, inspector: true };
   await start();
   expect(panel()).toBeNull();
 
   options = { enabled: true, inspector: true };
   await act(async () => root.render(h(Shell)));
-  expect(panel()).toBe("computer");
+  expect(panel()).toBe("inspector");
 });
 
 it("doesn't open the bot info panel where the app never shows it", async () => {
@@ -130,7 +119,7 @@ it("keeps the choice when the bot info panel can't show, also when React replays
 
 it("keeps Settings open when the window grows out of the phone layout", async () => {
   await start();
-  await run({ type: "toggleComputer" });
+  await run({ type: "toggleInspector" });
   options = { enabled: false, inspector: true };
   await start();
   await run({ type: "toggleAppSettings", open: true });
@@ -139,18 +128,18 @@ it("keeps Settings open when the window grows out of the phone layout", async ()
   await act(async () => root.render(h(Shell)));
   expect(container.querySelector("[data-modal=settings]")).not.toBeNull();
   expect(panel()).toBeNull();
-  expect(localStorage.getItem(SIDE_PANEL_OPEN_KEY)).toBe("computer");
+  expect(localStorage.getItem(SIDE_PANEL_OPEN_KEY)).toBe("inspector");
 });
 
 it("opens the panel again after Settings closes it", async () => {
   await start();
-  await run({ type: "toggleComputer" });
+  await run({ type: "toggleInspector" });
   await run({ type: "toggleAppSettings", open: true });
   expect(panel()).toBeNull();
-  expect(localStorage.getItem(SIDE_PANEL_OPEN_KEY)).toBe("computer");
+  expect(localStorage.getItem(SIDE_PANEL_OPEN_KEY)).toBe("inspector");
 
   await run({ type: "toggleAppSettings", open: false });
-  expect(panel()).toBe("computer");
+  expect(panel()).toBe("inspector");
 });
 
 it("starts with panels closed when storage is blocked", async () => {
@@ -158,7 +147,7 @@ it("starts with panels closed when storage is blocked", async () => {
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
   await start();
   expect(panel()).toBeNull();
-  await run({ type: "toggleComputer" });
-  expect(panel()).toBe("computer");
+  await run({ type: "toggleInspector" });
+  expect(panel()).toBe("inspector");
   vi.restoreAllMocks();
 });

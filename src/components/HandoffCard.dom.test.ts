@@ -7,7 +7,6 @@ import type { SignInRequestCardData } from "../../shared/wire";
 import { initialState, StoreContext, type AppState, type Bot, type Message } from "@/state/store";
 import { HandoffSuggestion } from "./HandoffSuggestion";
 import { SignInRequestCard } from "./SignInRequestCard";
-import { ViewerPill } from "./ViewerPill";
 
 let container: HTMLDivElement, root: Root;
 let calls: Array<{ url: string; body: unknown }>;
@@ -104,28 +103,6 @@ describe("a step the bot handed to the person", () => {
     expect(container.querySelector("[data-handoff-suggestion]")?.textContent).toContain("Connect GitHub so Scout can work with it directly");
     await show([row("m2", handoff({ need: "captcha", site: "github.com", url: "https://github.com/" }))]);
     expect(container.querySelector("[data-handoff-suggestion]")).toBeNull();
-  });
-
-  it("offers the person's own sign-in from their browser when the app can import one for the site, and answers done once it did", async () => {
-    const offer = vi.fn(async () => ({ offered: true }));
-    const importIt = vi.fn(async () => ({ ok: true, site: "github.com", imported: 4, sessionOnly: 0, skipped: {} }));
-    (window as unknown as { ogb: unknown }).ogb = { browserCookies: { offer, sources: async () => [{ id: "chrome", name: "Chrome", engine: "chromium", profiles: [{ id: "Default", name: "Person 1" }] }], import: importIt } };
-    try {
-      await show([row("m1", handoff({ need: "sign_in", site: "github.com", url: "https://github.com/" }))], 0, { browserEngine: { cookieImport: true } });
-      expect(offer).toHaveBeenCalledWith({ botId: "scout", threadId: null, site: "github.com" });
-      await act(async () => button("Use my sign-in from my own browser")!.click());
-      // The dialog's code loads on its first open.
-      await vi.waitFor(async () => { await act(async () => { await new Promise((done) => setTimeout(done, 0)); }); expect(container.querySelector("dialog form")).not.toBeNull(); });
-      await act(async () => { container.querySelector<HTMLFormElement>('dialog form')!.requestSubmit(); await new Promise((done) => setTimeout(done, 0)); });
-      expect(importIt).toHaveBeenCalledWith({ botId: "scout", threadId: null, site: "github.com", source: "chrome", profile: "Default" });
-      expect(calls.find((call) => call.url.endsWith("/sign-in-cards/m1/done"))?.body).toEqual({ threadId: "t1", note: "imported the person's sign-in for github.com from their own Chrome" });
-      offer.mockClear();
-      await show([row("m2", handoff({ need: "captcha", site: "github.com", url: "https://github.com/" }))], 0, { browserEngine: { cookieImport: true } });
-      expect(offer).not.toHaveBeenCalled();
-      expect(button("Use my sign-in from my own browser")).toBeUndefined();
-    } finally {
-      delete (window as unknown as { ogb?: unknown }).ogb;
-    }
   });
 
   it("leaves a site sign-in without an instruction on its own card", async () => {
@@ -245,20 +222,5 @@ describe("the connect suggestion", () => {
     }))));
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Not now"]')!.click());
     expect(container.querySelector("[data-handoff-suggestion]")).toBeNull();
-  });
-});
-
-describe("the viewer pill", () => {
-  it.each([
-    ["watching", "Watching", "Take control"],
-    ["control", "You're in control", "Stop"],
-    ["control-request", "You're in control", "I'm done"],
-  ] as const)("%s says %s and offers %s", async (state, status, action) => {
-    const handlers = { onTake: vi.fn(), onStop: vi.fn(), onDone: vi.fn() };
-    await act(async () => root.render(createElement(ViewerPill, { state, ...handlers })));
-    expect(container.querySelector('[role="status"]')?.textContent).toBe(status);
-    await act(async () => button(action)!.click());
-    const pressed = state === "watching" ? handlers.onTake : state === "control" ? handlers.onStop : handlers.onDone;
-    expect(pressed).toHaveBeenCalledOnce();
   });
 });

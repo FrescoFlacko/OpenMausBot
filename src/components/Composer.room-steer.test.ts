@@ -27,8 +27,6 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
-vi.mock("./CallView", () => ({ CallButton: () => null }));
-vi.mock("./GroupCallView", () => ({ GroupCallButton: () => null }));
 
 import { Composer } from "./Composer";
 

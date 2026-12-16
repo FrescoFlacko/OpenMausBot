@@ -4,7 +4,7 @@ import { t } from "@/lib/i18n";
 import type { MentionPeer } from "@/lib/mentions";
 import { toolPlace, type EffectivePlace } from "@/lib/place";
 import { userBubbleStyle } from "@/lib/user-bubble-tone";
-import type { Action, AppState, Bot, ConfigStatus, Message } from "@/state/store";
+import type { Action, AppState, Bot, Message } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { openRoomThread } from "@/state/thread-navigation";
 import { CheckBackLine } from "./CheckBackLine";
@@ -18,8 +18,7 @@ import { isPlanStep } from "@/lib/task-plan";
 import type { SubagentRecord } from "../../shared/subagents";
 
 export interface ChatRows {
-  botId: string; threadId: string; botName: string; botColor: Bot["color"]; voiceId?: string;
-  tts: ConfigStatus["tts"]; localVoice: boolean; playbackRate: number;
+  botId: string; threadId: string; botName: string; botColor: Bot["color"];
   hasMore: boolean; bots: readonly Bot[];
   mentionPeers: readonly MentionPeer[]; mentionPerson: { profileName?: string };
   speakerViewer?: string | null;

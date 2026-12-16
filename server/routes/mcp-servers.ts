@@ -35,7 +35,7 @@ const vaultKeysOf = (body: unknown, ownsVault: boolean): string[] | undefined =>
   return ownsVault && Array.isArray(keys) ? keys.filter(isVaultItemId) : undefined;
 };
 
-export interface McpServerRouteDeps extends Pick<McpConfigDeps, "cfg" | "sessions" | "mcpOAuth" | "teamConnections" | "cloudHome" | "fallbackPublicUrl" | "savedCustomDomain" | "appCatalog"> {
+export interface McpServerRouteDeps extends Pick<McpConfigDeps, "cfg" | "sessions" | "mcpOAuth" | "teamConnections" | "cloudHome" | "fallbackPublicUrl" | "savedCustomDomain"> {
   config: McpConfig;
   bot(id: string): { id: string; mcpServers?: readonly string[] | null } | null;
   /** Secrets as booleans, sign-in state attached. */
@@ -59,17 +59,13 @@ export interface McpServerRouteDeps extends Pick<McpConfigDeps, "cfg" | "session
 
 export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
   const withServerDetails = <T,>(body: T): T => {
-    const hasApps = deps.appCatalog?.hasApps;
     const servers = (body as { servers?: unknown }).servers;
     if (!Array.isArray(servers)) return body;
     const personal = deps.teamConnections.personMcp();
     return {
       ...body,
-      servers: servers.map((server: { name?: unknown }) => {
-        const known = typeof server?.name === "string" ? hasApps?.(server.name) : undefined;
-        return { ...server, scope: typeof server.name === "string" && personal.includes(server.name) ? "person" : "team",
-          ...(known === undefined ? {} : { hasApps: known }) };
-      }),
+      servers: servers.map((server: { name?: unknown }) =>
+        ({ ...server, scope: typeof server.name === "string" && personal.includes(server.name) ? "person" : "team" })),
     };
   };
   const {

@@ -31,7 +31,6 @@ vi.mock("@/lib/use-slash-skills", () => ({
   useSlashSkills: (botIds: readonly string[] | undefined, _threadId: string, active: boolean) =>
     active && botIds?.length ? [{ name: "standup", description: "Writes the weekly standup note." }, { name: "fork-release", description: "Prepares a release." }] : [],
 }));
-vi.mock("./CallView", () => ({ CallButton: () => null }));
 vi.mock("./RoomMessageSchedule", () => ({ RoomMessageSchedule: (props: unknown) => { scheduled.current = props; return createElement("div", { role: "dialog", "data-schedule-fixture": true }); } }));
 const sideApi = vi.hoisted(() => vi.fn());
 // Only side-question calls go to the mock; the conversation commands (/compact) still reach the stubbed fetch.

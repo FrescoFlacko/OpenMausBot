@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { markDraftEdited, restoreComposerDraft } from "@/lib/drafts";
-import { addFileComment, addPointedChip, forgetPointedChips } from "@/lib/pointed-chips";
+import { addFileComment, forgetFileComments } from "@/lib/file-comments";
 import type { FileComment } from "../../shared/file-comment";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn() }));
@@ -16,7 +16,6 @@ vi.mock("@/state/store", async (importOriginal) => {
 vi.mock("@/lib/analytics", () => ({ track: () => {} }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => false }));
-vi.mock("./CallView", () => ({ CallButton: () => null }));
 
 import { Composer } from "./Composer";
 
@@ -47,7 +46,7 @@ describe("a message with comments on files and no typed words", () => {
   afterEach(() => {
     flushSync(() => root.unmount());
     container.remove();
-    forgetPointedChips();
+    forgetFileComments();
     restoreComposerDraft(draftId, { text: "", attachments: [] });
     vi.clearAllMocks();
     vi.restoreAllMocks();
@@ -106,11 +105,4 @@ describe("a message with comments on files and no typed words", () => {
     expect(fixture.dispatch.mock.calls[2]![0].sendId).not.toBe(first.sendId);
   });
 
-  it("still needs words to go with parts of a page", () => {
-    addPointedChip(bot.threadId, { appId: "m-page", rev: 0, tag: "button", role: "button", text: "Choose Pro", selector: "main > button", html: "<button>Choose Pro</button>", title: "Pricing" });
-    render();
-    expect(container.querySelector("[data-composer-send]")).toBeNull();
-    enter();
-    expect(fixture.dispatch).not.toHaveBeenCalled();
-  });
 });

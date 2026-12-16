@@ -1,22 +1,17 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { jsxFolderPageHtml } from "../shared/app-frame/jsx-page.ts";
 import type { GrokAssetsAnswer } from "../shared/grok-import.ts";
 import { writeFileAtomic } from "./atomic.ts";
-import type { ChatApps } from "./chat-apps.ts";
 import { grokPageSlug, type MoveAsset } from "./grok-move-mcp.ts";
-import { containedBy } from "./pages/bundle.ts";
+import { containedBy } from "./bot-folder-read.ts";
 import type { Store } from "./store.ts";
-import type { MausColor } from "../shared/wire.ts";
 
-export const GROK_PAGES_TITLE = "Pages from Grok Bot";
 export const GROK_FOLDER = "from-grok";
 export const GROK_PAGE_FILE = "page.js";
 
 export interface GrokAssetsHost {
-  store: Pick<Store, "bot" | "createTask" | "messagesFor">;
-  apps: Pick<ChatApps, "createAppCard" | "docs">;
+  store: Pick<Store, "bot">;
   workspace(botId: string): string;
 }
 
@@ -30,7 +25,7 @@ function writeInside(root: string, path: string, data: string | Uint8Array): boo
   return true;
 }
 
-export async function importGrokAssets(host: GrokAssetsHost, botId: string, assets: readonly MoveAsset[]): Promise<GrokAssetsAnswer | null> {
+export function importGrokAssets(host: GrokAssetsHost, botId: string, assets: readonly MoveAsset[]): GrokAssetsAnswer | null {
   const bot = host.store.bot(botId);
   if (!bot) return null;
   const answer: GrokAssetsAnswer = { pages: 0, files: 0, skipped: [] };
@@ -45,30 +40,19 @@ export async function importGrokAssets(host: GrokAssetsHost, botId: string, asse
     if (writeInside(root, asset.path, asset.data)) answer.files += 1;
     else answer.skipped.push(asset.path);
   }
-  const pages = assets.filter((asset) => asset.kind === "page");
-  if (!pages.length) return answer;
-  const thread = (bot.tasks?.find((task) => task.title === GROK_PAGES_TITLE) ?? host.store.createTask(bot.id, GROK_PAGES_TITLE))?.threadId;
-  for (const page of pages) {
-    if (thread && await showPage(host, { id: bot.id, name: bot.name, color: bot.color }, thread, workspace, root, page)) answer.pages += 1;
-    else answer.skipped.push(page.title);
+  for (const asset of assets) {
+    if (asset.kind !== "page") continue;
+    if (writePage(root, asset)) answer.pages += 1;
+    else answer.skipped.push(asset.title);
   }
   return answer;
 }
 
 type Page = Extract<MoveAsset, { kind: "page" }>;
 
-async function showPage(host: GrokAssetsHost, bot: { id: string; name: string; color: MausColor }, threadId: string, workspace: string, root: string, page: Page): Promise<boolean> {
+function writePage(root: string, page: Page): boolean {
   const folder = `pages/${grokPageSlug(page.title)}`;
   const original = page.source && (/^\s*(?:import|export)\b/m.test(page.source) ? "source.canvas.tsx" : "source.md");
-  const written = writeInside(root, `${folder}/index.html`, jsxFolderPageHtml({ title: page.title, file: GROK_PAGE_FILE }))
-    && writeInside(root, `${folder}/${GROK_PAGE_FILE}`, page.page)
+  return writeInside(root, `${folder}/${GROK_PAGE_FILE}`, page.page)
     && (!original || writeInside(root, `${folder}/${original}`, page.source!));
-  if (!written) return false;
-  // The card stores its folder as the async (native) realpath, which expands Windows 8.3 short names; the JS
-  // realpathSync does not, so compare in the same native form or a re-sent page gets a second card.
-  const path = realpathSync.native(join(root, folder));
-  const has = host.store.messagesFor(threadId).some((row) => row.kind === "app" && Boolean(row.app?.doc) && host.apps.docs.read(row.app!.doc)?.data?.folder === path);
-  if (has) return true;
-  const card = await host.apps.createAppCard({ bot, threadId, input: { tool: "show_html", path, title: page.title, live: true }, folders: async () => ({ roots: [workspace], vmWorkspace: null }) });
-  return card.ok;
 }

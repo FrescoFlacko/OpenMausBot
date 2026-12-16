@@ -25,10 +25,10 @@ function home(probes: Partial<CloudPowerProbes> = {}, onWoke?: () => void, boote
   let clock = START;
   const dataDir = mkdtempSync(join(tmpdir(), "omb-cloud-power-"));
   dirs.push(dataDir);
-  const state = { turn: false, run: false, handoff: false, liveCall: false, computer: false, maintenance: false, nextDueAt: null as number | null };
+  const state = { turn: false, run: false, handoff: false, computer: false, maintenance: false, nextDueAt: null as number | null };
   const sent: Record<string, unknown>[] = [];
   const power = createCloudPower({ dataDir, now: () => clock, broadcast: (payload) => sent.push(payload), probes: {
-    turn: () => state.turn, run: () => state.run, handoff: () => state.handoff, liveCall: () => state.liveCall, computer: () => state.computer,
+    turn: () => state.turn, run: () => state.run, handoff: () => state.handoff, computer: () => state.computer,
     maintenance: () => state.maintenance, nextDueAt: () => state.nextDueAt, ...probes,
   }, onWoke, bootedFromSleep, onBootWakeRequest });
   powers.push(power);
@@ -82,8 +82,8 @@ describe("the home's idle verdict", () => {
   it("names every kind of work that keeps it awake", () => {
     const h = home();
     h.pass(CLOUD_IDLE_AWAKE_MS);
-    Object.assign(h.state, { turn: true, run: true, handoff: true, liveCall: true, computer: true, maintenance: true });
-    expect(h.power.report().busy).toEqual(["turn", "run", "handoff", "live-call", "computer", "maintenance"]);
+    Object.assign(h.state, { turn: true, run: true, handoff: true, computer: true, maintenance: true });
+    expect(h.power.report().busy).toEqual(["turn", "run", "handoff", "computer", "maintenance"]);
   });
 
   it("stays awake two minutes after work ends, ten after someone used it", () => {

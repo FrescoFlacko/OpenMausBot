@@ -1,14 +1,12 @@
 // ~/.openmausbot/config.json, with env vars overriding its credentials.
-import { readFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
+import { mkdirSync, existsSync, renameSync } from "node:fs";
 import { dataHome, defaultDataDir } from "./data-dir.ts";
 import { signInFromEnv } from "./sign-in-env.ts";
 export { signInFromEnv }; import { boatSignInUsed } from "./boat-sign-in-use.ts";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import type { ImageGenerationConfig } from "../shared/image-generation.ts"; import type { PrivacyConfig } from "../shared/privacy.ts";
-import { videoGenConfigSchema, videoGenPatchSchema, type VideoGenerationConfig } from "./video-generation-config.ts";
-import { imageGenConfigSchema, imageGenPatchSchema, imageGenWithEnv, keepKeysOutOfImageModels, type ImageGenCredentialPatch } from "./image-generation-config.ts";
+import type { PrivacyConfig } from "../shared/privacy.ts";
 import { botAvatarUrlSchema } from "../shared/bot-avatar.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { isValidSshAlias, normalizeVpsConfig, storedVpsServersSchema, vpsConfigSchema, vpsIdleConfigSchema, vpsServersSchema, type VpsConfig, type VpsServer } from "./vps-config.ts";
@@ -27,14 +25,9 @@ import { loopGuardConfigSchema, type LoopGuardConfig } from "./host/loop-guard.t
 import { migrateLegacyFeatureFlags } from "./legacy-feature-flags.ts";
 import { settledFileCache, settledFileStamp } from "./settled-file.ts";
 import { isRemoteMcpServer, mcpServerServes, parseStoredMcpServer } from "./mcp-registry.ts";
-import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schema.ts";
+import { schemaIssue, type JsonObject, type JsonValue } from "./schema.ts";
 import { forgetRecoveredConfigWarning, parseStoredConfigWith, readStoredConfig } from "./stored-config.ts";
 import { deciderConfigSchema, deciderPatchSchema, type DeciderConfig } from "./decider/config.ts";
-import { fishKeyFromLiveKey, liveConfigSchema, liveConfigWithEnv, liveSettingEnv, type LiveConfig } from "./live-config.ts";
-import { ttsConfigSchema, type TtsConfig } from "./tts/config.ts";
-export { FISH_TTS_MODELS, type FishTtsModel } from "./tts/config.ts";
-import { browserEngineConfigSchema, browserEnginePatchSchema, browserProfileSchema, isValidCdpTarget, legacyBrowserProfileSchema, type BrowserEngineConfig, type BrowserProfile } from "./browser/config.ts";
-export type { BrowserProfile } from "./browser/config.ts";
 import { roomContextSettings } from "./room-context-settings.ts"; import { usageCapsSchema, type UsageCapsConfig } from "./usage-caps-config.ts";
 import { localVmConfigSchema } from "./local-vm-settings.ts"; import { configSwitchesPatchShape, configSwitchesStoredShape } from "./config-switches.ts";
 export * from "./local-vm-settings.ts";
@@ -68,117 +61,6 @@ const mcpConfigSchema = z.object({
     .max(MAX_MCP_CALL_TIMEOUT_MINUTES)
     .optional(),
 }).strict();
-interface StoredBrowserProfileMigration {
-  profiles: BrowserProfile[];
-  aliases: ReadonlyMap<string, string>;
-}
-
-function suffixedBrowserProfileId(base: string, unavailable: ReadonlySet<string>): string {
-  for (let suffix = 2; ; suffix += 1) {
-    const ending = `-${suffix}`;
-    const candidate = `${base.slice(0, 40 - ending.length)}${ending}`;
-    if (candidate !== "guest" && !unavailable.has(candidate)) return candidate;
-  }
-}
-
-function migrateStoredBrowserProfiles(
-  profiles: Array<z.output<typeof legacyBrowserProfileSchema>>,
-): StoredBrowserProfileMigration {
-  const requestedPartitions = profiles.map((profile) => profile.partitionId ?? profile.id);
-  const rawBases = profiles.map((profile) => profile.id.toLowerCase());
-
-  const canonicalIds: Array<string | undefined> = Array(profiles.length).fill(undefined);
-  const used = new Set<string>();
-  const baseOwner = new Map<string, number>();
-  rawBases.forEach((base, index) => {
-    if (base === "guest") return;
-    const current = baseOwner.get(base);
-    if (current === undefined || (profiles[index]!.id === base && profiles[current]!.id !== base)) {
-      baseOwner.set(base, index);
-    }
-  });
-  for (const [base, index] of baseOwner) {
-    canonicalIds[index] = base;
-    used.add(base);
-  }
-  const reserved = new Set([
-    "guest",
-    ...rawBases,
-    ...requestedPartitions.map((partitionId) => partitionId.toLowerCase()),
-  ]);
-  rawBases.forEach((base, index) => {
-    if (canonicalIds[index] !== undefined) return;
-    const id = suffixedBrowserProfileId(base, new Set([...reserved, ...used]));
-    canonicalIds[index] = id;
-    used.add(id);
-  });
-
-  const partitionWinner = new Map<string, number>();
-  requestedPartitions.forEach((partitionId, index) => {
-    const folded = partitionId.toLowerCase();
-    const current = partitionWinner.get(folded);
-    if (current === undefined) {
-      partitionWinner.set(folded, index);
-      return;
-    }
-    const score = (candidate: number) => canonicalIds[candidate] === folded ? 1 : 0;
-    if (score(index) > score(current)) partitionWinner.set(folded, index);
-  });
-
-  let effectivePartitions = requestedPartitions.map((partitionId, index) =>
-    partitionWinner.get(partitionId.toLowerCase()) === index ? partitionId : canonicalIds[index]!,
-  );
-
-  const conflictingIdOwners = new Set<number>();
-  canonicalIds.forEach((id, owner) => {
-    effectivePartitions.forEach((partitionId, partitionOwner) => {
-      if (partitionOwner !== owner && partitionId.toLowerCase() === id) conflictingIdOwners.add(owner);
-    });
-  });
-  const unavailable = new Set([...reserved, ...used]);
-  for (const owner of conflictingIdOwners) {
-    const id = suffixedBrowserProfileId(rawBases[owner]!, unavailable);
-    canonicalIds[owner] = id;
-    unavailable.add(id);
-  }
-  if (conflictingIdOwners.size > 0) {
-    effectivePartitions = requestedPartitions.map((partitionId, index) =>
-      partitionWinner.get(partitionId.toLowerCase()) === index ? partitionId : canonicalIds[index]!,
-    );
-  }
-
-  const aliases = new Map<string, string>();
-  const canonical: BrowserProfile[] = profiles.map((profile, index) => {
-    const id = canonicalIds[index]!;
-    const partitionId = effectivePartitions[index]!;
-    const migrated: BrowserProfile = { id, name: profile.name };
-    if (profile.browser) migrated.browser = profile.browser;
-    if (profile.cdpUrl) migrated.cdpUrl = profile.cdpUrl;
-    if (partitionId !== id) migrated.partitionId = partitionId;
-    if (!aliases.has(profile.id)) aliases.set(profile.id, id);
-    return migrated;
-  });
-  return { profiles: canonical, aliases };
-}
-
-const legacyBrowserProfilesSchema = z.array(legacyBrowserProfileSchema).max(20);
-const storedBrowserProfilesSchema = legacyBrowserProfilesSchema.transform(
-  (profiles) => migrateStoredBrowserProfiles(profiles).profiles,
-);
-const browserProfilesSchema = z.array(browserProfileSchema).max(20).superRefine((profiles, ctx) => {
-  const seen = new Set<string>();
-  profiles.forEach((profile, index) => {
-    if (!seen.has(profile.id)) {
-      seen.add(profile.id);
-      return;
-    }
-    ctx.addIssue({
-      code: "custom",
-      path: [index, "id"],
-      message: `browser profile id ${profile.id} is duplicated`,
-    });
-  });
-});
 // Not strict: a stale client's unknown flag must be dropped, not fail the whole config.
 const featureConfigSchema = z.object({
   /** Bots may draft skills for your review. On unless false. */
@@ -189,8 +71,6 @@ const featureConfigSchema = z.object({
   skillReviewSteps: z.number().int().min(3).max(100).optional(),
   /** Show each tool run in the transcript. Off unless explicitly enabled. */
   showToolCalls: z.boolean().optional(),
-  /** Built-in browser. On unless false; each bot also has its own switch. */
-  browser: z.boolean().optional(),
   /** Computer sharing. Off unless true, set by hand: there is no Settings toggle. */
   sharedComputers: z.boolean().optional(),
   claudeUserMcp: z.boolean().optional(), // Claude bots also load this machine's Claude Code MCP servers. Off unless true: tools cost tokens.
@@ -329,12 +209,7 @@ const appConfigSchema = z.object({
   vpsServers: vpsServersSchema.optional(),
   /** OpenCode key, plus `providerKeys` for its other providers by the env name OpenCode reads; both write-only and only for its child. */
   opencodeGo: z.object({ apiKey: secretText, providerKeys: z.record(z.string(), z.string()).optional() }).optional(),
-  tts: ttsConfigSchema.optional(),
   decider: deciderConfigSchema.optional(),
-  live: liveConfigSchema.optional(),
-  /** Image provider credentials stay separate; choosing a router never reuses a cloud key. */
-  imageGen: imageGenConfigSchema.optional(),
-  videoGen: videoGenConfigSchema.optional(),
   /** Non-secret profile details; aboutMe is shared with every bot, and so are everyBotRules, ahead of each bot's own instructions. */
   everyBotRules: z.string().max(24_000).optional(), profile: z.object({ name: optionalText, email: optionalText, aboutMe: z.string().max(24_000).optional(), avatarUrl: z.union([z.literal(""), botAvatarUrlSchema]).optional() }).optional(),
   /** UI language override (BCP-47, lowercase), absent follows the system; what a paired phone calls this computer, "" for the default. */
@@ -365,15 +240,12 @@ const appConfigSchema = z.object({
   vpsIdle: vpsIdleConfigSchema.optional(), localVm: localVmConfigSchema.optional(),
   features: featureConfigSchema.optional(),
   onboarding: onboardingConfigSchema.optional(),
-  browserEngine: browserEngineConfigSchema.optional(),
-  browserProfiles: browserProfilesSchema.optional(),
   instances: instanceConfigMapSchema.optional(),
   /** Loose on purpose: one bad server entry is skipped later, never fails the whole file. */
   mcpServers: z.record(z.string(), z.unknown()).optional(),
 });
 const storedAppConfigSchema = appConfigSchema.extend({
   vpsServers: storedVpsServersSchema,
-  browserProfiles: storedBrowserProfilesSchema.optional(),
   /** Loose like mcpServers: a bad provider key is dropped later, never the whole file. */
   opencodeGo: z.object({
     apiKey: secretText,
@@ -383,7 +255,7 @@ const storedAppConfigSchema = appConfigSchema.extend({
   }).optional(),
 });
 const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true })
-  .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
+  .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
 
 export interface AppConfig extends Pick<z.output<typeof appConfigSchema>, "rooms" | "mcp" | "threadTitles" | "memory" | "features" | "onboarding" | "teammateSkills" | "maxTurnToolCalls"> {
@@ -428,97 +300,17 @@ export interface AppConfig extends Pick<z.output<typeof appConfigSchema>, "rooms
   vps?: VpsConfig;
   vpsServers?: VpsServer[];
   opencodeGo?: { apiKey?: string; providerKeys?: Record<string, string> };
-  tts?: TtsConfig;
   decider?: DeciderConfig;
-  imageGen?: ImageGenerationConfig;
-  videoGen?: VideoGenerationConfig;
-  live?: LiveConfig;
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string }; everyBotRules?: string;
   threads?: { maxConcurrentPerBot: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number }; burst?: { maxParallel?: number };
   context?: { rebuildBytes?: number; compactAt?: number; autoCompact?: boolean; roomCompactAt?: number; roomSessions?: boolean; replayToolHistory?: boolean };
   vpsIdle?: z.infer<typeof vpsIdleConfigSchema>; localVm?: { mode?: "shared" | "per-bot" | "pool"; maxInstances?: number; idleTimeoutMinutes?: number; preserveInstalledApps?: boolean; memoryGb?: number; cpus?: number };
-  browserProfiles?: BrowserProfile[];
-  browserEngine?: BrowserEngineConfig;
   instances?: InstanceConfigMap;
 }
 export type ConfigPatch = z.output<typeof appConfigPatchSchema>;
 
-/** Electron storage must use this, never the profile id. */
-export function browserProfilePartitionId(profile: BrowserProfile): string {
-  return profile.partitionId ?? profile.id;
-}
-
-/** A colliding id or partition could attach a bot to another account's retained session. */
-export function browserProfileRoutingConflict(
-  profiles: readonly BrowserProfile[],
-): string | null {
-  const logicalOwner = new Map(profiles.map((profile, index) => [profile.id.toLowerCase(), index]));
-  const partitionOwner = new Map<string, number>();
-  for (const [index, profile] of profiles.entries()) {
-    const partitionId = browserProfilePartitionId(profile);
-    const foldedPartition = partitionId.toLowerCase();
-    const existingPartitionOwner = partitionOwner.get(foldedPartition);
-    if (existingPartitionOwner !== undefined && existingPartitionOwner !== index) {
-      return `browser profiles cannot share the durable session “${partitionId}”`;
-    }
-    partitionOwner.set(foldedPartition, index);
-    const otherLogicalOwner = logicalOwner.get(foldedPartition);
-    if (otherLogicalOwner !== undefined && otherLogicalOwner !== index) {
-      return `browser profile id “${profiles[otherLogicalOwner]!.id}” is already used by another durable session`;
-    }
-  }
-  return null;
-}
-
-/** Electron erases a removed partition only after commit, so a new profile reusing its name would race the wipe. */
-export function browserProfileReplacementConflict(
-  currentProfiles: readonly BrowserProfile[],
-  nextProfiles: readonly BrowserProfile[],
-): string | null {
-  const routingConflict = browserProfileRoutingConflict(nextProfiles);
-  if (routingConflict) return routingConflict;
-  const currentIds = new Set(currentProfiles.map((profile) => profile.id));
-  const nextIds = new Set(nextProfiles.map((profile) => profile.id));
-  const removedPartitions = new Set(
-    currentProfiles
-      .filter((profile) => !nextIds.has(profile.id))
-      .map((profile) => browserProfilePartitionId(profile).toLowerCase()),
-  );
-  const reused = nextProfiles.find((profile) =>
-    !currentIds.has(profile.id)
-    && removedPartitions.has(browserProfilePartitionId(profile).toLowerCase()));
-  return reused
-    ? `browser profile “${reused.name}” cannot reuse a session that is being erased; delete it first, then add the new profile`
-    : null;
-}
-
-export interface BrowserProfilePartitionTarget {
-  profileId: string;
-  partitionId: string;
-}
-
-export function browserProfilePartitionTarget(
-  config: Pick<AppConfig, "browserProfiles">,
-  profileId: string,
-): BrowserProfilePartitionTarget | null {
-  const profile = config.browserProfiles?.find((candidate) => candidate.id === profileId);
-  return profile ? { profileId: profile.id, partitionId: browserProfilePartitionId(profile) } : null;
-}
-
 export function parseStoredConfig(value: JsonValue): AppConfig {
   return parseStoredConfigWith(storedAppConfigSchema, value);
-}
-
-export function loadBrowserProfileIdAliases(): ReadonlyMap<string, string> {
-  try {
-    const document = z.object({ browserProfiles: legacyBrowserProfilesSchema.optional() }).safeParse(
-      parseJson(readFileSync(join(DATA_DIR, "config.json"), "utf8")),
-    );
-    if (!document.success || !document.data.browserProfiles) return new Map();
-    return migrateStoredBrowserProfiles(document.data.browserProfiles).aliases;
-  } catch {
-    return new Map();
-  }
 }
 
 export function parseConfigPatch(value: JsonValue): ConfigPatch {
@@ -533,10 +325,6 @@ export function vpsSshAlias(cfg: AppConfig): string | null {
   return isValidSshAlias(cfg.vps?.sshAlias) ? cfg.vps.sshAlias : null;
 }
 
-/** Revalidated because the value is forwarded into a child process environment. */
-export function browserEngineAttachCdpUrl(cfg: AppConfig): string | null {
-  return isValidCdpTarget(cfg.browserEngine?.attachCdpUrl) ? cfg.browserEngine.attachCdpUrl : null;
-}
 
 export function roomTurnTimeoutMinutes(cfg: AppConfig): number {
   return cfg.rooms?.turnTimeoutMinutes ?? DEFAULT_ROOM_TURN_TIMEOUT_MINUTES;
@@ -600,9 +388,6 @@ export function showToolCallsEnabled(cfg: AppConfig): boolean {
   return cfg.features?.showToolCalls === true;
 }
 
-export function builtInBrowserEnabled(cfg: AppConfig, _env: NodeJS.ProcessEnv = process.env): boolean {
-  return cfg.features?.browser !== false;
-}
 
 /** Security: every paired session may lend its computer only when true, because a read-only folder grant can still be escalated to a shell. */
 export function sharedComputersEnabled(cfg: AppConfig): boolean { return cfg.features?.sharedComputers === true; }
@@ -684,18 +469,9 @@ export function loadConfig(): AppConfig {
   if (boatSignInUsed(Boolean(cfg.box.token?.trim()))) cfg.box.signIn = true; else delete cfg.box.signIn;
   cfg.opencodeGo = { ...cfg.opencodeGo };
   if (process.env.OPENCODE_API_KEY !== undefined) cfg.opencodeGo.apiKey = process.env.OPENCODE_API_KEY;
-  cfg.tts = { ...cfg.tts };
-  if (process.env.OMB_TTS_KEY !== undefined) cfg.tts.key = process.env.OMB_TTS_KEY;
-  const presetVoice = process.env.OMB_TTS_DEFAULT_VOICE?.trim();
-  if (presetVoice && !cfg.tts.voice?.trim() && (cfg.tts.provider ?? "elevenlabs") === "elevenlabs") cfg.tts.voice = presetVoice;
-  if (process.env.OMB_FISH_AUDIO_API_KEY !== undefined) cfg.tts.fishKey = process.env.OMB_FISH_AUDIO_API_KEY;
-  if (process.env.OMB_GEMINI_API_KEY !== undefined) cfg.tts.geminiKey = process.env.OMB_GEMINI_API_KEY;
-  if (process.env.OMB_CARTESIA_API_KEY !== undefined) cfg.tts.cartesiaKey = process.env.OMB_CARTESIA_API_KEY;
   cfg.decider = { ...cfg.decider };
   if (process.env.OMB_JEV_API_KEY !== undefined) cfg.decider.key = process.env.OMB_JEV_API_KEY; if (process.env.OMB_CUSTOM_DECIDER_KEY !== undefined) cfg.decider.customKey = process.env.OMB_CUSTOM_DECIDER_KEY;
   if (process.env.OMB_OPENROUTER_DECIDER_KEY !== undefined) cfg.decider.openrouterKey = process.env.OMB_OPENROUTER_DECIDER_KEY; if (process.env.OMB_WORKERS_AI_TOKEN !== undefined) cfg.decider.workersAiToken = process.env.OMB_WORKERS_AI_TOKEN;
-  cfg.live = liveConfigWithEnv(cfg.live); fishKeyFromLiveKey(cfg);
-  cfg.imageGen = imageGenWithEnv(cfg.imageGen);
   const signInEnv = signInFromEnv();
   if (signInEnv.admins || signInEnv.members) cfg.signIn = { ...cfg.signIn, ...signInEnv };
   return cfg;
@@ -714,7 +490,7 @@ export function cacheUntilConfigChanges<T>(derive: (config: AppConfig) => T): ()
 }
 
 /** Keeps process.env in step with a saved credential ("" drops the var), because loadConfig() prefers env. */
-export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "newBots" | "imageGen" | "videoGen" | "browserEngine">> & { imageGen?: ImageGenCredentialPatch }): void {
+export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "newBots">>): void {
   const secrets: Array<[value: string | undefined, name: string]> = [
     [patch.xai?.key, "XAI_API_KEY"],
     [patch.mistral?.key, "MISTRAL_API_KEY"], [patch.minimax?.key, "OMB_MINIMAX_API_KEY"],
@@ -730,16 +506,8 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
     [patch.composio?.apiKey, "COMPOSIO_API_KEY"],
     [patch.box?.token, "BOX_TOKEN"],
     [patch.opencodeGo?.apiKey, "OPENCODE_API_KEY"],
-    [patch.tts?.key, "OMB_TTS_KEY"],
-    [patch.tts?.fishKey, "OMB_FISH_AUDIO_API_KEY"],
-    [patch.tts?.geminiKey, "OMB_GEMINI_API_KEY"],
-    [patch.tts?.cartesiaKey, "OMB_CARTESIA_API_KEY"],
     [patch.decider?.key, "OMB_JEV_API_KEY"], [patch.decider?.customKey, "OMB_CUSTOM_DECIDER_KEY"],
     [patch.decider?.openrouterKey, "OMB_OPENROUTER_DECIDER_KEY"], [patch.decider?.workersAiToken, "OMB_WORKERS_AI_TOKEN"],
-    [patch.imageGen?.key, "OMB_OPENAI_IMAGE_KEY"],
-    [patch.imageGen?.customApiKey, "OMB_CUSTOM_IMAGE_KEY"],
-    [patch.imageGen?.geminiKey, "OMB_GEMINI_IMAGE_KEY"],
-    [patch.live?.key, "OMB_OPENAI_LIVE_KEY"],
   ];
   for (const [value, name] of secrets) {
     if (value === undefined) continue;
@@ -751,7 +519,6 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
     [patch.anthropic?.url, "OMB_ANTHROPIC_API_URL"],
     [patch.openaiCompat?.model, "OPENAI_COMPAT_MODEL"],
     [patch.openaiCompat?.provider, "OPENAI_COMPAT_PROVIDER"],
-    ...liveSettingEnv(patch.live),
   ];
   for (const [value, name] of settings) {
     if (value === undefined) continue;
@@ -818,7 +585,7 @@ export function onConfigSaved(listener: (before: JsonObject, after: JsonObject) 
 }
 
 /** Secrets are never echoed back; callers report configured-or-not only. */
-type SaveSectionOverrides = Pick<ConfigPatch, "threads" | "newBots" | "imageGen" | "videoGen" | "browserEngine">;
+type SaveSectionOverrides = Pick<ConfigPatch, "threads" | "newBots">;
 export function saveConfig(
   patch: Partial<Omit<AppConfig, keyof SaveSectionOverrides>> & SaveSectionOverrides,
   options: { replaceInstances?: boolean } = {},
@@ -827,24 +594,20 @@ export function saveConfig(
   const read = readConfigFile(p);
   if (read.state === "unreadable" || read.state === "invalid") throw configSaveRefusal(read, p);
   const disk: JsonObject = read.state === "ok" ? read.value : {};
-  const checkedPatch = appConfigSchema.partial().extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional() }).parse(patch);
+  const checkedPatch = appConfigSchema.partial().extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional() }).parse(patch);
   const before = configSaveListeners.size ? structuredClone(disk) : disk;
-  const keepImageModels = keepKeysOutOfImageModels(disk, checkedPatch.imageGen);
-  const storedProfiles = storedBrowserProfilesSchema.safeParse(disk.browserProfiles);
-  if (storedProfiles.success) disk.browserProfiles = storedProfiles.data;
-  for (const key of ["xai", "anthropic", "mistral", "minimax", "cerebras", "treg", "groq", "greenference", "modelgo", "meta", "deepseek", "openai", "openrouter", "openaiCompat", "composio", "box", "opencodeGo", "tts", "decider", "imageGen", "videoGen", "live", "profile", "rooms", "mcp", "threads", "threadTitles", "context", "memory", "localVm", "vpsIdle", "features", "budgets", "billing", "decisions", "loopGuard", "onboarding", "browserEngine", "newBots", "safetyFloor", "privacy"] as const) {
+  for (const key of ["xai", "anthropic", "mistral", "minimax", "cerebras", "treg", "groq", "greenference", "modelgo", "meta", "deepseek", "openai", "openrouter", "openaiCompat", "composio", "box", "opencodeGo", "decider", "profile", "rooms", "mcp", "threads", "threadTitles", "context", "memory", "localVm", "vpsIdle", "features", "budgets", "billing", "decisions", "loopGuard", "onboarding", "newBots", "safetyFloor", "privacy"] as const) {
     const section = checkedPatch[key];
     if (!section) continue;
     const current = jsonObjectSchema.safeParse(disk[key]);
     const merged: JsonObject = current.success ? { ...current.data } : {};
     if (key === "threads" && !current.success) merged.maxConcurrentPerBot = defaultBotThreads();
-    Object.assign(merged, section, key === "browserEngine" && checkedPatch.browserEngine?.egress ? { egress: { ...jsonObjectSchema.safeParse(merged.egress).data, ...checkedPatch.browserEngine.egress } } : {}); // a partial egress patch keeps the stored allow-list
+    Object.assign(merged, section);
     for (const [sectionKey, sectionValue] of Object.entries(section as Record<string, unknown>)) {
       if (sectionValue === null && key !== "threadTitles") delete merged[sectionKey];
     }
     disk[key] = merged;
   }
-  keepImageModels();
   if (checkedPatch.vps !== undefined) disk.vps = normalizeVpsConfig(checkedPatch.vps, disk.vps);
   // vpsServers is kept even when empty: the running config is updated by Object.assign, which cannot drop a key.
   for (const key of ["language", "computerName", "everyBotRules", "vpsServers", "teammateSkills", "maxTurnToolCalls"] as const) if (checkedPatch[key] === null) delete disk[key]; else if (checkedPatch[key] !== undefined) disk[key] = checkedPatch[key] as JsonValue;
@@ -874,30 +637,6 @@ export function saveConfig(
   if (checkedPatch.cliStartup !== undefined) disk.cliStartup = checkedPatch.cliStartup;
   if (checkedPatch.mcpServers !== undefined) {
     disk.mcpServers = jsonObjectSchema.parse(checkedPatch.mcpServers);
-  }
-  if (checkedPatch.browserProfiles !== undefined) {
-    const existingProfiles = new Map(
-      (storedProfiles.success ? storedProfiles.data : []).map((profile) => [profile.id, profile]),
-    );
-    const nextProfiles: BrowserProfile[] = checkedPatch.browserProfiles.map((profile) => {
-      const previous = existingProfiles.get(profile.id);
-      const cdpUrl = profile.browser === "chrome" ? previous?.cdpUrl : undefined;
-      return { ...profile, ...(previous?.partitionId ? { partitionId: previous.partitionId } : {}), ...(cdpUrl ? { cdpUrl } : {}) };
-    });
-    const routingConflict = browserProfileReplacementConflict(
-      storedProfiles.success ? storedProfiles.data : [],
-      nextProfiles,
-    );
-    if (routingConflict) throw Object.assign(new Error(routingConflict), { status: 409 });
-    disk.browserProfiles = nextProfiles;
-    if (disk.newBotDefaults) {
-      const defaults = newBotDefaultsSchema.parse(disk.newBotDefaults);
-      const profileId = defaults.profile.browserProfile;
-      if (profileId && profileId !== "guest" && !nextProfiles.some(profile => profile.id === profileId)) {
-        delete defaults.profile.browserProfile;
-        disk.newBotDefaults = defaults;
-      }
-    }
   }
   if (checkedPatch.instances) {
     const currentInstances = jsonObjectSchema.safeParse(disk.instances);

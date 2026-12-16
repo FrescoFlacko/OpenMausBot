@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import { workingFileStrips } from "@/lib/media-card";
 import type { Message } from "@/state/store";
 
 const mediaMock = vi.hoisted(() => ({
@@ -20,7 +19,6 @@ vi.mock("@/state/store", async (original) => ({
   ...(await original<typeof import("@/state/store")>()),
   useStore: () => ({
     state: {
-      computerOpen: false,
       settingsOpen: false,
       inspectorOpen: false,
       activityOpen: false,
@@ -36,8 +34,6 @@ vi.mock("@/state/store", async (original) => ({
 
 const { AttachmentGallery } = await import("./AttachmentGallery");
 const { MarkdownImagePreview, messageImagePreviewUrl } = await import("./AttachmentPreview");
-const { MediaRow } = await import("./MediaCard");
-const { ScreenFrame } = await import("./ScreenFrame");
 const {
   collectTranscriptImages,
   externalApprovalKey,
@@ -165,51 +161,6 @@ describe("collectTranscriptImages", () => {
         ],
       }),
       {
-        id: "m-making",
-        role: "bot",
-        kind: "text",
-        at: 3,
-        media: { tool: "generate_image", prompt: "In progress", status: "making" },
-      } as Message,
-      {
-        id: "m-done",
-        role: "bot",
-        kind: "text",
-        at: 4,
-        media: { tool: "generate_image", prompt: "Harbour sunrise", status: "done", model: "gpt-image-2" },
-        attachments: [{ kind: "image", path: "/store/generated.png", mime: "image/png" }],
-      } as Message,
-      {
-        id: "m-video",
-        role: "bot",
-        kind: "text",
-        at: 5,
-        media: { tool: "generate_video", prompt: "Clip", status: "done", model: "veo" },
-        attachments: [{ kind: "file", path: "/store/clip-gen.mp4", mime: "video/mp4" }],
-      } as Message,
-      {
-        id: "m-strip-1",
-        role: "bot",
-        kind: "text",
-        at: 6,
-        media: {
-          tool: "generate_image",
-          prompt: "Draft frame",
-          status: "done",
-          model: "gpt-image-2",
-          savedAs: "board/panel-1.png",
-          attachments: [{ kind: "image", path: "/store/strip-1.png", mime: "image/png" }],
-        },
-      } as Message,
-      {
-        id: "screen-1",
-        role: "bot",
-        kind: "screen",
-        hasImage: true,
-        mime: "image/jpeg",
-        at: 7,
-      } as Message,
-      {
         id: "handoff-1",
         role: "bot",
         kind: "activity",
@@ -230,15 +181,11 @@ describe("collectTranscriptImages", () => {
       expect.stringMatching(/^md:b1:\d+$/),
       expect.stringMatching(/^md:b1:\d+$/),
       "attach:b1:/store/bot-attach.png",
-      "media:m-done",
-      "media:m-strip-1",
-      "screen:screen-1",
       "attach:handoff-1:/store/handoff.png",
     ]);
     expect(unapproved[2]?.image.openUrl).toBe("https://example.com/details");
     expect(unapproved[3]?.sourceUrl).toBe("/Users/me/ref.png");
     expect(unapproved[4]?.sourceUrl).toBe("/Users/me/after-orphan.png");
-    expect(unapproved[7]?.image.name).toBe("board/panel-1.png");
     expect(unapproved.some((entry) => entry.image.src === normalizedExtUrl)).toBe(false);
     expect(unapproved.some((entry) => entry.sourceUrl === "/Users/me/in-math.png")).toBe(false);
     expect(unapproved.some((entry) => entry.sourceUrl?.startsWith("data:"))).toBe(false);
@@ -324,7 +271,7 @@ describe("collectTranscriptImages", () => {
 });
 
 describe("TranscriptImageQueueProvider integration", () => {
-  it("opens from AttachmentGallery, steps across MarkdownImagePreview, MediaCard, WorkingFileStrip and ScreenFrame, and wraps on arrows", async () => {
+  it("opens from AttachmentGallery, steps across MarkdownImagePreview and a bot's attachment, and wraps on arrows", async () => {
     const messages: Message[] = [
       textMsg({
         id: "m1",
@@ -336,37 +283,13 @@ describe("TranscriptImageQueueProvider integration", () => {
         role: "bot",
         text: "![inline](/Users/me/inline.png)",
       }),
-      {
+      textMsg({
         id: "m3",
         role: "bot",
-        kind: "text",
-        at: 3,
-        media: { tool: "generate_image", prompt: "Card art", status: "done", model: "gpt-image-2", width: 1024, height: 1024 },
+        text: "Here it is",
         attachments: [{ kind: "image", path: "/store/card.png", mime: "image/png" }],
-      } as Message,
-      {
-        id: "m4",
-        role: "bot",
-        kind: "text",
-        at: 4,
-        media: {
-          tool: "generate_image",
-          prompt: "Strip frame",
-          status: "done",
-          model: "gpt-image-2",
-          savedAs: "board/strip-1.png",
-          attachments: [{ kind: "image", path: "/store/strip-1.png", mime: "image/png" }],
-        },
-      } as Message,
-      {
-        id: "m5",
-        role: "bot",
-        kind: "screen",
-        hasImage: true,
-        at: 5,
-      } as Message,
+      }),
     ];
-    const strips = workingFileStrips(messages);
 
     const container = await renderTree(
       createElement(
@@ -383,9 +306,10 @@ describe("TranscriptImageQueueProvider integration", () => {
           sourceOffset: 0,
           message: { threadId: "t1", messageId: "m2" },
         }),
-        createElement(MediaRow, { message: messages[2] as never, strips, threadId: "t1" }),
-        createElement(MediaRow, { message: messages[3] as never, strips, threadId: "t1" }),
-        createElement(ScreenFrame, { threadId: "t1", message: messages[4]! }),
+        createElement(AttachmentGallery, {
+          images: [{ path: "/store/card.png", name: "card.png" }],
+          message: { threadId: "t1", messageId: "m3" },
+        }),
       ),
     );
 
@@ -393,47 +317,30 @@ describe("TranscriptImageQueueProvider integration", () => {
 
     const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog()).not.toBeNull();
-    expect(dialog().textContent).toContain("1 of 5");
+    expect(dialog().textContent).toContain("1 of 3");
 
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     });
-    expect(dialog().textContent).toContain("2 of 5");
+    expect(dialog().textContent).toContain("2 of 3");
     expect(dialog().textContent).toContain("inline");
 
     await act(async () => {
       dialog().querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!.click();
     });
-    expect(dialog().textContent).toContain("3 of 5");
-
-    await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    });
-    expect(dialog().textContent).toContain("5 of 5");
-    expect(dialog().textContent).toContain("Bot's screen");
+    expect(dialog().textContent).toContain("3 of 3");
 
     // Wrap forward to first image, then backward to last image.
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     });
-    expect(dialog().textContent).toContain("1 of 5");
+    expect(dialog().textContent).toContain("1 of 3");
 
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     });
-    expect(dialog().textContent).toContain("5 of 5");
+    expect(dialog().textContent).toContain("3 of 3");
 
-    await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    });
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-
-    // Opening directly from ScreenFrame starts on item 5 of 5.
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>(`button[aria-label="Preview Bot's screen"]`)!.click();
-    });
-    expect(dialog().textContent).toContain("5 of 5");
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
@@ -581,40 +488,31 @@ describe("TranscriptImageQueueProvider integration", () => {
   });
 
   it("keeps the currently viewed image stable if earlier messages add images while the dialog is open", async () => {
-    const screenMsg: Message = { id: "s1", role: "bot", kind: "screen", hasImage: true, at: 2 } as Message;
-    const earlierMaking: Message = {
-      id: "m0",
-      role: "bot",
-      kind: "text",
-      at: 1,
-      media: { tool: "generate_image", prompt: "Early", status: "making" },
-    } as Message;
-    const earlierDone: Message = {
-      ...earlierMaking,
-      media: { tool: "generate_image", prompt: "Early", status: "done", model: "gpt-image-2" },
-      attachments: [{ kind: "image", path: "/store/early.png", mime: "image/png" }],
-    } as Message;
+    const later = textMsg({ id: "m1", role: "user", at: 2, text: `<attached-image path="${ONLY_PHOTO}" name="later.png" />` });
+    const earlierEmpty = textMsg({ id: "m0", role: "bot", at: 1, text: "Working on it" });
+    const earlierDone = textMsg({ ...earlierEmpty, attachments: [{ kind: "image", path: "/store/early.png", mime: "image/png" }] });
 
     function LiveWrapper() {
-      const [msgs, setMsgs] = useState<Message[]>([earlierMaking, screenMsg]);
+      const [msgs, setMsgs] = useState<Message[]>([earlierEmpty, later]);
       return createElement(
         TranscriptImageQueueProvider,
         { threadId: "t-live", messages: msgs },
-        createElement("button", { type: "button", "data-complete": "1", onClick: () => setMsgs([earlierDone, screenMsg]) }, "Complete"),
-        createElement(ScreenFrame, { threadId: "t-live", message: screenMsg }),
+        createElement("button", { type: "button", "data-complete": "1", onClick: () => setMsgs([earlierDone, later]) }, "Complete"),
+        createElement(AttachmentGallery, {
+          images: [{ path: ONLY_PHOTO, name: "later.png", private: true }],
+          message: { threadId: "t-live", messageId: "m1" },
+        }),
       );
     }
 
     const container = await renderTree(createElement(LiveWrapper));
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>(`button[aria-label="Preview Bot's screen"]`)!.click();
-    });
+    await openThumbnail(container, "Preview later.png");
     const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(dialog().textContent).toContain("Bot's screen");
+    expect(dialog().textContent).toContain("later");
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>('button[data-complete="1"]')!.click();
     });
-    expect(dialog().textContent).toContain("Bot's screen");
+    expect(dialog().textContent).toContain("later");
   });
 });

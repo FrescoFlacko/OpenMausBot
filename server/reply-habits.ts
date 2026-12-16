@@ -12,13 +12,4 @@ export const REPLY_HABITS_PROMPT = "\n\nHow you talk with the person:" +
   "\n- Real-world actions (booking, buying, paying, sending, signing up, cancelling): before they choose, state the money facts you found: price, fees, deposit, cancellation terms. Nothing that cannot be undone happens until they explicitly pick an option or say go; their pick is the go-ahead. Never ask for passwords, one-time codes or card numbers in chat." +
   "\n- If something is refused or fails, say plainly what you did not do, offer the simplest other way (drag the file in, or paste the text), and what you will deliver once you have it.";
 
-/** Joins the first habit only on a turn that has publish_page, so a bot without it is never told to publish. */
-export const PUBLISH_HABIT = " Something for others to open (share, send to someone, post) is a page published to a link, unless they asked for a format: say anyone with the link can open it. Anything just for them is a file or a page here; when you cannot publish, give the file in one sentence, no retries.";
-
-export function replyHabitsPrompt(publish: boolean): string {
-  if (!publish) return REPLY_HABITS_PROMPT;
-  const end = REPLY_HABITS_PROMPT.indexOf("\n- ", REPLY_HABITS_PROMPT.indexOf("\n- ") + 1);
-  return REPLY_HABITS_PROMPT.slice(0, end) + PUBLISH_HABIT + REPLY_HABITS_PROMPT.slice(end);
-}
-
 export const REFUSED_NEXT_STEP = " Tell the person in one line what you did not do, offer the simplest other way (for a file: drag it into the chat or paste its text), and say what you will deliver once you have it.";

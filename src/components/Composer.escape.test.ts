@@ -21,7 +21,6 @@ vi.mock("@/state/store", async (importOriginal) => {
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => false }));
-vi.mock("./CallView", () => ({ CallButton: () => null }));
 vi.mock("@/lib/attach-notice", () => ({
   intakeFilesWithNotice: () => new Promise((resolve) => {
     fixture.finishIntake = () => resolve({ attachments: [], notice: null });

@@ -27,10 +27,8 @@ vi.mock("@/state/store", async (original) => {
   };
 });
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/lib/live-call-media", () => ({ dismissLiveNotice: vi.fn() }));
 
 const { KeysPage } = await import("./KeysPage");
-const { LiveKeyNeeded } = await import("../LiveKeyNeeded");
 const { openKeySettings } = await import("./key-focus");
 
 let host: HTMLDivElement;
@@ -100,94 +98,6 @@ describe("the keys page", () => {
     expect(rowsShown()).not.toContain("elevenlabs");
   });
 
-  it("offers the Live calls service, OpenAI, Azure OpenAI, Fish Audio, Gemini, ElevenLabs or a custom endpoint, on the separate live key row", () => {
-    setConfig({ ...fx.config, live: { configured: false, provider: "azure", voice: "", readTypedReplies: true, idleMinutes: 5 } });
-    page();
-    const select = row("liveKey")!.querySelector<HTMLSelectElement>("select")!;
-    expect([...select.options].map((option) => option.value)).toEqual(["openai", "azure", "fish", "gemini", "elevenlabs", "custom"]);
-    expect(select.value).toBe("azure");
-    expect(row("liveKey")!.querySelector('input[type="url"]')).not.toBeNull();
-  });
-
-  it("with a custom endpoint chosen, the Live key row asks for that endpoint's key, with its address and model, and no OpenAI page", () => {
-    const live = { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
-    setConfig({ ...fx.config, live: { ...live, provider: "custom", customEndpoint: "https://gateway.example.com/v1", customModel: "my-live" } });
-    page();
-    const custom = row("liveKey")!;
-    expect(custom.textContent).toContain("Custom endpoint key for Live calls");
-    expect(custom.textContent).toContain("Required");
-    expect(custom.querySelector<HTMLInputElement>('input[type="url"]')!.value).toBe("https://gateway.example.com/v1");
-    expect([...custom.querySelectorAll("input")].map((input) => input.value)).toContain("my-live");
-    expect(custom.querySelector<HTMLAnchorElement>('a[href*="platform.openai.com"]')).toBeNull();
-    expect(row("liveCalls")).toBeNull();
-  });
-
-  it("with Azure chosen, the Live key row asks for an Azure key: required, no OpenAI wording, and no row saying Live uses the OpenAI key", () => {
-    const live = { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
-    setConfig({ ...fx.config, live: { ...live, provider: "azure", azureEndpoint: "https://my-res.openai.azure.com" } });
-    page();
-    const azure = row("liveKey")!;
-    expect(azure.textContent).toContain("Azure OpenAI key for Live calls");
-    expect(azure.textContent).toContain("Required");
-    expect(azure.textContent).not.toContain("Optional");
-    expect(azure.textContent).not.toContain("Separate key");
-    expect(azure.textContent).not.toContain("instead of your OpenAI key");
-    expect([...azure.querySelectorAll("input")].map((input) => input.placeholder)).not.toContain("sk-…");
-    expect(azure.querySelector<HTMLAnchorElement>('a[href*="platform.openai.com"]')).toBeNull();
-    expect(row("liveCalls")).toBeNull();
-
-    setConfig({ ...fx.config, live });
-    page();
-    const openAi = row("liveKey")!;
-    expect(openAi.textContent).toContain("Optional");
-    expect([...openAi.querySelectorAll("input")].map((input) => input.placeholder)).toContain("sk-…");
-    expect(row("liveCalls")).not.toBeNull();
-  });
-
-  it("with Fish Audio chosen, the Live key row is the required Fish Audio key, with no OpenAI wording and nothing else to fill in", () => {
-    setConfig({ ...fx.config, live: { configured: false, provider: "fish", voice: "", readTypedReplies: true, idleMinutes: 5 } });
-    page();
-    const fish = row("liveKey")!;
-    expect(fish.textContent).toContain("Fish Audio");
-    expect(fish.textContent).toContain("Required");
-    expect(fish.textContent).not.toContain("instead of your OpenAI key");
-    expect([...fish.querySelectorAll("input")].map((input) => input.placeholder)).not.toContain("sk-…");
-    expect(fish.querySelector<HTMLAnchorElement>('a[href*="platform.openai.com"]')).toBeNull();
-    expect(fish.querySelector<HTMLAnchorElement>('a[href*="fish.audio"]')).not.toBeNull();
-    expect([...fish.querySelectorAll<HTMLInputElement>("input")].every((input) => input.type === "password")).toBe(true);
-    expect(row("liveCalls")).toBeNull();
-  });
-
-  it("drops a key typed on the Live key row when the Live calls service changes, so it is never saved for the other service", () => {
-    const live = { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
-    setConfig({ ...fx.config, live: { ...live, provider: "fish" } });
-    page();
-    const field = () => row("liveKey")!.querySelector<HTMLInputElement>('input[type="password"]')!;
-    type(field(), "typed-for-fish-audio");
-    expect(field().value).toBe("typed-for-fish-audio");
-
-    flushSync(() => setConfig({ ...fx.config, live: { ...live, provider: "elevenlabs" } }));
-    expect(row("liveKey")!.textContent).toContain("ElevenLabs");
-    expect(field().value).toBe("");
-  });
-
-  it("shows nothing of a key save that finishes after the Live calls service changed", async () => {
-    const live = { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
-    setConfig({ ...fx.config, live: { ...live, provider: "fish" } });
-    let answer: (value: unknown) => void = () => {};
-    fx.api.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
-    page();
-    const field = () => row("liveKey")!.querySelector<HTMLInputElement>('input[type="password"]')!;
-    paste(field(), "typed-for-fish-audio");
-    expect(fx.api).toHaveBeenCalledWith("/api/config", expect.objectContaining({ body: JSON.stringify({ tts: { fishKey: "typed-for-fish-audio" } }) }));
-
-    flushSync(() => setConfig({ ...fx.config, live: { ...live, provider: "elevenlabs" } }));
-    await answered(() => answer({ ...fx.config }));
-    expect(row("liveKey")!.textContent).toContain("ElevenLabs");
-    expect(row("liveKey")!.textContent).not.toContain("didn't stay saved");
-    expect(fx.api).toHaveBeenCalledTimes(1);
-  });
-
   it("opens a section that holds a saved key, and counts what is connected", () => {
     setConfig({ ...fx.config, box: { configured: true, last4: "c3d4" } });
     page();
@@ -207,48 +117,6 @@ describe("the keys page", () => {
     type(search, "zzz");
     expect(rowsShown()).toEqual([]);
     expect(host.querySelector("[data-keys-empty]")!.textContent).toBe("No keys match “zzz”.");
-  });
-
-  it("saves a Fish key as the Fish Audio key, holding the Live provider while it saves and the key while a provider change does", async () => {
-    const live = { configured: false, provider: "fish", voice: "", readTypedReplies: true, idleMinutes: 5 };
-    setConfig({ ...fx.config, live });
-    let answer: (value: unknown) => void = () => {};
-    fx.api.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
-    render(() => createElement(LiveKeyNeeded, { key: "notice" }));
-    const provider = () => host.querySelector<HTMLSelectElement>("select")!;
-    const saveKey = () => host.querySelector<HTMLInputElement>('input[type="password"]')!.closest("form")!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    type(host.querySelector<HTMLInputElement>('input[type="password"]')!, "fish-key");
-    flushSync(() => saveKey().click());
-    expect(fx.api).toHaveBeenCalledWith("/api/config", expect.objectContaining({ method: "PUT", body: JSON.stringify({ tts: { fishKey: "fish-key" } }) }));
-    expect(provider().disabled).toBe(true);
-    expect(fx.api).toHaveBeenCalledTimes(1);
-    await answered(() => answer({ ...fx.config, live: { ...live, keySource: "fishAudio" } }));
-    expect(provider().disabled).toBe(false);
-
-    setConfig({ ...fx.config, live });
-    flushSync(() => {
-      provider().value = "openai";
-      provider().dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(fx.api).toHaveBeenLastCalledWith("/api/live/settings", expect.objectContaining({ method: "PATCH" }));
-    type(host.querySelector<HTMLInputElement>('input[type="password"]')!, "fish-key");
-    expect(saveKey().disabled).toBe(true);
-    await answered(() => answer({ live }));
-    expect(saveKey().disabled).toBe(false);
-  });
-
-  it("lands the live-call notice's button on the OpenAI row in Voice and calls, focused and lit", async () => {
-    render(() => createElement(LiveKeyNeeded, { key: "notice" }), () => createElement(KeysPage, { key: "page" }));
-    expect(expanded("voice")).toBe("false");
-    const button = [...host.querySelectorAll("button")].find((candidate) => candidate.textContent === "Open AI › Other services")!;
-    flushSync(() => button.click());
-    expect(fx.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "connections" });
-    const live = () => row("liveCalls")!.querySelector<HTMLInputElement>("[data-key-input]")!;
-    await vi.waitFor(() => expect(document.activeElement).toBe(live()));
-    expect(expanded("voice")).toBe("true");
-    expect(row("liveCalls")!.hasAttribute("data-key-highlight")).toBe(true);
-    expect(live().getAttribute("aria-label")).toBe("OpenAI API key");
-    expect(row("liveCalls")!.textContent).toContain("Live calls use the same key as OpenAI's models");
   });
 
   it("clears a search that would hide the row a link asks for", async () => {

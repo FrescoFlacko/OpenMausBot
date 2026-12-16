@@ -19,8 +19,7 @@ it("English copy says Organization and installation, not Organisation or workspa
 const HARDCODED = [
   "electron/environments.cjs", "electron/computer-sharing.mjs", "electron/shared-computer-access.mjs", "electron/company-backups.mjs",
   "electron/managed-desktop.mjs", "src/components/DesktopWorkspaceSwitcher.tsx", "src/components/ConnectedWorkspacesSettings.tsx",
-  "src/components/LocalVmWorkspace.tsx", "src/components/VoiceSettings.tsx", "src/components/bot-settings/AccessSection.tsx",
-  "src/components/CompanyBackupSettings.tsx", "src/lib/call-capability.ts", "server/container-computer.ts",
+  "src/components/bot-settings/AccessSection.tsx", "src/components/CompanyBackupSettings.tsx", "server/container-computer.ts",
 ];
 const RETIRED = [
   "hosted workspace", "Switch workspace", "Could not open workspaces", "Your workspaces", "Workspace address", "Connect workspace",
