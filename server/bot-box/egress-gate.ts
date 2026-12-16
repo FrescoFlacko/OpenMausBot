@@ -10,8 +10,8 @@ import type { Socket } from "node:net";
 import { duplexPair, type Duplex } from "node:stream";
 
 import type { LinkOpened, LinkStream } from "../device-links.ts";
-import { connectChecked, resolveTarget, type ResolvedAddress } from "../browser/egress/gate.ts";
-import { refusalFor, type EgressRules } from "../browser/egress/policy.ts";
+import { connectChecked, resolveTarget, type ResolvedAddress } from "../egress/gate.ts";
+import { refusalFor, type EgressRules } from "../egress/policy.ts";
 import { guardedHandler } from "./broker-headers.ts";
 import type { NetworkRoute } from "../network-route.ts";
 

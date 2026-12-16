@@ -8,18 +8,16 @@ import { EMAIL_TOOLS } from "../email/tools.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import { CORE_TOOLS, OWN_SWITCH_TOOLS, serverTurnedOff, TOOL_GROUP_MEMBERS, toolsOffNames } from "./agents-tool-groups.ts";
 
-/** Every host switch on: a Chief's MausBot on a server with a cloud computer, images, hosting and research. */
+/** Every host switch on: a Chief's MausBot on a Team Cloud with research and its board. */
 const FULLEST = {
-  OMB_BOT_ID: "bot-full", OMB_SKILL_AUTHORING_ENABLED: "1", OMB_SHARED_COMPUTERS_ENABLED: "1", OMB_VOICE_NOTES: "1", OMB_SPEECH: "1", OMB_CHIEF_OF_STAFF: "1",
-  OMB_COMPUTER_SELECTION: "1", OMB_X_RESEARCH: "1", OMB_RESEARCH: "1", OMB_TEAM_PEOPLE: "1", OMB_IMAGE_GENERATION: "1", OMB_VIDEO_GENERATION: "1", OMB_APP_HOSTING: "1",
-  OMB_MEETINGS: "1", OMB_MAUSBOT: "1", OMB_TEAM_BOARD: "1",
+  OMB_BOT_ID: "bot-full", OMB_SKILL_AUTHORING_ENABLED: "1", OMB_CHIEF_OF_STAFF: "1",
+  OMB_X_RESEARCH: "1", OMB_RESEARCH: "1", OMB_TEAM_PEOPLE: "1", OMB_MAUSBOT: "1", OMB_TEAM_BOARD: "1",
 };
 const listed = (env: Record<string, string>) => availableTools(catalogProfileFromEnv(env));
 const names = (env: Record<string, string>) => listed(env).map((tool) => tool.name);
 /** The catalog's every tool, across the profiles that between them mount all of it. */
 const EVERY_TOOL = new Set([
   ...names(FULLEST),
-  ...names({ ...FULLEST, OMB_TEAM_PEOPLE: "0", OMB_CLOUD_HOME: "1" }),
   ...names({ ...FULLEST, OMB_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID }),
 ]);
 const buckets: Array<[string, ReadonlySet<string>]> = [
@@ -48,10 +46,8 @@ describe("tool groups on the agents server", () => {
   it("with every group off keeps the core and the tools with switches of their own", () => {
     const left = names({ ...FULLEST, OMB_TOOLS_OFF: TOOL_GROUPS.join(",") });
     expect(left).toEqual(names(FULLEST).filter((tool) => !toolsOffNames(TOOL_GROUPS).has(tool)));
-    for (const tool of ["show_html", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "join_meeting", "post_meeting_notes", "generate_image"]) {
-      expect(left).not.toContain(tool);
-    }
-    expect(left).toEqual(expect.arrayContaining(["show_widget", "memory_update", "propose_team_memory", "x_search", "message_person", "app_settings"]));
+    expect(left).not.toContain("share");
+    expect(left).toEqual(expect.arrayContaining(["show_draft", "memory_update", "propose_team_memory", "x_search", "message_person", "app_settings"]));
   });
 
   it("hides propose_team_memory along with personal memory tools when memoryEnabled is false", () => {
@@ -75,18 +71,12 @@ describe("tool groups on the agents server", () => {
     expect(serverTurnedOff(undefined, "email")).toBe(false);
   });
 
-  it("says roughly what each group costs a request, a token being about four bytes of definitions", () => {
+  it("says roughly what each group with tools costs a request, a token being about four bytes of definitions", () => {
     const full = listed(FULLEST);
-    const bytes: Record<Exclude<ToolGroup, "data">, number> = {
-      meetings: 0, pages: 0, images: 0,
-      email: JSON.stringify(EMAIL_TOOLS).length,
-    };
-    for (const group of ["meetings", "pages", "images"] as const) {
-      bytes[group] = full.filter((tool) => TOOL_GROUP_MEMBERS[group].tools.has(tool.name)).reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
-    }
-    // The Data group is never offered in this build (no Data tools to measure).
-    for (const group of TOOL_GROUPS.filter((group) => group !== "data")) {
-      const tokens = bytes[group] / 4;
+    const bytes = (group: ToolGroup) => group === "email" ? JSON.stringify(EMAIL_TOOLS).length
+      : full.filter((tool) => TOOL_GROUP_MEMBERS[group].tools.has(tool.name)).reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
+    for (const group of TOOL_GROUPS.filter((one) => one === "email" || TOOL_GROUP_MEMBERS[one].tools.size > 0)) {
+      const tokens = bytes(group) / 4;
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeGreaterThan(tokens * 0.8);
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeLessThan(tokens * 1.25);
     }

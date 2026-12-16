@@ -3,18 +3,6 @@ import type { SignInRequestCardData, Surface } from "../../shared/wire";
 import type { LocaleKey } from "@/locales";
 import { t } from "./i18n";
 
-/** The viewer's one control: what the person can do with the screen they look at. */
-export type ViewerPillState = "watching" | "control" | "control-request";
-
-/** A pending handoff opens the viewer already in control, and its button hands the step back as done; control the person
- * took on their own ends with Stop; otherwise they watch and may take control. */
-export function viewerPillState({ inControl, requestPending }: { inControl: boolean; requestPending: boolean }): ViewerPillState {
-  if (!inControl) return "watching";
-  return requestPending ? "control-request" : "control";
-}
-
-export const PILL_ACTION = { watching: "take", control: "stop", "control-request": "done" } as const satisfies Record<ViewerPillState, string>;
-
 const PLACE_LABEL: Record<Surface, LocaleKey> = {
   browser: "handoff.place.browser",
   vm: "handoff.place.computer",

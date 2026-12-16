@@ -7,9 +7,9 @@ import { availableTools, fullInputSchema, type CatalogProfile } from "./agents-c
 function profile(overrides: Partial<CatalogProfile> = {}): CatalogProfile {
   return {
     skillAuthoring: false,
-    sharedComputers: false,
-    voiceNotes: false,
-    cloudHome: false,
+   
+   
+   
     chief: false,
     botId: WATCHER_OPTIONS_CARD_BOT_ID,
     ...overrides,
@@ -21,7 +21,7 @@ function context(overrides: Partial<ToolCallContext> = {}): ToolCallContext {
     botId: WATCHER_OPTIONS_CARD_BOT_ID,
     threadId: "thread-watcher",
     externalRuntime: false,
-    sharedComputers: false,
+   
     client: {
       api: async () => ({}),
       apiResponse: async () => ({ ok: true, status: 200, body: {} }),

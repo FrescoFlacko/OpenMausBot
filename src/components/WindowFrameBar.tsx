@@ -9,7 +9,6 @@ import { usePlaces } from "@/lib/places";
 
 import { ChromeRailToggle } from "./ChromeRailToggle";
 import { captionChrome, useDesktopCapabilities, windowFrameable, windowFramed } from "./DesktopCapabilities";
-import { FrameBarPinnedPages } from "./FrameBarPinnedPages";
 import { NotificationBell } from "./NotificationsPanel";
 import { UpdateIndicator } from "./UpdateIndicator";
 import { WindowPlaceTitle } from "./WindowPlaceTitle";
@@ -54,7 +53,6 @@ export function WindowFrameBar({ notifications = false, sidebarUpdate = false, r
       <div data-frame-bar-start className={cn("flex min-w-0 items-center gap-0.5", mac ? "pl-20" : "pl-[calc(var(--rail-beside,0px)+8px)]")}>
         {tabsHere ? <div ref={tabsRoom} data-frame-tabs-room className={cn("h-10", tabsShown ? "min-w-28 flex-1" : "w-px")} />
           : !railInSidebar && <ChromeRailToggle bar={FRAME_BAR_BUTTON} />}
-        <FrameBarPinnedPages />
       </div>
       {tabsShown ? <span aria-hidden="true" /> : <WindowPlaceTitle />}
       <div data-frame-bar-end className={cn("flex items-center justify-end gap-0.5", mac ? "pr-2" : "pr-[140px]")}>

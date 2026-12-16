@@ -2,7 +2,6 @@ import { useCallback, useRef, useSyncExternalStore } from "react";
 
 import type { MediaPaneItem } from "@/components/media-pane/media-item";
 import { useOptionalStoreRef } from "@/state/store-ref";
-import { closeAppPreview } from "./app-preview";
 import { closeSidePanels } from "./page-open";
 import { closeRoomPanel } from "./room-panel";
 import { SIDEBAR_AND_PANEL_FIT, useMediaQuery } from "./use-media-query";
@@ -101,8 +100,8 @@ export function forgetFilePreviews(): void {
 }
 
 /** Whether a preview holds the chat's right side now (a full view that never had a pane does not). */
-export function previewHoldsChatSide(activeView: string, appPreview: unknown, filePreview: FilePreview | null): boolean {
-  return activeView === "chat" && (appPreview !== null || (filePreview !== null && filePreview.docked !== false));
+export function previewHoldsChatSide(activeView: string, filePreview: FilePreview | null): boolean {
+  return activeView === "chat" && filePreview !== null && filePreview.docked !== false;
 }
 
 export function useFilePreview(): FilePreview | null {
@@ -120,7 +119,6 @@ type Dispatch = Parameters<typeof closeSidePanels>[0];
 
 function clearChatSide(dispatch: Dispatch): void {
   closeSidePanels(dispatch);
-  closeAppPreview();
   closeRoomPanel();
 }
 

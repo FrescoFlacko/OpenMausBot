@@ -4,20 +4,19 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { TOOL_BRIDGE_ENV } from "./drivers/agents-bridge.ts";
 import { agentsMcp } from "./drivers/agents-mcp.ts";
-import { agentsServerEnv, botDrivenConversation, COMPUTER_OFF_REFUSAL, computerPickRefusal, directTurnKind, handRoomSkills, roomSkillsRefusal, roomSkillsTurn, roomTurnMayWriteSkills, takeRoomSkills, type AgentsConversation, type AgentsTurn, type RoomSkillsClaim } from "./agents-turn.ts";
+import { agentsServerEnv, directTurnKind, handRoomSkills, roomSkillsRefusal, roomSkillsTurn, roomTurnMayWriteSkills, takeRoomSkills, type AgentsConversation, type AgentsTurn, type RoomSkillsClaim } from "./agents-turn.ts";
 
-const HOST: AgentsConversation["host"] = { skillAuthoring: true, sharedComputers: true, cloudHome: false, team: false, voiceNotes: true, x: true, research: true, imageGeneration: false, localVm: true };
-const CHAT: AgentsConversation = { threadId: "thread-1", bot: { id: "bot-1", chiefOfStaff: true }, room: false, teamComputer: false, host: HOST };
+const HOST: AgentsConversation["host"] = { skillAuthoring: true, team: false, x: true, research: true };
+const CHAT: AgentsConversation = { threadId: "thread-1", bot: { id: "bot-1", chiefOfStaff: true }, room: false, host: HOST };
 const ROOM: AgentsConversation = { ...CHAT, threadId: "room-1", room: true };
 
 /** Every kind of turn a direct chat gets and what that turn may do, as the harness hands it over. */
 const CHAT_TURNS: Record<string, AgentsTurn> = {
-  "the person's own message, which may pick its computer": { generation: "person", depth: 0, skillAuthoring: true },
+  "the person's own message": { generation: "person", depth: 0, skillAuthoring: true },
   "a routine run": { generation: "routine", depth: 0, skillAuthoring: true },
   "a webhook run": { generation: "webhook", depth: 0, skillAuthoring: true },
   "a teammate's hand-off": { generation: "handoff", depth: 1, skillAuthoring: true },
   "a card continuation": { generation: "card", depth: 0, skillAuthoring: true },
-  "the continuation on a newly picked computer": { generation: "picked", depth: 0, skillAuthoring: true },
   "a turn that delivers files saved outside its folders": { generation: "files", depth: 0, skillAuthoring: true, deliversSavedFiles: true },
 };
 /** And a room: only the first answer to a person's message, and the bots it @mentions, may list or write skills. */
@@ -55,24 +54,12 @@ describe("one conversation's agents tools", () => {
     }
   }
 
-  it("never lists select_computer in a conversation only bots or automation drive, where every pick would be refused", async () => {
-    const names = async (conversation: AgentsConversation) =>
-      (JSON.parse((await everyTurn(conversation))[0]!.wire) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name);
-    expect(await names(CHAT)).toContain("select_computer");
-    expect(await names({ ...CHAT, botDriven: true })).not.toContain("select_computer");
-    expect(botDrivenConversation({ openedBy: { botId: "b" } })).toBe(true);
-    expect(botDrivenConversation({ botApi: true })).toBe(true);
-    expect(botDrivenConversation({ routineRunId: "r1" })).toBe(true);
-    expect(botDrivenConversation({})).toBe(false);
-    expect(botDrivenConversation(undefined)).toBe(false);
-  });
-
-  it("lists a direct chat select_computer and the wait tools and a room none, and both the skill tools while authoring is on", async () => {
+  it("lists a direct chat the wait tools and a room none, and both the skill tools while authoring is on", async () => {
     const names = async (conversation: AgentsConversation) =>
       (JSON.parse((await everyTurn(conversation))[0]!.wire) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name);
     const chat = await names(CHAT), room = await names(ROOM);
-    expect(chat).toEqual(expect.arrayContaining(["select_computer", "wait_until", "list_waits", "cancel_wait"]));
-    for (const tool of ["select_computer", "wait_until", "list_waits", "cancel_wait"]) expect(room).not.toContain(tool);
+    expect(chat).toEqual(expect.arrayContaining(["wait_until", "list_waits", "cancel_wait"]));
+    for (const tool of ["wait_until", "list_waits", "cancel_wait"]) expect(room).not.toContain(tool);
     expect(chat).not.toContain("room_plan");
     expect(room).toContain("room_plan");
     for (const tools of [chat, room]) expect(tools).toEqual(expect.arrayContaining(["skills_list", "skill_manage", "usage_limits"]));
@@ -89,7 +76,7 @@ describe("one conversation's agents tools", () => {
   });
 
   it("leaves out the tool groups the bot's person turned off, on every kind of turn, and only for that bot", async () => {
-    const off = { ...CHAT, host: { ...HOST, meetings: true, imageGeneration: true }, bot: { ...CHAT.bot, toolsOff: ["meetings", "pages"] } };
+    const off = { ...CHAT, bot: { ...CHAT.bot, toolsOff: ["meetings", "pages"] } };
     const turns = await everyTurn(off);
     for (const { kind, env, wire } of turns) {
       expect(env.OMB_TOOLS_OFF, kind).toBe("meetings,pages");
@@ -97,19 +84,10 @@ describe("one conversation's agents tools", () => {
     }
     const names = (wire: string) => (JSON.parse(wire) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name);
     const kept = names(turns[0]!.wire), everything = names((await everyTurn({ ...off, bot: CHAT.bot }))[0]!.wire);
-    for (const tool of ["join_meeting", "show_html", "publish_page"]) {
-      expect(everything).toContain(tool);
-      expect(kept).not.toContain(tool);
-    }
-    expect(kept).toContain("generate_image");
+    expect(everything).toContain("share");
+    expect(kept).not.toContain("share");
+    expect(kept).toEqual(everything.filter((tool) => tool !== "share"));
     expect((await everyTurn(CHAT))[0]!.env.OMB_TOOLS_OFF).toBe("");
-  });
-
-  it("leaves select_computer out only where the conversation can never pick a computer", async () => {
-    const selects = async (conversation: AgentsConversation) => (await everyTurn(conversation))[0]!.wire.includes('"name":"select_computer"');
-    expect(await selects({ ...CHAT, bot: { ...CHAT.bot, computer: "off" } })).toBe(false);
-    expect(await selects({ ...CHAT, teamComputer: true })).toBe(false);
-    expect(await selects({ ...CHAT, bot: { ...CHAT.bot, computer: "browser" } })).toBe(true);
   });
 });
 
@@ -123,17 +101,7 @@ describe("what a turn that may not use a listed tool is told", () => {
     expect(directTurnKind({ coordination: { id: "node" } })).toBe("handoff");
     expect(directTurnKind({ peerAsk: { botId: "teammate" } })).toBe("handoff");
     expect(directTurnKind({ cardContinuation: true })).toBe("continuation");
-    expect(directTurnKind({ computerSelectionContinuation: true })).toBe("continuation");
     expect(directTurnKind({ unattended: true })).toBe("continuation");
-  });
-
-  it("says why a computer cannot be picked on this turn, and what to do instead", () => {
-    expect(computerPickRefusal("routine")).toBe("Picking a computer works only on a person's own message. This turn is a routine run, so carry on with the computer already in use.");
-    expect(computerPickRefusal("webhook")).toBe("Picking a computer works only on a person's own message. This turn was started by a webhook, so carry on with the computer already in use.");
-    expect(computerPickRefusal("handoff")).toBe("Picking a computer works only on a person's own message. This turn is a teammate's hand-off, so carry on with the computer already in use.");
-    expect(computerPickRefusal("continuation")).toBe("Picking a computer works only on a person's own message. This turn continues earlier work, so carry on with the computer already in use.");
-    expect(computerPickRefusal(undefined)).toMatch(/^Picking a computer works only once per request, on a person's own message\. Carry on with/);
-    expect(COMPUTER_OFF_REFUSAL).toMatch(/Works on setting is Off/);
   });
 
   it("says which room turn may change skills", () => {

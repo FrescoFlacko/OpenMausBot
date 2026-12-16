@@ -20,8 +20,6 @@ vi.mock("@/lib/shared-session", () => ({ readSharedSessionState: fixture.session
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
-vi.mock("./CallView", () => ({ CallButton: () => null }));
-vi.mock("./GroupCallView", () => ({ GroupCallButton: () => null }));
 
 import { Composer } from "./Composer";
 

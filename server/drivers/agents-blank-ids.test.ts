@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { agentsCallIdentities, agentsCallMember } from "../../shared/agents-tool-names.ts";
 import { allowsTool } from "../../shared/tool-scope.ts";
-import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
 
 import { callTool, type ToolCallContext } from "./agents-call.ts";
 import type { Json } from "./agents-client.ts";
@@ -17,7 +16,7 @@ async function run(name: string, args: Json) {
     apiResponse: async (path, init) => ({ ok: true, status: 200, body: await client.api(path, init) }),
   };
   const result = await callTool(name, args, {
-    botId: "bot-blank", threadId: "thread-blank", externalRuntime: false, sharedComputers: true, client,
+    botId: "bot-blank", threadId: "thread-blank", externalRuntime: false, client,
   });
   return { result, sent };
 }
@@ -26,8 +25,6 @@ async function run(name: string, args: Json) {
 const ROUTES = [
   { name: "session_search", update: "session_read", key: "thread_id", args: { query: "site audit" } },
   { name: "session_search", update: "session_read", key: "message_id", args: { query: "site audit" } },
-  { name: "show_html", update: "update_html", key: "app_id", args: { html: "<h1>test</h1>", title: "Test" } },
-  { name: "show_widget", update: "update_widget", key: "widget_id", args: { widget: WIDGET_SAMPLES.buildStatus } },
 ];
 
 describe("a blank id asks for the plain operation", () => {
@@ -44,11 +41,7 @@ describe("a blank id asks for the plain operation", () => {
       const { result, sent } = await run(name, input);
       expect(result.isError).toBeFalsy();
       expect(sent).toHaveLength(1);
-      if (name === "session_search") expect(sent[0]!.path).toMatch(/^\/api\/internal\/session-search\?/);
-      else {
-        expect(sent[0]!.body).toMatchObject({ tool: name });
-        expect(sent[0]!.body).not.toHaveProperty(key);
-      }
+      expect(sent[0]!.path).toMatch(/^\/api\/internal\/session-search\?/);
     }
   });
 

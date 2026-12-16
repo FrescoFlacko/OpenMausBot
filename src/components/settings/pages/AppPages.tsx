@@ -19,12 +19,9 @@ import { CustomThemesSettings } from "../../CustomThemesSettings";
 import { DiagnosticsRow } from "../../DiagnosticsRow";
 import { NotificationRows } from "../../NotificationSettingsRows";
 import { OpenAtLoginRow } from "../../OpenAtLoginRow";
-import { PointAndAskRow } from "../../PointAndAskRow";
-import { PinnedPanelsSettings } from "../../PinnedPanelsSettings";
 import { RemoteComputerSection } from "../../RemoteComputerSection";
 import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows, Switch } from "../../SettingsPrimitives";
 import { SkinPicker } from "../../SkinPicker";
-import { TalkShortcutRow } from "../../TalkShortcutRow";
 import { skinName, useSkinChoice, ThemeRow } from "../../ThemeRow";
 import { WindowFrameRow } from "../../WindowFrameRow";
 import { resolveSkin } from "@/lib/skins";
@@ -36,7 +33,6 @@ import { AdvancedPagePart, AdvancedSection } from "../AdvancedSection";
 import { useOtherPlaces } from "../settings-context";
 
 /** A row this page can't change because it lives on This computer: not on the app's own home page (main's home:page). */
-const elsewhere = (bridge: unknown, ctx: { desktop: boolean; here: boolean; home: boolean; client: boolean }) => ctx.desktop && !ctx.client && !ctx.here && !ctx.home && !bridge;
 
 export function AppPage() {
   const { ctx } = useSettingsShell();
@@ -66,7 +62,6 @@ export function AppPage() {
         <SettingsRows selectWidth={208}>
           <LanguageRow simple />
           <NotificationRows simple />
-          <PointAndAskRow />
         </SettingsRows>
       </SettingsGroup>
     )}
@@ -138,8 +133,6 @@ export function GeneralPage() {
         <LanguageRow simple />
         <SendKeyRow simple />
         <FollowUpRow simple />
-        {window.ogb?.talkShortcut ? <TalkShortcutRow /> : elsewhere(window.ogb?.talkShortcut, ctx) && ctx.cloud ? <InertRow title={t("settings.search.talk")} control={<span className="text-[13px] leading-5 text-ink-secondary">{t("settings.general.talkOff")}</span>} /> : null}
-        <PointAndAskRow />
       </SettingsRows>
     </SettingsGroup></AdvancedPagePart>
     <AdvancedPagePart anchor="notifications"><SettingsGroup label={t("notifications.title")} block="notifications"
@@ -204,6 +197,5 @@ export function AppearancePage() {
         <UniversalPinsRow />
       </SettingsRows>
     </SettingsGroup></AdvancedSection>
-    {ctx.advanced && <PinnedPanelsSettings />}
   </>;
 }

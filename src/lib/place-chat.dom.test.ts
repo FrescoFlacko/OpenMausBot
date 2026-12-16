@@ -46,7 +46,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", async (path: unknown) => {
     const url = String(path);
     asked.push(url);
-    const body = url.startsWith("/api/bots/cloud%3Ascout") ? { bot: scout } : url.startsWith(`/api/bots/${SERVER}%3Ascout`) ? { bot: onServer } : url.startsWith("/api/bots?") || url === "/api/bots" ? { bots: [ledger, { ...ledger, id: "git", name: "Git", threadId: "g1", tasks: [{ threadId: "g1", title: "Notes", createdAt: 1 }] }], groups: [], sections: [], botQueuedMessages: {}, computerControl: {} } : {};
+    const body = url.startsWith("/api/bots/cloud%3Ascout") ? { bot: scout } : url.startsWith(`/api/bots/${SERVER}%3Ascout`) ? { bot: onServer } : url.startsWith("/api/bots?") || url === "/api/bots" ? { bots: [ledger, { ...ledger, id: "git", name: "Git", threadId: "g1", tasks: [{ threadId: "g1", title: "Notes", createdAt: 1 }] }], groups: [], sections: [], botQueuedMessages: {} } : {};
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   });
   window.ogb = { placesTogether: { openInPlace: async () => ({ ok: true }), open: vi.fn(async () => true) } } as never;

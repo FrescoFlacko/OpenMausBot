@@ -6,7 +6,7 @@
 type Args = Record<string, unknown>;
 
 /** Whether the call carries this argument. A blank string is how a model leaves an optional one out, so it must not
- * route the call to the member that needs it: a page sent with `app_id: ""` makes a page, it does not update one. */
+ * route the call to the member that needs it: a search sent with `thread_id: ""` searches, it does not read a message. */
 const given = (value: unknown) => value !== undefined && value !== null && (typeof value !== "string" || value.trim() !== "");
 
 function record(value: unknown): value is Args {
@@ -25,8 +25,6 @@ export const AGENTS_ACTION_TOOLS: Readonly<Record<string, AgentsActionTool>> = {
   delete_trigger: { members: ["manage_trigger"], member: () => "manage_trigger" },
   manage_room: { members: ["manage_room", "create_room"], member: (args) => args.action === "create" ? "create_room" : "manage_room" },
   session_search: { members: ["session_search", "session_read"], member: (args) => given(args.thread_id) || given(args.message_id) ? "session_read" : "session_search" },
-  show_widget: { members: ["show_widget", "update_widget"], member: (args) => given(args.widget_id) ? "update_widget" : "show_widget" },
-  show_html: { members: ["show_html", "update_html"], member: (args) => given(args.app_id) ? "update_html" : "show_html" },
   x_search: {
     members: ["x_search", "x_user_posts", "x_post", "x_profile"],
     member: (args) => args.action === "user_posts" ? "x_user_posts" : args.action === "post" ? "x_post" : args.action === "profile" ? "x_profile" : "x_search",
@@ -41,8 +39,8 @@ export interface AgentsAlias {
 }
 
 const as = (name: string, args: Args) => ({ name, arguments: args });
-/** An id the call must carry to mean an update. One left out or blank becomes `false`, which still reads as given, so
- * the update is refused for its type rather than quietly creating a page or widget instead. */
+/** An id the call must carry to mean its member. One left out or blank becomes `false`, which still reads as given, so
+ * the call is refused for its type rather than quietly running as the tool's other member. */
 const required = (args: Args, key: string): Args => ({ ...args, [key]: given(args[key]) ? args[key] : false });
 
 /** A tool's earlier name, answered as the tool it became, and read as that tool in a saved tool selection. */
@@ -66,8 +64,6 @@ export const AGENTS_TOOL_ALIASES: Readonly<Record<string, AgentsAlias>> = {
   },
   create_room: { tools: ["manage_room"], resolve: (args) => as("manage_room", { ...args, action: "create" }) },
   session_read: { tools: ["session_search"], resolve: (args) => as("session_search", required(required(args, "thread_id"), "message_id")) },
-  update_widget: { tools: ["show_widget"], resolve: (args) => as("show_widget", required(args, "widget_id")) },
-  update_html: { tools: ["show_html"], resolve: (args) => as("show_html", required(args, "app_id")) },
   x_user_posts: { tools: ["x_search"], resolve: (args) => as("x_search", { ...args, action: "user_posts" }) },
   x_post: { tools: ["x_search"], resolve: (args) => as("x_search", { ...args, action: "post" }) },
   x_profile: { tools: ["x_search"], resolve: (args) => as("x_search", { ...args, action: "profile" }) },

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
-  state: { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat", groups: [], bots: [] },
+  state: { settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat", groups: [], bots: [] },
   dispatched: [] as unknown[],
   wide: true,
 }));
@@ -12,7 +12,6 @@ vi.mock("@/state/store", async (original) => ({ ...await original<typeof import(
 vi.mock("@/state/store-ref", () => ({ useOptionalStoreRef: () => ({ dispatch: (action: unknown) => fixture.dispatched.push(action), state: () => fixture.state }) }));
 
 const { closeFilePreview } = await import("@/lib/file-preview");
-const { openAppPreview, closeAppPreview } = await import("@/lib/app-preview");
 const { AttachedFileChip } = await import("./AttachmentPreview");
 const { FilePreviewPanel } = await import("./FilePreviewPanel");
 const { ChatMarkdown } = await import("./ChatMarkdown");
@@ -27,13 +26,13 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: fixture.wide && query === "(min-width: 1280px)", addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("fetch", vi.fn(async () => new Response("# Observing plan\n\nBring a red flashlight.")));
-  fixture.state = { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat", groups: [], bots: [] };
+  fixture.state = { settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat", groups: [], bots: [] };
   fixture.dispatched.length = 0;
   fixture.wide = true;
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => {
-  await act(async () => { closeFilePreview(); closeAppPreview(); root.unmount(); });
+  await act(async () => { closeFilePreview(); root.unmount(); });
   host.remove();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window, "ogb");
@@ -66,7 +65,7 @@ describe("a file opened from the chat on a wide window", () => {
     expect(dialog()).toBeNull();
     expect(host.querySelector("main textarea")).not.toBeNull();
     expect(nameButton()).not.toBeNull();
-    expect(fixture.dispatched).toContainEqual({ type: "toggleComputer", open: false });
+    expect(fixture.dispatched).toContainEqual({ type: "toggleInspector", open: false });
   });
 
   it("keeps Save as its own button next to the name, and in the pane", async () => {
@@ -124,10 +123,10 @@ describe("a file opened from the chat on a wide window", () => {
     await render();
     await openFile();
     await render({ threadId: "t2" });
-    fixture.state = { ...fixture.state, computerOpen: true };
+    fixture.state = { ...fixture.state, inspectorOpen: true };
     await render({ threadId: "t2" });
     await render({ threadId: "t1" });
-    fixture.state = { ...fixture.state, computerOpen: false };
+    fixture.state = { ...fixture.state, inspectorOpen: false };
     await render({ threadId: "t1" });
     expect(pane()).toBeNull();
     await render({ threadId: "t2" });
@@ -139,10 +138,10 @@ describe("a file opened from the chat on a wide window", () => {
     await render();
     await openFile();
     await render({ threadId: "t2" });
-    fixture.state = { ...fixture.state, computerOpen: true };
+    fixture.state = { ...fixture.state, inspectorOpen: true };
     await render({ threadId: "t2" });
     await render({ threadId: "t1" });
-    fixture.state = { ...fixture.state, computerOpen: false };
+    fixture.state = { ...fixture.state, inspectorOpen: false };
     await render({ threadId: "t1" });
     await openFile();
     await act(async () => pane()!.querySelector<HTMLButtonElement>("button[aria-label='Close preview']")!.click());
@@ -182,9 +181,8 @@ describe("a file opened from the chat on a wide window", () => {
   it("gives way to another panel on that side", async () => {
     await render();
     await openFile();
-    await act(async () => openAppPreview({ url: "https://bright-bakery.netlify.app/", title: "Bright Bakery" }));
-    expect(pane()).toBeNull();
-    await act(async () => closeAppPreview());
+    fixture.state = { ...fixture.state, inspectorOpen: true };
+    await render();
     expect(pane()).toBeNull();
   });
 });

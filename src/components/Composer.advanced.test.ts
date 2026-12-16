@@ -1,21 +1,18 @@
 // @vitest-environment happy-dom
 // Advanced mode's composer on a wider screen: the field on its own line, then one quiet footer row with a + that holds
-// every tool, the model, chips only for what this conversation changes, and on the right Context, the mic and one round
-// button that calls, or sends while there is something to send.
+// every tool, the model, chips only for what this conversation changes, and on the right Context and, while there is
+// something to send, one round Send button.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group, InstanceInfo } from "@/state/store";
 import { restoreComposerDraft } from "@/lib/drafts";
-import { setCallMode } from "@/lib/call-mode";
 import { BOT_BUTTON, botButtonTone } from "@/lib/bot-button";
 
 const fixture = vi.hoisted(() => ({
   agentsMcp: true,
   dispatch: vi.fn(),
-  call: null as Record<string, unknown> | null,
-  groupCall: null as Record<string, unknown> | null,
   model: null as Record<string, unknown> | null,
   config: undefined as unknown,
   instances: null as InstanceInfo[] | null,
@@ -35,14 +32,6 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/cloud-guest", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/cloud-guest")>(), useReactor: () => "user" }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: vi.fn() }));
-vi.mock("./CallView", () => ({ CallButton: (props: Record<string, unknown>) => {
-  fixture.call = props;
-  return null;
-} }));
-vi.mock("./GroupCallView", () => ({ GroupCallButton: (props: Record<string, unknown>) => {
-  fixture.groupCall = props;
-  return null;
-} }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: (props: Record<string, unknown>) => {
   fixture.model = props;
   return createElement("span", { "data-test-model": true });
@@ -83,14 +72,6 @@ const type = (value: string) => {
   });
 };
 const sendButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
-/** This Mac app's own Show and tell bridge, as the Settings switch uses it. */
-function pointBridge(start: { available: boolean; enabled: boolean }) {
-  let now = { ...start, accessibility: true };
-  const bridge = { state: vi.fn(async () => now), set: vi.fn(async (enabled: boolean) => (now = { ...now, enabled })) };
-  vi.stubGlobal("ogb", { pointAndAsk: bridge });
-  return bridge;
-}
-const settle = async () => { for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
 
 function openPlus() {
   click(plus());
@@ -102,10 +83,7 @@ beforeEach(() => {
   fixture.config = undefined;
   fixture.instances = null;
   fixture.queued = null;
-  fixture.call = null;
-  fixture.groupCall = null;
   fixture.model = null;
-  setCallMode("turns");
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
   for (const id of [`bot:${bot.id}:${bot.threadId}`, `group:${room.id}:${room.threadId}`]) restoreComposerDraft(id, { text: "", attachments: [] });
@@ -136,7 +114,7 @@ describe("the Advanced composer in a bot chat", () => {
     expect(classes(".mention-editor")).toContain("basis-full");
   });
 
-  it("keeps the footer calm: a quiet +, the model, Context, and one call button with no chevron of its own", () => {
+  it("keeps the footer calm: a quiet +, the model and Context", () => {
     render({ bot });
     const tools = container.querySelector("[data-composer-tools]")!;
     expect(tools.querySelector("[data-composer-plus]")).not.toBeNull();
@@ -150,29 +128,14 @@ describe("the Advanced composer in a bot chat", () => {
     expect(tools.querySelector("[data-test-model]")).not.toBeNull();
     expect(fixture.model).toMatchObject({ bot: { id: "atlas" }, threadId: "atlas-thread", quiet: true });
     expect(container.querySelector("[data-composer-context]")).not.toBeNull();
-    expect(fixture.call).toMatchObject({ bot: { id: "atlas" }, placement: "composer", modeMenu: false });
-    expect(fixture.call?.fill).toBeUndefined();
   });
 
-  it("holds attach, Work until done, where it works, the approval level and the call mode in the +", () => {
+  it("holds attach, Work until done, where it works and the approval level in the +", () => {
     render({ bot });
     openPlus();
-    expect(keys()).toEqual(["attach", "goal", "place", "approval", "call:turns", "call:live"]);
+    expect(keys()).toEqual(["attach", "goal", "place", "approval"]);
     expect(item("approval")!.textContent).toContain("Before Atlas acts");
     expect(item("place")!.textContent).toContain("Works on");
-  });
-
-  it("holds Show and tell after Work until done on this Mac's own app, shown as on while it is, and choosing it then turns it off", async () => {
-    const bridge = pointBridge({ available: true, enabled: true });
-    render({ bot });
-    await settle();
-    openPlus();
-    expect(keys()).toEqual(["attach", "goal", "show-and-tell", "place", "approval", "call:turns", "call:live"]);
-    expect(item("show-and-tell")!.className).toContain("bg-menu-active");
-    click(item("show-and-tell"));
-    await settle();
-    expect(bridge.set).toHaveBeenCalledWith(false);
-    expect(container.querySelector("[data-show-and-tell-hint]")).toBeNull();
   });
 
   it("attaches through the file picker", () => {
@@ -226,25 +189,20 @@ describe("the Advanced composer in a bot chat", () => {
     expect(container.querySelector('[data-testid="place-chip"]')?.getAttribute("aria-label")).toContain("Browser");
   });
 
-  it("swaps the call button for Send while there is something to send, in the bot's colour, and drops the call modes", () => {
+  it("shows Send only while there is something to send, in the bot's colour", () => {
     render({ bot });
     expect(sendButton()).toBeNull();
-    fixture.call = null;
     type("hello");
-    expect(fixture.call).toBeNull();
     const send = sendButton()!;
     expect(send.className.split(" ")).toContain("size-8");
     const tone = botButtonTone("purple");
     expect(send.style.getPropertyValue("--bot-button")).toBe(tone.fill);
-    openPlus();
-    expect(keys().some((key) => key?.startsWith("call:"))).toBe(false);
   });
 
-  it("keeps Stop and the call button while the bot works, with a queued message waiting to send", () => {
+  it("keeps Stop while the bot works, with a queued message waiting to send", () => {
     restoreComposerDraft(`bot:${bot.id}:${bot.threadId}`, { text: "and also this", attachments: [] });
     render({ bot: { ...bot, busy: true } });
     expect(container.querySelector('button[aria-label="Stop this turn"]')).not.toBeNull();
-    expect(fixture.call).toMatchObject({ placement: "composer", modeMenu: false });
   });
 
   it("stops and sends a queued image when the working engine cannot steer images", () => {
@@ -290,7 +248,6 @@ describe("the Advanced composer in a room", () => {
   it("offers Finish together in the +, shows no model, and keeps the room's accent Send", () => {
     render({ group: room, members: [bot, peer] });
     expect(container.querySelector("[data-test-model]")).toBeNull();
-    expect(fixture.groupCall).toBeNull();
     openPlus();
     expect(keys()).toEqual(["attach", "goal"]);
     expect(item("goal")!.textContent).toBe("Finish together");

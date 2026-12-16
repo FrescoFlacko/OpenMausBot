@@ -2,7 +2,7 @@
 // packaged app ships no node_modules. Entry points keep their exact relative
 // paths under dist-server, where the server locates each proxy by path.
 import { build } from "esbuild";
-import { copyFileSync, cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { shipAboutDocs } from "../server/self-help.ts";
@@ -201,9 +201,6 @@ if (existsSync(join(root, "enterprise", "server", "index.ts"))) {
 // The packaged desktop and the container launcher run this bootstrap to turn on Node's compile cache.
 // Copied, not bundled: esbuild would inline index.js into it.
 copyFileSync(join(root, "scripts", "desktop-server-entry.mjs"), join(outdir, "desktop-entry.mjs"));
-
-// The starter apps' pages (server/local-apps/starters.ts), read from local-apps/starters/ beside the bundle.
-cpSync(join(server, "local-apps", "starters"), join(outdir, "local-apps", "starters"), { recursive: true });
 
 // The docs pages app_settings about answers from (server/self-help.ts), read from docs/ beside the bundle.
 shipAboutDocs(readFileSync(join(root, "skills", "openmausbot-docs", "SKILL.md"), "utf8"), join(root, "docs"), join(outdir, "docs"));

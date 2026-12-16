@@ -129,7 +129,7 @@ async function switchTo(id: string) {
   return { first, mounted: mounted.length, again, chat, commits: commitsSince(commits), byName: countBy(mounted, (entry) => entry.component) };
 }
 
-const HOVER_ONLY = ["ReplyAction", "CopyButton", "ReactAction", "SpeakButton", "SmilePlus", "Reply", "Copy", "ReactionChips", "AttachmentGallery"];
+const HOVER_ONLY = ["ReplyAction", "CopyButton", "ReactAction", "SmilePlus", "Reply", "Copy", "ReactionChips", "AttachmentGallery"];
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-mid="${id}"] [${MESSAGE_ROW}]`)!;
 const tray = (id: string) => row(id).querySelector<HTMLElement>('[data-testid="message-actions"]')!;
 const more = (id: string) => tray(id).querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;

@@ -10,7 +10,7 @@ export { SNAPSHOT_TAIL } from "./first-snapshot";
 
 type ThreadPage = { messages: Message[]; hasMore?: boolean; activeLeafId?: string | null };
 type Hydrate = Extract<Action, { type: "hydrate" }>;
-export type ChatSnapshot = { bots: Bot[]; groups?: Group[]; sections?: string[]; departmentMeta?: DepartmentMetaSnapshot; computerControl?: Hydrate["computerControl"]; botQueuedMessages?: Hydrate["botQueuedMessages"] };
+export type ChatSnapshot = { bots: Bot[]; groups?: Group[]; sections?: string[]; departmentMeta?: DepartmentMetaSnapshot; botQueuedMessages?: Hydrate["botQueuedMessages"] };
 type Read = <T>(path: string) => Promise<T>;
 
 /**

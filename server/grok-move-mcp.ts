@@ -11,7 +11,6 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
-import { JSX_PAGE_MODULES } from "../shared/app-frame/jsx-page.ts";
 import { APP_LIMITS, oneLine } from "../shared/app.ts";
 import { GROK_EXPORT_FORMAT, GrokImportError, grokExportDocument, parseGrokExport, type GrokBot } from "../shared/grok-import.ts";
 import type { LinkManifest, LinkToolResult } from "../shared/grok-link.ts";
@@ -19,7 +18,6 @@ import { holdsCredential } from "../shared/redact.ts";
 import { skillFilePathProblem, skillFileText, type SkillFileRefusal } from "../shared/skill-files.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { productName } from "./brand.ts";
-import { compileJsxPage } from "./jsx-compile.ts";
 import { clean } from "./records-block.ts";
 
 export const MOVE_MAX_DOCUMENTS = 100;
@@ -223,7 +221,7 @@ const tools = (app = productName()) => [
   },
   {
     name: "send_page",
-    description: `Send one of a Bot's pages (a canvas or a document) to ${app}, after that Bot's send_export. Your pages are in your user store: a canvas is /cursor/stores/user/canvases/<id>/source.canvas.tsx beside canvas.json, which has its title and, as \`contributors\`, the ids of the Bots that made it; a document is /cursor/stores/user/documents/<id>/source.md. Send every page of every Bot you move, one page per call, to the Bot whose id is in \`contributors\`. \`bot\` is that Bot's name exactly as in its send_export document. \`title\` is the page's title. \`page\` is the page rewritten by you as one ${app} page file, because ${app} cannot run grok/canvas: one React component file with \`export default\` of the page's component, styled with Tailwind classes, with every value the page shows written inline in the file, as your canvas has it. It may import only ${JSX_PAGE_MODULES.join(", ")}. \`mausbot\` gives Chart (\`<Chart option={...} height={320} />\`, an ECharts option), useTheme (returns "light" or "dark"), send, open and setContext. It cannot fetch, and it must not import grok/canvas: write each Page, Section, Text, Metrics, Columns, table and chart as plain elements and Chart. Keep the same content, numbers and order. Rewrite a document as a page that shows its text. \`source\` is the original file (the tsx or the markdown) as it is, kept beside the page. Never include passwords, API keys or tokens: a page that has one is refused. A page that does not compile is refused with the line: fix it and send it again. A page sent again under the same title replaces the earlier one.`,
+    description: `Send one of a Bot's pages (a canvas or a document) to ${app}, after that Bot's send_export. Your pages are in your user store: a canvas is /cursor/stores/user/canvases/<id>/source.canvas.tsx beside canvas.json, which has its title and, as \`contributors\`, the ids of the Bots that made it; a document is /cursor/stores/user/documents/<id>/source.md. Send every page of every Bot you move, one page per call, to the Bot whose id is in \`contributors\`. \`bot\` is that Bot's name exactly as in its send_export document. \`title\` is the page's title. \`page\` is the page rewritten by you as one ${app} page file, because ${app} cannot run grok/canvas: one React component file with \`export default\` of the page's component, styled with Tailwind classes, with every value the page shows written inline in the file, as your canvas has it. It must not import grok/canvas: write each Page, Section, Text, Metrics, Columns, table and chart as plain elements. Keep the same content, numbers and order. Rewrite a document as a page that shows its text. \`source\` is the original file (the tsx or the markdown) as it is, kept beside the page. Never include passwords, API keys or tokens: a page that has one is refused. A page sent again under the same title replaces the earlier one.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -350,11 +348,9 @@ function sendPage(args: unknown, inbox: MoveInbox, now: number): ToolResult {
   if (source && Buffer.byteLength(source) > MOVE_PAGE_MAX_BYTES) return refused(`${NOTHING_SAVED}\`source\` is larger than ${megabytes(MOVE_PAGE_MAX_BYTES)}. Send the page again without \`source\`.`);
   if (holdsCredential(page) || holdsCredential(source ?? "")) return refused(`${NOTHING_SAVED}the page has a key or password in it. Take it out and send the page again.`);
   if (!/\bexport\s+default\b/.test(page)) return refused(`${NOTHING_SAVED}\`page\` needs \`export default\` of the page's component.`);
-  const compiled = compileJsxPage(page);
-  if (!compiled.ok) return refused(`${NOTHING_SAVED}${compiled.error.replace(/^jsx: /, "`page`: ")}`);
   if (!inbox.addAsset({ kind: "page", at: now, bot, title, page, ...(source ? { source } : {}) })) return full();
   const app = productName();
-  return said(`Arrived in ${app}: the page "${title}" for ${bot}. The person imports it in ${app}, under Settings → Import & export, and it opens in ${bot}'s Library.`);
+  return said(`Arrived in ${app}: the page "${title}" for ${bot}. The person imports it in ${app}, under Settings → Import & export, and it is saved in ${bot}'s folder.`);
 }
 
 const FILE_REFUSALS: Partial<Record<SkillFileRefusal, string>> = {

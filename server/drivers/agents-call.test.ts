@@ -11,7 +11,6 @@ function context(overrides: Partial<ToolCallContext> = {}): ToolCallContext {
     botId: "bot-voice",
     threadId: "thread-voice",
     externalRuntime: false,
-    sharedComputers: false,
     client: {
       api: async () => ({}),
       apiResponse: async () => ({ ok: true, status: 200, body: {} }),
@@ -19,64 +18,6 @@ function context(overrides: Partial<ToolCallContext> = {}): ToolCallContext {
     ...overrides,
   };
 }
-
-describe("send_voice_note", () => {
-  it("refuses a missing or blank note with the shape a retry needs", async () => {
-    for (const args of [{}, { text: "   " }]) {
-      const result = await callTool("send_voice_note", args, context());
-      expect(result.isError, JSON.stringify(args)).toBe(true);
-      expect(result.text).toContain("send_voice_note needs text");
-    }
-    expect(await callTool("send_voice_note", { text: "" }, context())).toEqual({ text: "send_voice_note was not run: text must not be empty. Fix these and call it again.", isError: true });
-  });
-
-  it("refuses a note over 1000 characters and reports the length", async () => {
-    const result = await callTool("send_voice_note", { text: "a".repeat(1001) }, context());
-    expect(result.isError).toBe(true);
-    expect(result.text).toContain("1000 characters");
-    expect(result.text).toContain("1001");
-  });
-
-  it("posts the trimmed verbatim note to the harness route", async () => {
-    const calls: Array<{ path: string; body: any }> = [];
-    const result = await callTool("send_voice_note", { text: "  Ship it.  " }, context({
-      client: {
-        api: async (path, init) => {
-          calls.push({ path, body: JSON.parse(String(init?.body)) });
-          return { attached: true, file: "0f3c.mp3" };
-        },
-        apiResponse: async () => ({ ok: true, status: 200, body: {} }),
-      },
-    }));
-    expect(result.isError).toBeFalsy();
-    expect(result.text).toContain("Voice note recorded");
-    expect(calls).toEqual([
-      { path: "/api/internal/voice-note", body: { fromBotId: "bot-voice", fromThreadId: "thread-voice", text: "Ship it." } },
-    ]);
-  });
-
-  it("never says recorded when the harness answers without naming the saved audio", async () => {
-    for (const answer of [{}, { ok: true }, { attached: true }, { attached: false, file: "0f3c.mp3" }, { attached: true, file: "" }]) {
-      const result = await callTool("send_voice_note", { text: "Hi there, here is your voice note." }, context({
-        client: { api: async () => answer, apiResponse: async () => ({ ok: true, status: 200, body: answer }) },
-      }));
-      expect(result.isError, JSON.stringify(answer)).toBe(true);
-      expect(result.text).toMatch(/^Voice note not sent: /);
-      expect(result.text).not.toContain("Voice note recorded");
-    }
-  });
-
-  it("surfaces missing voice setup as a tool error, never a thrown turn", async () => {
-    const result = await callTool("send_voice_note", { text: "Hello" }, context({
-      client: {
-        api: async () => { throw new Error("Pick a voice in the agent profile."); },
-        apiResponse: async () => ({ ok: false, status: 409, body: { error: "Pick a voice in the agent profile." } }),
-      },
-    }));
-    expect(result.isError).toBe(true);
-    expect(result.text).toContain("Pick a voice in the agent profile.");
-  });
-});
 
 describe("create_bot", () => {
   it("passes a working folder through to the internal create route", async () => {
@@ -334,13 +275,13 @@ describe("propose_profile", () => {
     });
     const result = await callTool("propose_profile", { description: "Calmer replies.", notifications: "on" }, ctx);
     expect(result.isError).toBe(true);
-    expect(result.text).toContain("propose_profile notifications and speakReplies must be true or false.");
+    expect(result.text).toContain("propose_profile notifications must be true or false.");
     expect(calls).toEqual([]);
   });
 
-  it("passes boolean toggles through with the other fields", async () => {
+  it("passes the notifications toggle through with the other fields", async () => {
     const calls: Array<{ path: string; body: any }> = [];
-    const result = await callTool("propose_profile", { description: "Calmer replies.", notifications: false, speakReplies: true, reason: "Use calmer replies." }, context({
+    const result = await callTool("propose_profile", { description: "Calmer replies.", notifications: false, reason: "Use calmer replies." }, context({
       client: {
         api: async (path, init) => {
           calls.push({ path, body: JSON.parse(String(init?.body)) });
@@ -356,7 +297,7 @@ describe("propose_profile", () => {
         body: {
           fromBotId: "bot-voice",
           fromThreadId: "thread-voice",
-          changes: { description: "Calmer replies.", notifications: false, speakReplies: true },
+          changes: { description: "Calmer replies.", notifications: false },
           reason: "Use calmer replies.",
         },
       },
@@ -748,19 +689,6 @@ describe("X research tools", () => {
   });
 });
 
-describe("page tools", () => {
-  it("send the tool's arguments to their internal routes and hand back the sentence, or the refusal as an error", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
-    const answers = [{ ok: true, status: 200, body: { ok: true, text: "Published “Bake sale” at https://abcdefghijklmnopqrstuvwxyz.mausbot.page/" } },
-      { ok: false, status: 402, body: { error: "You’ve used your 5 free pages. MausBot Cloud gives you more, and pages without the badge." } }];
-    const client = { api: async () => ({}), apiResponse: async (path: string, init?: RequestInit) => { calls.push({ path, body: JSON.parse(String(init?.body)) }); return answers.shift()!; } };
-    expect(await callTool("publish_page", { path: "site", title: "Bake sale" }, context({ client }))).toEqual({ text: "Published “Bake sale” at https://abcdefghijklmnopqrstuvwxyz.mausbot.page/" });
-    expect(await callTool("unpublish_page", { page_id: "abcdefghijklmnopqrstuvwxyz" }, context({ client })))
-      .toEqual({ text: "You’ve used your 5 free pages. MausBot Cloud gives you more, and pages without the badge.", isError: true });
-    expect(calls).toEqual([{ path: "/api/internal/pages/publish", body: { path: "site", title: "Bake sale" } },
-      { path: "/api/internal/pages/unpublish", body: { page_id: "abcdefghijklmnopqrstuvwxyz" } }]);
-  });
-});
 describe("coordinate_bots", () => {
   const BASE = { bot_ids: ["bot-scout"], message: "Review the draft." };
 
@@ -990,21 +918,6 @@ describe("blank optional arguments", () => {
     expect(result.text).toContain("team memory");
   });
 
-  it("drops a blank jsx from show_html, so the html page is shown", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
-    const result = await callTool("show_html", { html: "<p>hi</p>", jsx: "", title: "Hi" }, context({
-      client: {
-        api: async () => ({}),
-        apiResponse: async (path, init) => {
-          calls.push({ path, body: JSON.parse(String(init?.body)) });
-          return { ok: true, status: 201, body: { messageId: "m9" } };
-        },
-      },
-    }));
-    expect(result).toEqual({ text: "Shown as app m9. To change it, call show_html again with app_id \"m9\"." });
-    expect(calls).toEqual([{ path: "/api/internal/options-card", body: { tool: "show_html", html: "<p>hi</p>", title: "Hi" } }]);
-  });
-
   it("keeps a blank manage_room bulletin, which clears the bulletin", async () => {
     const calls: Array<{ path: string; body: any }> = [];
     const result = await callTool("manage_room", { action: "set_bulletin", room_id: "room-1", bulletin: "" }, context({
@@ -1020,34 +933,6 @@ describe("blank optional arguments", () => {
     expect(calls).toEqual([
       { path: "/api/internal/manage-room", body: { fromBotId: "bot-voice", fromThreadId: "thread-voice", roomId: "room-1", action: "set_bulletin", bulletin: "" } },
     ]);
-  });
-});
-
-describe("reset_cloud_computer", () => {
-  it("posts the why, and for a Chief the bot it names, and returns the route's text or refusal", async () => {
-    const calls: Array<{ path: string; method?: string; body: unknown }> = [];
-    const reply = (ok: boolean) => context({
-      client: {
-        api: async () => ({}),
-        apiResponse: async (path, init) => {
-          calls.push({ path, method: init?.method, body: JSON.parse(String(init?.body)) });
-          return ok ? { ok: true, status: 200, body: { text: "Your cloud computer is being reset." } } : { ok: false, status: 403, body: { error: "not yours" } };
-        },
-      },
-    });
-    expect(await callTool("reset_cloud_computer", { why: "Stuck starting." }, reply(true))).toEqual({ text: "Your cloud computer is being reset." });
-    expect(await callTool("reset_cloud_computer", { why: "Stuck.", for_bot_id: " bot-b " }, reply(false))).toEqual({ text: "not yours", isError: true });
-    expect(calls).toEqual([
-      { path: "/api/internal/cloud-computer/reset", method: "POST", body: { why: "Stuck starting." } },
-      { path: "/api/internal/cloud-computer/reset", method: "POST", body: { why: "Stuck.", targetBotId: "bot-b" } },
-    ]);
-  });
-
-  it("is mounted only where a cloud computer can be had, and names another bot only for a Chief", () => {
-    const tool = (env: Record<string, string>) => availableTools(catalogProfileFromEnv(env)).find((entry) => entry.name === "reset_cloud_computer");
-    expect(tool({})).toBeUndefined();
-    expect(Object.keys(tool({ OMB_MEETINGS: "1" })?.inputSchema.properties ?? {})).toEqual(["why"]);
-    expect(Object.keys(tool({ OMB_MEETINGS: "1", OMB_CHIEF_OF_STAFF: "1" })?.inputSchema.properties ?? {})).toEqual(["why", "for_bot_id"]);
   });
 });
 

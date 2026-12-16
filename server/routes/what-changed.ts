@@ -10,7 +10,7 @@ import { formatChangePage, TEXT_CHANGES_MAX_SENTENCES } from "../../shared/text-
 import { decodeAttachmentAttribute } from "../../src/lib/composer-attachments.ts";
 import { keptOriginal, keptOriginalsDir } from "../attachment-originals.ts";
 import { boxUploadsDir } from "../bot-box/plan.ts";
-import { botFileSource, canonicalRoots, containedBy, PageBundleError, readContained } from "../pages/bundle.ts";
+import { botFileSource, BotFileError, canonicalRoots, containedBy, readContained } from "../bot-folder-read.ts";
 import { compareInWorker, type WorkerComparison } from "../text-changes-worker.ts";
 import type { HelperToolContext } from "./helper-tools.ts";
 import { PASS } from "./table.ts";
@@ -72,11 +72,11 @@ async function locate(ctx: Context, deps: WhatChangedDeps, file: string, origina
   }
   try {
     const target = await botFileSource(file, ctx.folders);
-    const { roots, vmWorkspace } = await ctx.folders();
-    const root = (await canonicalRoots(vmWorkspace ? [vmWorkspace, ...roots] : roots)).find((each) => containedBy(each, target));
+    const { roots } = await ctx.folders();
+    const root = (await canonicalRoots(roots)).find((each) => containedBy(each, target));
     return root ? { target, root } : { error: WHAT_CHANGED_MESSAGES.outside, status: 403 };
   } catch (error) {
-    if (!(error instanceof PageBundleError)) throw error;
+    if (!(error instanceof BotFileError)) throw error;
     return error.status === 403 ? { error: WHAT_CHANGED_MESSAGES.outside, status: 403 } : missing(file);
   }
 }

@@ -16,7 +16,7 @@ const fixture = vi.hoisted(() => ({
 }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
-  useStore: () => ({ state: { instances: fixture.instances, bots: fixture.bots, modelVariantSessions: {}, config: {}, settingsOpen: false, computerOpen: false }, dispatch: fixture.dispatch }),
+  useStore: () => ({ state: { instances: fixture.instances, bots: fixture.bots, modelVariantSessions: {}, config: {}, settingsOpen: false }, dispatch: fixture.dispatch }),
 }));
 vi.mock("@/state/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/state/api")>()), api: fixture.api }));
 vi.mock("@/lib/limit-resets", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/limit-resets")>()), useEngineLimits: () => fixture.limits as never, loadLimits: async () => {} }));

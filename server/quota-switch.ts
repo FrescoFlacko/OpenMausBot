@@ -11,7 +11,7 @@ import type { Coordinator } from "./coordinator.ts";
 import { readyToRun, selectDefaultModelSelection, type SelectableInstance } from "./default-model-selection.ts";
 import { classifyError } from "./drivers/retry.ts";
 import { PROBE_TIMEOUT_MS } from "./engine-install.ts";
-import { spokenLineFields } from "./live-call-record.ts";
+import { spokenLineFields } from "./steer-queue.ts";
 import type { WorkOrigin } from "./peer-provenance.ts";
 import type { BotRecord, Message, Store, TaskRecord } from "./store.ts";
 import { nothingRan, type TurnStops } from "./turn-outcome.ts";

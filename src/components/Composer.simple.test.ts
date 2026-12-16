@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
 // Simple mode's composer: one pill with a round + (attach, and Work until done or Finish together), a chip for a
-// mode only while this conversation turns it on, and one round button in the bot's tone that calls, sends or stops.
+// mode only while this conversation turns it on, and one round button in the bot's tone that sends or stops.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
 import { restoreComposerDraft } from "@/lib/drafts";
-import { setCallMode } from "@/lib/call-mode";
-import { userBubbleTone } from "@/lib/user-bubble-tone";
 import { BOT_BUTTON, botButtonTone } from "@/lib/bot-button";
 
 const fixture = vi.hoisted(() => ({
@@ -16,16 +14,13 @@ const fixture = vi.hoisted(() => ({
   admin: true,
   agentsMcp: true,
   dispatch: vi.fn(),
-  call: null as Record<string, unknown> | null,
-  groupCall: null as Record<string, unknown> | null,
-  liveCall: null as unknown,
   config: undefined as unknown,
 }));
 const ENGINE = "claude-3f0c2b1e-9d1a-4c55-8a51-0a3a6f1e2b7c";
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
-    state: { ...original.initialState, config: fixture.config ?? original.initialState.config, bots: [bot, peer], liveCall: fixture.liveCall, instances: [{
+    state: { ...original.initialState, config: fixture.config ?? original.initialState.config, bots: [bot, peer], instances: [{
       instanceId: ENGINE, driverKind: "claudeAgent", displayName: "Claude", capabilities: { agentsMcp: fixture.agentsMcp },
     }] },
     dispatch: fixture.dispatch,
@@ -35,14 +30,6 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/cloud-guest", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/cloud-guest")>(), useReactor: () => "user" }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
-vi.mock("./CallView", () => ({ CallButton: (props: Record<string, unknown>) => {
-  fixture.call = props;
-  return null;
-} }));
-vi.mock("./GroupCallView", () => ({ GroupCallButton: (props: Record<string, unknown>) => {
-  fixture.groupCall = props;
-  return null;
-} }));
 
 import { Composer } from "./Composer";
 
@@ -80,15 +67,6 @@ function expectBotButton(button: HTMLElement | null, color: Bot["color"]) {
 }
 const sendButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
-/** This Mac app's own Show and tell bridge, as the Settings switch uses it. */
-function pointBridge(start: { available: boolean; enabled: boolean }) {
-  let now = { ...start, accessibility: true };
-  const bridge = { state: vi.fn(async () => now), set: vi.fn(async (enabled: boolean) => (now = { ...now, enabled })) };
-  vi.stubGlobal("ogb", { pointAndAsk: bridge });
-  return bridge;
-}
-const settle = async () => { for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
-
 function openPlus() {
   click(plus());
   expect(menu()).not.toBeNull();
@@ -98,11 +76,7 @@ beforeEach(() => {
   fixture.advanced = false;
   fixture.admin = true;
   fixture.agentsMcp = true;
-  fixture.liveCall = null;
   fixture.config = undefined;
-  setCallMode("turns");
-  fixture.call = null;
-  fixture.groupCall = null;
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
   for (const id of [`bot:${bot.id}:${bot.threadId}`, `group:${room.id}:${room.threadId}`]) restoreComposerDraft(id, { text: "", attachments: [] });
@@ -120,34 +94,7 @@ afterEach(() => {
 });
 
 describe("the Simple composer in a bot chat", () => {
-  it("offers Show and tell where Work until done is, on this Mac's own app: it turns Show and tell on for this bot and shows the gesture once", async () => {
-    const bridge = pointBridge({ available: true, enabled: false });
-    render({ bot });
-    await settle();
-    openPlus();
-    expect([...menu()!.querySelectorAll("[data-menu-key]")].map((row) => row.textContent)).toEqual(["Attach files", "Work until done", "Show and tell⌃⌥"]);
-    expect(item("show-and-tell")!.querySelector("kbd")?.textContent).toBe("⌃⌥");
-    click(item("show-and-tell"));
-    await settle();
-    expect(bridge.set).toHaveBeenCalledWith(true);
-    expect(localStorage.getItem("openmausbot.pointBot.v1")).toBe(bot.id);
-    expect(container.querySelector("[data-show-and-tell-hint]")?.textContent).toBe("Hold ⌃⌥ and point at anything");
-    expect(document.body.querySelector("[role=dialog]")).toBeNull();
-  });
-
-  it("leaves Show and tell out where it cannot run, and in a room", async () => {
-    pointBridge({ available: false, enabled: false });
-    render({ bot });
-    await settle();
-    openPlus();
-    expect(item("show-and-tell")).toBeNull();
-    pointBridge({ available: true, enabled: true });
-    render({ group: room, members: [bot, peer] });
-    await settle();
-    expect(item("show-and-tell")).toBeNull();
-  });
-
-  it("is one pill: a round + with two rows, the field, and one round button in the bot's tone", () => {
+  it("is one pill: a round + with two rows and the field", () => {
     render({ bot });
     expect(plus()?.getAttribute("aria-label")).toBe("Add");
     const pill = container.querySelector('[data-tour="composer"]')!.className.split(" ");
@@ -161,8 +108,6 @@ describe("the Simple composer in a bot chat", () => {
     expect(container.querySelector('button[aria-label="Attach a file"]')).toBeNull();
     expect(container.querySelector("[data-goal-chip]")).toBeNull();
     expect(container.querySelector("[data-approval-chip]")).toBeNull();
-    const tone = userBubbleTone("purple");
-    expect(fixture.call).toMatchObject({ bot: { id: "atlas" }, placement: "composer", fill: tone.background, ink: tone.ink });
     openPlus();
     expect([...menu()!.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"))).toEqual(["attach", "goal"]);
     expect([...menu()!.querySelectorAll("[data-menu-key]")].map((row) => row.textContent)).toEqual(["Attach files", "Work until done"]);
@@ -246,27 +191,23 @@ describe("the Simple composer in a bot chat", () => {
     expect(send.className.split(" ")).toContain("size-7");
     expectBotButton(send, "purple");
     expect(send.className).not.toMatch(/\bbg-accent\b|brightness/);
-    expect(fixture.call).toBeNull();
     render({ bot: { ...bot, color: "yellow" } });
     expectBotButton(sendButton(), "yellow");
   });
 
-  it("keeps Call beside Stop while the bot works, including while typing", () => {
+  it("keeps Stop while the bot works, including while typing", () => {
     const busy = { ...bot, busy: true };
     render({ bot: busy });
     const slot = container.querySelector<HTMLButtonElement>('[data-composer-stop="slot"]')!;
     expect(slot.getAttribute("aria-label")).toBe("Stop this turn");
     expectBotButton(slot, "purple");
-    expect(fixture.call).toMatchObject({ bot: { id: "atlas" }, placement: "composer" });
     click(slot);
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interrupt", botId: "atlas", threadId: "atlas-thread" });
 
     restoreComposerDraft(`bot:${bot.id}:${bot.threadId}`, { text: "and also this", attachments: [] });
-    fixture.call = null;
     render({ bot: busy });
     expect(container.querySelector('[data-composer-stop="beside"]')).not.toBeNull();
     expect(container.querySelector('[data-composer-stop="slot"]')).toBeNull();
-    expect(fixture.call).toMatchObject({ bot: { id: "atlas" }, placement: "composer" });
   });
 
   it("shows the approval level as a chip only while this conversation overrides the bot, in the panel's words", () => {
@@ -317,7 +258,6 @@ describe("the Simple composer in a group chat", () => {
     render({ group: room, members: [bot, peer] });
     expect(container.querySelector("[data-goal-chip]")).toBeNull();
     expect(container.querySelector("textarea")!.getAttribute("placeholder")).toBe("Message Launch planning");
-    expect(fixture.groupCall).toMatchObject({ group: { id: "room" }, placement: "composer", fill: "var(--color-accent)", ink: "var(--color-accent-ink)" });
     restoreComposerDraft(`group:${room.id}:${room.threadId}`, { text: "hello room", attachments: [] });
     render({ group: room, members: [bot, peer] });
     const send = sendButton()!;
@@ -345,11 +285,10 @@ describe("the Simple composer in a group chat", () => {
 });
 
 describe("the Simple composer beside Advanced", () => {
-  it("keeps Advanced's footer and its quiet + out of the pill, and the call button's own mode menu", () => {
+  it("keeps Advanced's footer and its quiet + out of the pill", () => {
     render({ bot });
     expect(container.querySelector("[data-composer-tools]")).toBeNull();
     expect(container.querySelector(".mention-editor")!.className.split(" ")).not.toContain("basis-full");
-    expect(fixture.call?.modeMenu).toBe(true);
   });
 
   it("never stacks the field over its buttons, however long the message", () => {
@@ -364,23 +303,21 @@ describe("the Simple composer beside Advanced", () => {
   });
 });
 
-it.each([false, true])("keeps Call for a shared viewer without Stop permission (waiting for teammates: %s)", waiting => {
+it.each([false, true])("has no Stop for a shared viewer without Stop permission (waiting for teammates: %s)", waiting => {
   fixture.admin = false;
   fixture.config = { team: true };
   const shared: Bot = { ...bot, tasks: [{ threadId: bot.threadId, title: "Shared", createdAt: 1, busy: !waiting, waitingForTeammates: waiting, askedBy: { id: "other-person", name: "Other person" } }] };
   restoreComposerDraft(`bot:${bot.id}:${bot.threadId}`, { text: "Follow-up from another viewer", attachments: [] });
   render({ bot: shared });
   expect(container.querySelector('[aria-label="Stop this turn"]')).toBeNull();
-  expect(fixture.call).toMatchObject({ bot: { id: "atlas" }, placement: "composer" });
 });
 
-it("a My Cloud bot open in place has no call here, and a file dropped on it says where files go instead of uploading", async () => {
+it("a file dropped on a My Cloud bot open in place says where files go instead of uploading", async () => {
   const placed: Bot = { ...bot, id: "cloud:atlas", threadId: "cloud:atlas-thread" };
   restoreComposerDraft(`bot:${placed.id}:${placed.threadId}`, { text: "", attachments: [] });
   const uploads = vi.fn(async () => new Response("{}"));
   vi.stubGlobal("fetch", uploads);
   render({ bot: placed });
-  expect(fixture.call).toBeNull();
   const field = container.querySelector("textarea")!;
   const file = new File(["png"], "flat.png", { type: "image/png" });
   const paste = new Event("paste", { bubbles: true, cancelable: true });

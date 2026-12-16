@@ -44,7 +44,7 @@ describe("header values the box's gates send", () => {
   });
 
   it("a saved key is trimmed on save; an MCP header that still cannot be sent is refused on save and read as it is", () => {
-    expect(parseConfigPatch({ openai: { key: `${KEY}\n` }, tts: { key: `  ${KEY}` } })).toMatchObject({ openai: { key: KEY }, tts: { key: KEY } });
+    expect(parseConfigPatch({ openai: { key: `${KEY}\n` } })).toMatchObject({ openai: { key: KEY } });
     const remote = (authorization: string) => ({ type: "http", url: "https://mcp.example.com/mcp", headers: { authorization } });
     expect(parseMcpServerMutation("docs", remote(NEWLINE))).toMatchObject({ ok: true, server: { headers: { authorization: `Bearer ${KEY}` } } });
     const refused = parseMcpServerMutation("docs", remote(CURLY));

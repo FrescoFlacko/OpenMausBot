@@ -7,7 +7,6 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { botThreadLimitText, defaultBotThreads, maxConcurrentBotThreads, maxConcurrentChildThreads } from "./bot-thread-limits.ts";
 import type { JsonValue } from "./schema.ts";
-import { imageSlots } from "./image-generation.ts";
 
 import { cacheUntilConfigChanges,
   changedInstanceIds,
@@ -17,7 +16,6 @@ import { cacheUntilConfigChanges,
   ensureDirs,
   instanceConfigs,
   isValidSshAlias,
-  loadBrowserProfileIdAliases,
   loadConfig,
   localVmIdleTimeoutMinutes,
   localVmMaxInstances,
@@ -34,16 +32,10 @@ import { cacheUntilConfigChanges,
   saveConfig,
   skillAuthoringEnabled,
   sharedComputersEnabled,
-  builtInBrowserEnabled,
-  browserProfilePartitionId,
-  browserProfilePartitionTarget,
-  browserProfileReplacementConflict,
-  browserProfileRoutingConflict,
   stripControlPlaneEnv,
   stripWorkspaceCredentialEnv,
   syncCredentialEnv,
   vpsSshAlias,
-  browserEngineAttachCdpUrl,
   withInstanceCli,
   WORKSPACE_CREDENTIAL_ENV,
   PROVIDER_CREDENTIAL_ENV,
@@ -134,72 +126,6 @@ describe("configuration boundaries", () => {
       expect(() => parseConfigPatch({ context: { replayToolHistory: value } })).toThrow();
     }
   });
-  it("keeps Fish Audio and ElevenLabs voice credentials separate", () => {
-    const parsed = parseConfigPatch({
-      tts: { provider: "fish", key: "eleven-key", fishKey: "fish-key", voice: "fish-voice" },
-    });
-    expect(parsed.tts).toEqual({
-      provider: "fish",
-      key: "eleven-key",
-      fishKey: "fish-key",
-      voice: "fish-voice",
-    });
-    expect(() => parseConfigPatch({ tts: { provider: "unknown" } })).toThrow("provider");
-  });
-
-  it("keeps Cartesia speech settings and trims its own API key", () => {
-    const tts = { provider: "cartesia", cartesiaKey: "fixture-cartesia-key", cartesiaModel: "sonic-3.5", cartesiaLanguage: "nl", voice: "voice-dutch" };
-    expect(parseStoredConfig({ tts }).tts).toEqual(tts);
-    expect(parseConfigPatch({ tts: { ...tts, cartesiaKey: ` ${tts.cartesiaKey} ` } }).tts).toEqual(tts);
-  });
-
-  it("stores OpenAI readout without changing live-call settings or enabling readout", () => {
-    const patch = { tts: { provider: "openai", voice: "marin" }, openai: { key: "fixture-key" } };
-    expect(parseConfigPatch(patch)).toEqual(patch);
-    expect(parseStoredConfig(patch)).toEqual(patch);
-  });
-
-  it("accepts only known Fish Audio speech models", () => {
-    for (const fishModel of ["s2.1-pro", "s2.1-pro-free", "s3-pro-free", "drama-3"]) {
-      expect(parseConfigPatch({ tts: { fishModel } }).tts).toEqual({ fishModel });
-      expect(parseStoredConfig({ tts: { fishModel } }).tts).toEqual({ fishModel });
-    }
-    expect(() => parseConfigPatch({ tts: { fishModel: "s1" } })).toThrow("fishModel");
-  });
-
-  it("accepts only supported voice playback rates", () => {
-    for (const playbackRate of [0.75, 1, 1.25, 1.5, 1.75, 2]) {
-      expect(parseConfigPatch({ tts: { playbackRate } }).tts).toEqual({ playbackRate });
-    }
-    expect(() => parseConfigPatch({ tts: { playbackRate: 1.1 } })).toThrow("playbackRate");
-  });
-
-  it("accepts only a call pause between half a second and five seconds", () => {
-    for (const callPauseMs of [500, 1_700, 5_000]) {
-      expect(parseConfigPatch({ tts: { callPauseMs } }).tts).toEqual({ callPauseMs });
-      expect(parseStoredConfig({ tts: { callPauseMs } }).tts).toEqual({ callPauseMs });
-    }
-    for (const callPauseMs of [499, 5_001, 1_700.5]) expect(() => parseConfigPatch({ tts: { callPauseMs } })).toThrow("callPauseMs");
-  });
-
-  it("validates optional Fish Audio synthesis settings", () => {
-    const tts = { fishSynthesis: { temperature: 0, topP: 1, speed: 0.5, mp3Bitrate: 128 } };
-    expect(parseConfigPatch({ tts }).tts).toEqual(tts);
-    expect(parseStoredConfig({ tts }).tts).toEqual(tts);
-    const invalid: Record<string, number>[] = [{ temperature: -0.1 }, { topP: 1.1 }, { speed: 3 }, { mp3Bitrate: 1 }];
-    for (const fishSynthesis of invalid) {
-      expect(() => parseConfigPatch({ tts: { fishSynthesis } })).toThrow("fishSynthesis");
-    }
-  });
-
-  it("keeps how the person is heard and the language they speak, and refuses anything else", () => {
-    expect(parseConfigPatch({ tts: { hearWith: "elevenlabs", hearLanguage: " ES " } }).tts).toEqual({ hearWith: "elevenlabs", hearLanguage: "es" });
-    expect(parseConfigPatch({ tts: { hearWith: "device", hearLanguage: "" } }).tts).toEqual({ hearWith: "device", hearLanguage: "" });
-    expect(parseStoredConfig({ tts: { key: "el-own" } }).tts).toEqual({ key: "el-own" });
-    expect(() => parseConfigPatch({ tts: { hearWith: "fish" } })).toThrow("hearWith");
-    expect(() => parseConfigPatch({ tts: { hearLanguage: "english" } })).toThrow("hearLanguage");
-  });
-
   it("defaults to what each host holds, and a saved number wins except over a plan's limit", () => {
     const GB = 1024 ** 3;
     const desktop = (gb: number) => ({ memoryGate: false, totalBytes: gb * GB, oneThreadPerBot: false });
@@ -252,30 +178,6 @@ describe("configuration boundaries", () => {
     }
   });
 
-  it("keeps avatar providers and credentials separate, normalizing a router endpoint", () => {
-    const parsed = parseConfigPatch({ imageGen: {
-      provider: "custom", key: "openai-kept", customApiKey: "router-only",
-      customUrl: "http://127.0.0.1:4000/v1/", customModel: " local/image ",
-    } });
-    expect(parsed.imageGen).toEqual({ primary: { provider: "custom" }, customModel: "local/image", key: "openai-kept", customApiKey: "router-only", customUrl: "http://127.0.0.1:4000/v1" });
-    expect(parseStoredConfig({ imageGen: { key: "legacy" } }).imageGen).toEqual({ key: "legacy" });
-    expect(() => parseConfigPatch({ imageGen: { provider: "unknown" } })).toThrow("provider");
-    expect(parseConfigPatch({ imageGen: { primary: { provider: "gemini", model: " gemini-2.5-flash-image " }, fallback: null, maxPerTurn: 3 } }).imageGen)
-      .toEqual({ primary: { provider: "gemini", model: "gemini-2.5-flash-image" }, fallback: null, maxPerTurn: 3 });
-    expect(() => parseConfigPatch({ imageGen: { primary: { provider: "cursor" } } })).toThrow("primary");
-    expect(() => parseConfigPatch({ imageGen: { maxPerTurn: 11 } })).toThrow("maxPerTurn");
-    expect(parseConfigPatch({ imageGen: { provider: "xai" } }).imageGen).toEqual({ primary: { provider: "xai" } });
-    for (const pasted of ["sk-or-v1-0123456789abcdef0123456789abcdef", "sk-proj-abcdefghijklmnop", "xai-abcdefghijklmnopqrstuvwx", "AIzaSyA-abcdefghijklmnopqrstuvwxyz012"]) {
-      expect(() => parseConfigPatch({ imageGen: { primary: { provider: "openrouter", model: pasted } } })).toThrow("API key");
-      expect(() => parseConfigPatch({ imageGen: { fallback: { provider: "openai", model: pasted } } })).toThrow("API key");
-      expect(() => parseConfigPatch({ imageGen: { provider: "custom", customModel: pasted } })).toThrow("API key");
-    }
-    expect(parseConfigPatch({ imageGen: { primary: { provider: "openrouter", model: "openai/gpt-image-2" } } }).imageGen).toEqual({ primary: { provider: "openrouter", model: "openai/gpt-image-2" } });
-    expect(() => parseConfigPatch({ imageGen: { customUrl: "https://user:secret@router.example/v1" } })).toThrow("customUrl");
-    const childEnv = { OMB_CUSTOM_IMAGE_KEY: "must-not-reach-bot" };
-    stripWorkspaceCredentialEnv(childEnv);
-    expect(childEnv).not.toHaveProperty("OMB_CUSTOM_IMAGE_KEY");
-  });
   it("persists a custom domain but excludes it from generic config patches", () => {
     expect(parseStoredConfig({ customDomain: "https://bots.example.com" })).toEqual({ customDomain: "https://bots.example.com" });
     expect(parseConfigPatch({ customDomain: "https://unverified.example.com", language: "en" })).toEqual({ language: "en" });
@@ -297,24 +199,21 @@ describe("configuration boundaries", () => {
   it("loads a config that still has the removed cloud-overflow and idle-release keys, and drops them", () => {
     const stored = {
       language: "en",
-      features: { browser: true, computerClaimIdleRelease: true, cloudOverflow: true },
+      features: { showToolCalls: true, computerClaimIdleRelease: true, cloudOverflow: true },
       cloudOverflow: { perSecondCostUsd: 0.0004, idleStopMs: 300_000, allowlistedThreads: ["t1"] },
     };
-    expect(parseStoredConfig(stored)).toEqual({ language: "en", features: { browser: true } });
-    expect(parseConfigPatch(stored)).toEqual({ language: "en", features: { browser: true } });
+    expect(parseStoredConfig(stored)).toEqual({ language: "en", features: { showToolCalls: true } });
+    expect(parseConfigPatch(stored)).toEqual({ language: "en", features: { showToolCalls: true } });
   });
 
   it("loads a config that still switches on chief escalations, and drops the switch", () => {
-    const stored = { language: "en", features: { browser: true, chiefEscalations: true } };
-    expect(parseStoredConfig(stored)).toEqual({ language: "en", features: { browser: true } });
-    expect(parseConfigPatch(stored)).toEqual({ language: "en", features: { browser: true } });
+    const stored = { language: "en", features: { showToolCalls: true, chiefEscalations: true } };
+    expect(parseStoredConfig(stored)).toEqual({ language: "en", features: { showToolCalls: true } });
+    expect(parseConfigPatch(stored)).toEqual({ language: "en", features: { showToolCalls: true } });
   });
 
   it("rejects malformed stored instances and API patches", () => {
     expect(() => parseStoredConfig({ instances: { claude: { driver: 42 } } })).toThrow("instances.claude.driver");
-    expect(() => parseStoredConfig({ browserProfiles: [{ id: "../evil", name: "Unsafe" }] })).toThrow(
-      "browserProfiles.0.id",
-    );
     expect(() => parseConfigPatch({ opencodeGo: { apiKey: 42 } })).toThrow("opencodeGo.apiKey");
     expect(() => parseConfigPatch({ profile: [] })).toThrow("profile");
   });
@@ -359,216 +258,27 @@ describe("configuration boundaries", () => {
     expect(() => parseConfigPatch({ defaultModelSelection })).toThrow("defaultModelSelection");
   });
 
-  it("canonicalizes legacy browser profile ids without dropping other stored settings", () => {
+  it("loads a config that still has the removed browser, voice and media keys, and drops them without dropping other stored settings", () => {
     expect(parseStoredConfig({
       profile: { name: "Ada", email: "ada@example.com" },
       rooms: { turnTimeoutMinutes: 20 },
-      features: { browser: true },
+      features: { browser: true, showToolCalls: true },
       browserProfiles: [
         { id: "Work", name: " Work " },
         { id: "Work", name: "Second workspace" },
       ],
+      browserEngine: { engine: "chrome", attachCdpUrl: "9333", idleTimeoutMinutes: 5 },
+      tts: { provider: "fish", fishKey: "fixture-fish-key" },
+      live: { key: "sk-live", idleMinutes: 9 },
+      imageGen: { key: "fixture-image", primary: { provider: "openai" } },
+      videoGen: { provider: "openrouter", dailyUsd: 7 },
       instances: { claude: { driver: "claudeAgent", config: { cli: "/opt/claude" } } },
     })).toEqual({
       profile: { name: "Ada", email: "ada@example.com" },
       rooms: { turnTimeoutMinutes: 20 },
-      features: { browser: true },
-      browserProfiles: [
-        { id: "work", name: "Work", partitionId: "Work" },
-        { id: "work-2", name: "Second workspace" },
-      ],
+      features: { showToolCalls: true },
       instances: { claude: { driver: "claudeAgent", config: { cli: "/opt/claude" } } },
     });
-  });
-
-  it("preserves an unambiguous uppercase profile's exact durable partition", () => {
-    const config = parseStoredConfig({
-      browserProfiles: [{ id: "ClientA", name: "Client A" }],
-    });
-    expect(config.browserProfiles).toEqual([
-      { id: "clienta", name: "Client A", partitionId: "ClientA" },
-    ]);
-    expect(browserProfilePartitionId(config.browserProfiles![0]!)).toBe("ClientA");
-    expect(browserProfilePartitionTarget(config, "clienta")).toEqual({
-      profileId: "clienta",
-      partitionId: "ClientA",
-    });
-  });
-
-  it("isolates case-colliding legacy profiles instead of sharing an account", () => {
-    const config = parseStoredConfig({
-      browserProfiles: [
-        { id: "Work", name: "Uppercase" },
-        { id: "work", name: "Canonical" },
-      ],
-    });
-    expect(config.browserProfiles).toEqual([
-      { id: "work-2", name: "Uppercase" },
-      { id: "work", name: "Canonical" },
-    ]);
-    const partitions = config.browserProfiles!.map(browserProfilePartitionId);
-    expect(new Set(partitions.map((id) => id.toLowerCase())).size).toBe(partitions.length);
-  });
-
-  it("reserves explicit suffix ids while isolating a case collision", () => {
-    const config = parseStoredConfig({
-      browserProfiles: [
-        { id: "Work", name: "Uppercase" },
-        { id: "work", name: "Canonical" },
-        { id: "work-2", name: "Explicit suffix" },
-      ],
-    });
-    expect(config.browserProfiles).toEqual([
-      { id: "work-3", name: "Uppercase" },
-      { id: "work", name: "Canonical" },
-      { id: "work-2", name: "Explicit suffix" },
-    ]);
-    const partitions = config.browserProfiles!.map(browserProfilePartitionId);
-    expect(new Set(partitions.map((id) => id.toLowerCase())).size).toBe(3);
-  });
-
-  it("round-trips migrated partition aliases idempotently", () => {
-    const once = parseStoredConfig({
-      browserProfiles: [
-        { id: "ClientA", name: "Client A" },
-        { id: "Personal", name: "Personal" },
-      ],
-    });
-    expect(parseStoredConfig(JSON.parse(JSON.stringify(once)))).toEqual(once);
-  });
-
-  it("keeps explicit suffix partitions owned by their own canonical profile", () => {
-    const once = parseStoredConfig({
-      browserProfiles: [
-        { id: "Foo", name: "Case collision" },
-        { id: "FOO-2", name: "Explicit suffix" },
-        { id: "foo", name: "Canonical" },
-      ],
-    });
-    expect(once.browserProfiles).toEqual([
-      { id: "foo-3", name: "Case collision" },
-      { id: "foo-2", name: "Explicit suffix", partitionId: "FOO-2" },
-      { id: "foo", name: "Canonical" },
-    ]);
-    const profiles = once.browserProfiles!;
-    for (const [index, profile] of profiles.entries()) {
-      const partition = browserProfilePartitionId(profile).toLowerCase();
-      expect(
-        profiles.some((candidate, candidateIndex) => candidateIndex !== index && candidate.id === partition),
-      ).toBe(false);
-    }
-    expect(parseStoredConfig(JSON.parse(JSON.stringify(once)))).toEqual(once);
-  });
-
-  it("keeps legacy Guest isolated from an explicit Guest-2 profile", () => {
-    const once = parseStoredConfig({
-      browserProfiles: [
-        { id: "Guest", name: "Legacy guest account" },
-        { id: "Guest-2", name: "Explicit guest suffix" },
-      ],
-    });
-    expect(once.browserProfiles).toEqual([
-      { id: "guest-3", name: "Legacy guest account", partitionId: "Guest" },
-      { id: "guest-2", name: "Explicit guest suffix", partitionId: "Guest-2" },
-    ]);
-    expect(parseStoredConfig(JSON.parse(JSON.stringify(once)))).toEqual(once);
-  });
-
-  it("repairs a prior cross-mapped partition without moving either exact legacy account", () => {
-    const path = join(DATA_DIR, "config.json");
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, JSON.stringify({
-      browserProfiles: [
-        { id: "foo-2", name: "First", partitionId: "foo-2-2" },
-        { id: "foo-2-2", name: "Second", partitionId: "FOO-2" },
-        { id: "foo", name: "Canonical" },
-      ],
-    }));
-    try {
-      const once = loadConfig();
-      expect(once.browserProfiles).toEqual([
-        { id: "foo-2-3", name: "First", partitionId: "foo-2-2" },
-        { id: "foo-2-2-2", name: "Second", partitionId: "FOO-2" },
-        { id: "foo", name: "Canonical" },
-      ]);
-      const aliases = loadBrowserProfileIdAliases();
-      const first = browserProfilePartitionTarget(once, aliases.get("foo-2")!);
-      const second = browserProfilePartitionTarget(once, aliases.get("foo-2-2")!);
-      expect(first).toEqual({ profileId: "foo-2-3", partitionId: "foo-2-2" });
-      expect(second).toEqual({ profileId: "foo-2-2-2", partitionId: "FOO-2" });
-      // bots.json may be migrated before config.json is rewritten: a second hydration must leave migrated references fixed.
-      expect(aliases.get(first!.profileId) ?? first!.profileId).toBe(first!.profileId);
-      expect(aliases.get(second!.profileId) ?? second!.profileId).toBe(second!.profileId);
-      expect(parseStoredConfig(JSON.parse(JSON.stringify(once)))).toEqual(once);
-    } finally {
-      rmSync(path, { force: true });
-    }
-  });
-
-  it("keeps chained partition aliases fixed across repeated raw-config hydration", () => {
-    const path = join(DATA_DIR, "config.json");
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, JSON.stringify({
-      browserProfiles: [
-        { id: "foo", name: "First", partitionId: "Bar" },
-        { id: "bar", name: "Second", partitionId: "Baz" },
-      ],
-    }));
-    try {
-      const once = loadConfig();
-      expect(once.browserProfiles).toEqual([
-        { id: "foo", name: "First", partitionId: "Bar" },
-        { id: "bar-2", name: "Second", partitionId: "Baz" },
-      ]);
-      const aliases = loadBrowserProfileIdAliases();
-      const hydrate = (id: string) => aliases.get(id) ?? id;
-      expect(hydrate("foo")).toBe("foo");
-      expect(hydrate(hydrate("foo"))).toBe("foo");
-      expect(hydrate("bar")).toBe("bar-2");
-      expect(hydrate(hydrate("bar"))).toBe("bar-2");
-
-      const first = browserProfilePartitionTarget(once, hydrate("foo"));
-      const second = browserProfilePartitionTarget(once, hydrate("bar"));
-      expect(first).toEqual({ profileId: "foo", partitionId: "Bar" });
-      expect(second).toEqual({ profileId: "bar-2", partitionId: "Baz" });
-      expect(parseStoredConfig(JSON.parse(JSON.stringify(once)))).toEqual(once);
-    } finally {
-      rmSync(path, { force: true });
-    }
-  });
-
-  it("blocks a new logical id from claiming another profile's retained partition", () => {
-    const profiles = [
-      { id: "client-repaired", name: "Existing", partitionId: "Client" },
-      { id: "client", name: "New account" },
-    ];
-    expect(browserProfileRoutingConflict(profiles)).toMatch(/already used by another durable session/i);
-  });
-
-  it("blocks same-write reuse of a legacy partition that is being erased", () => {
-    expect(browserProfileReplacementConflict(
-      [{ id: "legacy-client", name: "Legacy", partitionId: "Client" }],
-      [{ id: "client", name: "New account" }],
-    )).toMatch(/delete it first, then add/i);
-  });
-
-  it("truncates 40-character collision suffixes without stealing an explicit id", () => {
-    const base = "a".repeat(40);
-    const explicitSuffix = `${"a".repeat(38)}-2`;
-    const once = parseStoredConfig({
-      browserProfiles: [
-        { id: base.toUpperCase(), name: "Case collision" },
-        { id: explicitSuffix.toUpperCase(), name: "Explicit suffix" },
-        { id: base, name: "Canonical" },
-      ],
-    });
-    expect(once.browserProfiles).toEqual([
-      { id: `${"a".repeat(38)}-3`, name: "Case collision" },
-      { id: explicitSuffix, name: "Explicit suffix", partitionId: explicitSuffix.toUpperCase() },
-      { id: base, name: "Canonical" },
-    ]);
-    expect(once.browserProfiles!.every((profile) => profile.id.length <= 40)).toBe(true);
-    expect(parseStoredConfig(JSON.parse(JSON.stringify(once)))).toEqual(once);
   });
 
   it("accepts only a simple VPS SSH config alias and exposes no credentials", () => {
@@ -598,65 +308,6 @@ describe("configuration boundaries", () => {
     expect(() => parseConfigPatch({ vpsServers: [{ name: "Lab\u202e", sshAlias: "home-lab" }] })).toThrow("vpsServers");
     expect(parseStoredConfig({ vpsServers: [...servers, { name: "Copy", sshAlias: "home-lab" }] })).toEqual({ vpsServers: servers });
     expect(parseStoredConfig({})).toEqual({});
-  });
-
-  it("validates browserEngine.attachCdpUrl as a bare CDP port or an http(s)/ws(s) URL, and forwards it only when configured", () => {
-    expect(parseStoredConfig({})).toEqual({});
-    expect(browserEngineAttachCdpUrl({})).toBeNull();
-    for (const value of ["9333", "1", "65535", "http://127.0.0.1:9333", "https://cdp.internal:9333/", "ws://127.0.0.1:9333/devtools/browser/abc"]) {
-      expect(parseStoredConfig({ browserEngine: { attachCdpUrl: value } })).toEqual({ browserEngine: { attachCdpUrl: value } });
-      expect(parseConfigPatch({ browserEngine: { attachCdpUrl: value } })).toEqual({ browserEngine: { attachCdpUrl: value } });
-      expect(browserEngineAttachCdpUrl({ browserEngine: { attachCdpUrl: value } })).toBe(value);
-    }
-    for (const value of ["0", "70000", "not-a-url", "ftp://127.0.0.1:9333", "javascript:alert(1)"]) {
-      expect(() => parseConfigPatch({ browserEngine: { attachCdpUrl: value } })).toThrow("browserEngine.attachCdpUrl");
-    }
-    expect(parseConfigPatch({ browserEngine: { attachCdpUrl: "" } })).toEqual({ browserEngine: { attachCdpUrl: "" } });
-    expect(browserEngineAttachCdpUrl({ browserEngine: { attachCdpUrl: "" } })).toBeNull();
-  });
-
-  it("keeps a private per-profile Chrome address while migrating a legacy partition", () => {
-    const configured = { id: "Scout", name: "Scout Chrome", browser: "chrome", cdpUrl: " http://127.0.0.1:9333 " };
-    expect(parseStoredConfig({ browserProfiles: [configured] }).browserProfiles).toEqual([
-      { ...configured, id: "scout", partitionId: "Scout", cdpUrl: "http://127.0.0.1:9333" },
-    ]);
-    for (const cdpUrl of ["", "70000", "ftp://localhost:9333", "https://", "https://somehost:70000"]) {
-      expect(() => parseStoredConfig({ browserProfiles: [{ ...configured, cdpUrl }] })).toThrow("browserProfiles.0.cdpUrl");
-    }
-    expect(() => parseStoredConfig({ browserProfiles: [{ id: "scout", name: configured.name, cdpUrl: configured.cdpUrl }] })).toThrow("browserProfiles.0.cdpUrl");
-    expect(() => parseConfigPatch({ browserProfiles: [{ ...configured, id: "scout" }] })).toThrow();
-  });
-
-  it("takes browserEngine.idleTimeoutMinutes as whole minutes from 0 (never) up to the engine's own hour, and clears on null patch", () => {
-    for (const value of [0, 1, 10, 60]) {
-      expect(parseStoredConfig({ browserEngine: { idleTimeoutMinutes: value } })).toEqual({ browserEngine: { idleTimeoutMinutes: value } });
-      expect(parseConfigPatch({ browserEngine: { idleTimeoutMinutes: value } })).toEqual({ browserEngine: { idleTimeoutMinutes: value } });
-    }
-    expect(parseConfigPatch({ browserEngine: { idleTimeoutMinutes: null } })).toEqual({ browserEngine: { idleTimeoutMinutes: null } });
-    expect(() => parseStoredConfig({ browserEngine: { idleTimeoutMinutes: null } })).toThrow("browserEngine.idleTimeoutMinutes");
-    for (const value of [61, 2.5, -1, "10"]) expect(() => parseConfigPatch({ browserEngine: { idleTimeoutMinutes: value } })).toThrow();
-    expect(parseConfigPatch({ browserEngine: { attachCdpUrl: "9333", idleTimeoutMinutes: 5 } })).toEqual({ browserEngine: { attachCdpUrl: "9333", idleTimeoutMinutes: 5 } });
-
-    const path = join(DATA_DIR, "config.json");
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, JSON.stringify({ browserEngine: { engine: "chrome", idleTimeoutMinutes: 0 } }));
-    try {
-      saveConfig({ browserEngine: { idleTimeoutMinutes: null } });
-      expect(JSON.parse(readFileSync(path, "utf8")).browserEngine).toEqual({ engine: "chrome" });
-    } finally {
-      rmSync(path, { force: true });
-    }
-  });
-
-  it("keeps a browser profile's My Chrome choice through saving, loading and migration, and nothing else", () => {
-    const mine = { id: "profile-mine", name: "Mine", browser: "chrome" };
-    expect(parseConfigPatch({ browserProfiles: [mine, { id: "profile-work", name: "Work" }] })).toEqual({ browserProfiles: [mine, { id: "profile-work", name: "Work" }] });
-    expect(parseStoredConfig({ browserProfiles: [mine] }).browserProfiles).toEqual([mine]);
-    expect(parseStoredConfig({ browserProfiles: [{ id: "Mine", name: "Mine", browser: "chrome" }] }).browserProfiles)
-      .toEqual([{ id: "mine", name: "Mine", browser: "chrome", partitionId: "Mine" }]);
-    for (const browser of ["edge", "firefox", "", true]) {
-      expect(() => parseConfigPatch({ browserProfiles: [{ ...mine, browser }] })).toThrow("browserProfiles.0.browser");
-    }
   });
 
   it("accepts a persisted global room turn timeout and supplies the legacy default", () => {
@@ -730,7 +381,7 @@ describe("configuration boundaries", () => {
     expect(localVmMode({})).toBe("shared");
   });
 
-  it("keeps skill authoring on by default with an explicit opt-out, and the browser off by default", () => {
+  it("keeps skill authoring on by default with an explicit opt-out", () => {
     expect(skillAuthoringEnabled({})).toBe(true);
     expect(skillAuthoringEnabled({ features: {} })).toBe(true);
     expect(skillAuthoringEnabled({ features: { skillAuthoring: true } })).toBe(true);
@@ -739,27 +390,6 @@ describe("configuration boundaries", () => {
     });
     expect(skillAuthoringEnabled({ features: { skillAuthoring: false } })).toBe(false);
     expect(parseConfigPatch({ features: { skillRecorder: true } })).toEqual({ features: {} });
-    expect(builtInBrowserEnabled({})).toBe(true);
-    expect(builtInBrowserEnabled({ features: { skillAuthoring: true } })).toBe(true);
-    expect(parseConfigPatch({ features: { browser: false } })).toEqual({ features: { browser: false } });
-    expect(builtInBrowserEnabled({ features: { browser: false } })).toBe(false);
-    expect(builtInBrowserEnabled({ features: { browser: true } })).toBe(true);
-    const cloudHome = { OMB_CLOUD_ROLE: "home", OMB_CLOUD_MACHINE_ID: "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93" };
-    expect(builtInBrowserEnabled({}, { OMB_PUBLIC_URL: "https://selfhosted.example.test" })).toBe(true);
-    expect(builtInBrowserEnabled({}, cloudHome)).toBe(true);
-    expect(builtInBrowserEnabled({ features: { browser: false } }, cloudHome)).toBe(false);
-    expect(parseConfigPatch({ browserProfiles: [{ id: "work", name: " Work " }] })).toEqual({
-      browserProfiles: [{ id: "work", name: "Work" }],
-    });
-    expect(() => parseConfigPatch({ browserProfiles: [{ id: "../evil", name: "x" }] })).toThrow(/browserProfiles.*id/i);
-    expect(() => parseConfigPatch({ browserProfiles: [{ id: "Work", name: "Work" }] })).toThrow(/browserProfiles.*id/i);
-    expect(() => parseConfigPatch({
-      browserProfiles: [{ id: "work", name: "Work", partitionId: "OtherAccount" }],
-    })).toThrow(/browserProfiles/i);
-    expect(() => parseConfigPatch({ browserProfiles: [{ id: "ok", name: "" }] })).toThrow(/browserProfiles.*name/i);
-    expect(() => parseConfigPatch({
-      browserProfiles: [{ id: "work", name: "Work" }, { id: "work", name: "Work again" }],
-    })).toThrow(/browserProfiles.*id.*duplicated/i);
     expect(() => parseConfigPatch({ features: { skillAuthoring: "yes" } })).toThrow(
       "features.skillAuthoring",
     );
@@ -863,20 +493,6 @@ describe("a config.json saved with a byte order mark", () => {
       rmSync(path, { force: true });
     }
   });
-
-  it("keeps the browser's allow-list when the owner flips its local-sites switch", () => {
-    const path = join(DATA_DIR, "config.json");
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, JSON.stringify({ browserEngine: { engine: "chrome", egress: { allow: ["10.0.0.5"] } } }));
-    try {
-      saveConfig({ browserEngine: { egress: { localNetwork: true } } });
-      expect(JSON.parse(readFileSync(path, "utf8")).browserEngine).toEqual({ engine: "chrome", egress: { allow: ["10.0.0.5"], localNetwork: true } });
-      saveConfig({ browserEngine: { egress: { localNetwork: false } } });
-      expect(JSON.parse(readFileSync(path, "utf8")).browserEngine).toEqual({ engine: "chrome", egress: { allow: ["10.0.0.5"], localNetwork: false } });
-    } finally {
-      rmSync(path, { force: true });
-    }
-  });
 });
 
 describe("loadConfig between changes", () => {
@@ -896,71 +512,6 @@ describe("loadConfig between changes", () => {
       writeFileSync(path, JSON.stringify({ budgets: { monthlyUsd: 30, warnAtPercent: 50 } }));
       settle();
       expect(loadConfig().budgets).toEqual({ monthlyUsd: 30, warnAtPercent: 50 });
-    } finally {
-      rmSync(path, { force: true });
-    }
-  });
-});
-
-describe("saving the image providers", () => {
-  it("keeps the model typed for Custom when the base moves to another provider and comes back", () => {
-    const path = join(DATA_DIR, "config.json");
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, JSON.stringify({}));
-    try {
-      saveConfig(parseConfigPatch({ imageGen: { primary: { provider: "custom", model: "local/image" } } }));
-      saveConfig(parseConfigPatch({ imageGen: { primary: { provider: "openai" } } }));
-      saveConfig(parseConfigPatch({ imageGen: { primary: { provider: "custom" } } }));
-      expect(imageSlots(JSON.parse(readFileSync(path, "utf8"))).primary).toEqual({ provider: "custom", model: "local/image" });
-    } finally {
-      rmSync(path, { force: true });
-    }
-  });
-
-  it("drops a model that was a key once that key is replaced, and refuses a model equal to a saved key", () => {
-    const path = join(DATA_DIR, "config.json");
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, JSON.stringify({ imageGen: { customApiKey: "gateway-old", customUrl: "http://127.0.0.1:4000/v1", customModel: "gateway-old",
-      primary: { provider: "custom", model: "gateway-old" }, fallback: { provider: "openai", model: "gateway-old" } } }));
-    try {
-      saveConfig(parseConfigPatch({ imageGen: { customApiKey: "gateway-new" } }));
-      const saved = readFileSync(path, "utf8");
-      expect(saved).not.toContain("gateway-old");
-      expect(imageSlots(JSON.parse(saved)).primary.model).not.toBe("gateway-old");
-      expect(() => saveConfig(parseConfigPatch({ imageGen: { primary: { provider: "custom", model: "gateway-new" } } }))).toThrow("API key");
-      expect(() => saveConfig(parseConfigPatch({ imageGen: { fallback: { provider: "openrouter", model: "gateway-new" } } }))).toThrow("API key");
-    } finally {
-      rmSync(path, { force: true });
-    }
-  });
-
-  it("keeps the base and the keys when the backup is cleared", () => {
-    const path = join(DATA_DIR, "config.json");
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, JSON.stringify({ imageGen: { key: "openai-fixture", primary: { provider: "openai" } } }));
-    try {
-      saveConfig(parseConfigPatch({ imageGen: { fallback: { provider: "xai" } } }));
-      expect(JSON.parse(readFileSync(path, "utf8")).imageGen).toEqual({ key: "openai-fixture", primary: { provider: "openai" }, fallback: { provider: "xai" } });
-      saveConfig(parseConfigPatch({ imageGen: { fallback: null } }));
-      saveConfig(parseConfigPatch({ imageGen: { fallback: null } }));
-      expect(JSON.parse(readFileSync(path, "utf8")).imageGen).toEqual({ key: "openai-fixture", primary: { provider: "openai" } });
-    } finally {
-      rmSync(path, { force: true });
-    }
-  });
-});
-
-describe("Automatic in Settings", () => {
-  it("clears a chosen image base and a chosen video provider and model, keeping the rest", () => {
-    const path = join(DATA_DIR, "config.json");
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, JSON.stringify({ imageGen: { key: "openai-fixture", provider: "openai", primary: { provider: "gemini", model: "gemini-2.5-flash-image" }, maxPerTurn: 3 },
-      videoGen: { provider: "openrouter", model: "google/veo-3.1-lite", dailyUsd: 7 } }));
-    try {
-      saveConfig(parseConfigPatch({ imageGen: { primary: null, provider: null }, videoGen: { provider: null, model: null } }));
-      const disk = JSON.parse(readFileSync(path, "utf8"));
-      expect(disk.imageGen).toEqual({ key: "openai-fixture", maxPerTurn: 3 });
-      expect(disk.videoGen).toEqual({ dailyUsd: 7 });
     } finally {
       rmSync(path, { force: true });
     }
@@ -1228,9 +779,9 @@ describe("legacy feature flag migration", () => {
   });
 
   it("carries a legacy skillRecorder opt-in over to skillAuthoring once, at startup", () => {
-    writeFileSync(path, JSON.stringify({ profile: { name: "Ada" }, features: { skillRecorder: true, browser: false } }));
+    writeFileSync(path, JSON.stringify({ profile: { name: "Ada" }, features: { skillRecorder: true, showToolCalls: false } }));
     ensureDirs();
-    expect(readDisk()).toEqual({ profile: { name: "Ada" }, features: { browser: false, skillAuthoring: true } });
+    expect(readDisk()).toEqual({ profile: { name: "Ada" }, features: { showToolCalls: false, skillAuthoring: true } });
     expect(skillAuthoringEnabled(loadConfig())).toBe(true);
     if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
     const written = readFileSync(path, "utf8");
@@ -1291,9 +842,6 @@ describe("credential env preference", () => {
     "OPENAI_COMPAT_PROVIDER",
     "BOX_TOKEN",
     "OPENCODE_API_KEY",
-    "OMB_TTS_KEY",
-    "OMB_FISH_AUDIO_API_KEY",
-    "OMB_OPENAI_IMAGE_KEY",
     "COMPOSIO_API_KEY",
   ] as const;
   let saved: Record<string, string | undefined>;
@@ -1320,33 +868,15 @@ describe("credential env preference", () => {
         xai: { key: "file-xai", url: "https://api.example.test/v1" },
         box: { token: "file-box" },
         opencodeGo: { apiKey: "file-ocg" },
-        tts: { key: "file-tts", fishKey: "file-fish", voice: "narrator" },
-        imageGen: { key: "file-image" },
       }),
     );
     process.env.XAI_API_KEY = "env-xai";
     process.env.BOX_TOKEN = "env-box";
     process.env.OPENCODE_API_KEY = "env-ocg";
-    process.env.OMB_TTS_KEY = "env-tts";
-    process.env.OMB_FISH_AUDIO_API_KEY = "env-fish";
-    process.env.OMB_OPENAI_IMAGE_KEY = "env-image";
     const cfg = loadConfig();
     expect(cfg.xai).toEqual({ key: "env-xai", url: "https://api.example.test/v1" });
     expect(cfg.box).toEqual({ token: "env-box" });
     expect(cfg.opencodeGo).toEqual({ apiKey: "env-ocg" });
-    expect(cfg.tts).toEqual({ key: "env-tts", fishKey: "env-fish", voice: "narrator" });
-    expect(cfg.imageGen).toEqual({ key: "env-image" });
-  });
-
-  it("uses a preset voice only when the person has not chosen one or another provider", () => {
-    process.env.OMB_TTS_DEFAULT_VOICE = " preset-voice ";
-    expect(loadConfig().tts?.voice).toBe("preset-voice");
-    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ tts: { voice: "chosen" } }));
-    expect(loadConfig().tts?.voice).toBe("chosen");
-    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ tts: { provider: "system" } }));
-    expect(loadConfig().tts?.voice).toBeUndefined();
-    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ tts: { provider: "elevenlabs" } }));
-    expect(loadConfig().tts?.voice).toBe("preset-voice");
   });
 
   it("never takes Cloud Pro's included tokens for the person's own keys, in config or an engine's environment", () => {
@@ -1362,12 +892,11 @@ describe("credential env preference", () => {
     try {
       const cfg = loadConfig();
       expect(cfg.box?.token).toBeUndefined();
-      expect(cfg.tts?.key).toBeUndefined();
       expect(cfg.decider?.key).toBeUndefined();
       for (const entry of Object.values(instanceConfigs(cfg))) {
         for (const value of Object.values(entry.environment ?? {})) expect(Object.values(included)).not.toContain(value);
       }
-      saveConfig({ tts: { voice: "chosen" }, box: { token: "" }, decider: { enabled: true, jobs: { roomRouting: true } } });
+      saveConfig({ box: { token: "" }, decider: { enabled: true, jobs: { roomRouting: true } } });
       const disk = readFileSync(join(DATA_DIR, "config.json"), "utf8");
       const runtime = JSON.stringify([loadConfig(), instanceConfigs(loadConfig()), persistableInstanceConfigs(loadConfig())]);
       for (const token of [included.OMB_CLOUD_BOAT_TOKEN, included.OMB_CLOUD_VOICE_TOKEN, included.OMB_CLOUD_DECIDER_TOKEN]) {
@@ -1375,8 +904,7 @@ describe("credential env preference", () => {
         expect(runtime).not.toContain(token);
       }
       process.env.BOX_TOKEN = "box_own";
-      process.env.OMB_TTS_KEY = "sk-own";
-      expect(loadConfig()).toMatchObject({ box: { token: "box_own" }, tts: { key: "sk-own" } });
+      expect(loadConfig()).toMatchObject({ box: { token: "box_own" } });
       expect(JSON.stringify(instanceConfigs(loadConfig()))).not.toContain("box_own");
     } finally {
       vi.unstubAllEnvs();
@@ -1442,12 +970,10 @@ describe("credential env preference", () => {
   it("falls back to the config file when the env var is unset (dev mode)", () => {
     writeFileSync(
       join(DATA_DIR, "config.json"),
-      JSON.stringify({ xai: { key: "file-xai" }, tts: { key: "file-tts" }, imageGen: { key: "file-image" } }),
+      JSON.stringify({ xai: { key: "file-xai" } }),
     );
     const cfg = loadConfig();
     expect(cfg.xai?.key).toBe("file-xai");
-    expect(cfg.tts?.key).toBe("file-tts");
-    expect(cfg.imageGen?.key).toBe("file-image");
   });
 
   it("persists a default selection without changing the fleet or unrelated settings", () => {
@@ -1560,62 +1086,6 @@ describe("credential env preference", () => {
     });
   });
 
-  it("preserves per-profile CDP targets through settings edits", () => {
-    const profile = { id: "scout", name: "Scout", browser: "chrome", cdpUrl: "9333" };
-    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ browserProfiles: [profile] }));
-    saveConfig({ browserProfiles: [{ id: "scout", name: "Scout Chrome", browser: "chrome" }] });
-    expect(loadConfig().browserProfiles).toEqual([{ ...profile, name: "Scout Chrome" }]);
-    saveConfig({ browserProfiles: [{ id: "scout", name: "Scout Built-in" }] });
-    expect(loadConfig().browserProfiles).toEqual([{ id: "scout", name: "Scout Built-in" }]);
-  });
-
-  it("loads legacy browser profiles without resetting config and canonicalizes them on the next write", () => {
-    const path = join(DATA_DIR, "config.json");
-    writeFileSync(path, JSON.stringify({
-      xai: { key: "file-xai", url: "https://api.example.test/v1" },
-      profile: { name: "Ada" },
-      features: { browser: true },
-      browserProfiles: [
-        { id: "Client", name: "Client one" },
-        { id: "Client", name: "Client two" },
-      ],
-      futureSetting: { keep: true },
-    }));
-
-    expect(loadConfig()).toMatchObject({
-      xai: { key: "file-xai", url: "https://api.example.test/v1" },
-      profile: { name: "Ada" },
-      features: { browser: true },
-      browserProfiles: [
-        { id: "client", name: "Client one", partitionId: "Client" },
-        { id: "client-2", name: "Client two" },
-      ],
-    });
-
-    saveConfig({ features: { showToolCalls: true } });
-    const persisted = JSON.parse(readFileSync(path, "utf8"));
-    expect(persisted).toMatchObject({
-      xai: { key: "file-xai", url: "https://api.example.test/v1" },
-      profile: { name: "Ada" },
-      features: { browser: true, showToolCalls: true },
-      browserProfiles: [
-        { id: "client", name: "Client one", partitionId: "Client" },
-        { id: "client-2", name: "Client two" },
-      ],
-      futureSetting: { keep: true },
-    });
-
-    saveConfig({ browserProfiles: [
-      { id: "client", name: "Renamed client" },
-      { id: "client-2", name: "Client two" },
-    ] });
-    const renamed = JSON.parse(readFileSync(path, "utf8"));
-    expect(renamed.browserProfiles).toEqual([
-      { id: "client", name: "Renamed client", partitionId: "Client" },
-      { id: "client-2", name: "Client two" },
-    ]);
-  });
-
   it("treats a blanked file field as absent when env supplies the secret", () => {
     // The desktop shell may leave "" behind (a key cleared mid-session); the env-injected value must still win.
     writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ xai: { key: "" } }));
@@ -1636,8 +1106,6 @@ describe("credential env preference", () => {
     expect(process.env.XAI_API_KEY).toBe("just-saved");
     expect(process.env.COMPOSIO_API_KEY).toBe("ak_just_saved");
     expect(process.env.BOX_TOKEN).toBeUndefined();
-    expect(process.env.OMB_TTS_KEY).toBeUndefined();
-    expect(process.env.OMB_FISH_AUDIO_API_KEY).toBeUndefined();
   });
 
   it("saves and clears the built-in Groq key without changing an operator's Groq key", () => {
@@ -1671,14 +1139,6 @@ describe("credential env preference", () => {
       expect(loadConfig().meta?.key).toBeUndefined();
       expect(process.env.META_API_KEY).toBe("meta-operator");
     } finally { vi.unstubAllEnvs(); }
-  });
-
-  it("syncCredentialEnv updates Fish Audio without replacing ElevenLabs", () => {
-    process.env.OMB_TTS_KEY = "eleven-kept";
-    process.env.OMB_FISH_AUDIO_API_KEY = "fish-old";
-    syncCredentialEnv({ tts: { fishKey: "fish-new" } });
-    expect(process.env.OMB_TTS_KEY).toBe("eleven-kept");
-    expect(process.env.OMB_FISH_AUDIO_API_KEY).toBe("fish-new");
   });
 
   it("syncCredentialEnv keeps model and provider env in step with a save", () => {
@@ -1842,7 +1302,7 @@ describe("customMcpServers", () => {
 describe("changedInstanceIds", () => {
   it("replaces nothing for sections no driver reads", () => {
     expect(reloaded({ onboarding: { hintsSeen: ["tour.composer"] } })).toEqual([]);
-    expect(reloaded({ profile: {}, language: "de", tts: {}, features: {} })).toEqual([]);
+    expect(reloaded({ profile: {}, language: "de", features: {} })).toEqual([]);
     expect(reloaded({ box: { token: "boat" }, composio: { apiKey: "c" }, budgets: { monthlyUsd: 5 } })).toEqual([]);
   });
   it("names an engine that was added or removed", () => {
@@ -1863,55 +1323,6 @@ describe("customMcpServers with url entries", () => {
     expect(customMcpServers(cfg)).toEqual({
       docs: { type: "sse", url: "https://docs.example/sse", headers: { Authorization: "Bearer t" } },
       notes: { command: "npx", args: [], env: {} },
-    });
-  });
-});
-
-describe("live settings", () => {
-  it("accepts idle minutes from 1 to 60 only", () => {
-    expect(() => parseConfigPatch({ live: { idleMinutes: 0 } })).toThrow();
-    expect(() => parseConfigPatch({ live: { idleMinutes: 61 } })).toThrow();
-    expect(() => parseConfigPatch({ live: { idleMinutes: 2.5 } })).toThrow();
-    expect(parseConfigPatch({ live: { idleMinutes: 60, readTypedReplies: false } })).toMatchObject({ live: { idleMinutes: 60, readTypedReplies: false } });
-  });
-  it("accepts the OpenAI standby idle timeout only from 5 to 60 whole seconds", () => {
-    expect(() => parseConfigPatch({ live: { standbyIdleSeconds: 4 } })).toThrow();
-    expect(() => parseConfigPatch({ live: { standbyIdleSeconds: 61 } })).toThrow();
-    expect(() => parseConfigPatch({ live: { standbyIdleSeconds: 15.5 } })).toThrow();
-    expect(parseConfigPatch({ live: { standby: true, standbyIdleSeconds: 60 } })).toMatchObject({ live: { standby: true, standbyIdleSeconds: 60 } });
-  });
-  it("does not reload providers for live changes", () => {
-    expect(reloaded({ live: { idleMinutes: 3 } })).toEqual([]);
-  });
-
-  describe("saving settings from PATCH /api/live/settings", () => {
-    const path = join(DATA_DIR, "config.json");
-    let envKey: string | undefined;
-    beforeEach(() => {
-      envKey = process.env.OMB_OPENAI_LIVE_KEY;
-      delete process.env.OMB_OPENAI_LIVE_KEY;
-      mkdirSync(DATA_DIR, { recursive: true });
-      rmSync(path, { force: true });
-    });
-    afterEach(() => {
-      if (envKey === undefined) delete process.env.OMB_OPENAI_LIVE_KEY;
-      else process.env.OMB_OPENAI_LIVE_KEY = envKey;
-      rmSync(path, { force: true });
-    });
-
-    it("keeps the Live key when only settings change", () => {
-      saveConfig({ live: { key: "sk-keep" } });
-      saveConfig({ live: { idleMinutes: 9 } });
-      expect(loadConfig().live).toMatchObject({ key: "sk-keep", idleMinutes: 9 });
-    });
-
-    it("keeps a key from the desktop credential store, which reaches the harness as env", () => {
-      // the desktop leaves an empty tombstone in the file and hands the key over as env
-      saveConfig({ live: { key: "" } });
-      process.env.OMB_OPENAI_LIVE_KEY = "sk-from-keychain";
-      saveConfig({ live: { readTypedReplies: false, voice: "cedar" } });
-      expect(loadConfig().live).toEqual({ key: "sk-from-keychain", readTypedReplies: false, voice: "cedar" });
-      expect(JSON.parse(readFileSync(path, "utf8")).live).toEqual({ key: "", readTypedReplies: false, voice: "cedar" });
     });
   });
 });
@@ -1952,21 +1363,21 @@ describe("loadConfig with an unusable config.json", () => {
 
   it("drops one invalid value and keeps the rest of its section", () => {
     writeFileSync(path, JSON.stringify({
-      tts: { provider: "fish", fishKey: "fixture-fish-key", fishModel: "s3-pro-free-typo" },
+      budgets: { monthlyUsd: 25, warnAtPercent: 101 },
       profile: { name: "Ada" },
     }));
     const config = loadConfig();
-    expect(config.tts).toEqual({ provider: "fish", fishKey: "fixture-fish-key" });
+    expect(config.budgets).toEqual({ monthlyUsd: 25 });
     expect(config.profile).toEqual({ name: "Ada" });
-    expect(String(warn.mock.calls[0]?.[0])).toContain("tts.fishModel");
+    expect(String(warn.mock.calls[0]?.[0])).toContain("budgets.warnAtPercent");
   });
 
   it("drops only the invalid nested value", () => {
-    writeFileSync(path, JSON.stringify({ tts: { fishSynthesis: { temperature: 0.5, speed: 9 } } }));
-    const tts = loadConfig().tts;
-    expect(tts).toMatchObject({ fishSynthesis: { temperature: 0.5 } });
-    expect(tts?.fishSynthesis).not.toHaveProperty("speed");
-    expect(String(warn.mock.calls[0]?.[0])).toContain("tts.fishSynthesis.speed");
+    writeFileSync(path, JSON.stringify({ usageCaps: { server: { dailyUsd: 5, monthlyUsd: -1 } } }));
+    const usageCaps = loadConfig().usageCaps;
+    expect(usageCaps).toMatchObject({ server: { dailyUsd: 5 } });
+    expect(usageCaps?.server).not.toHaveProperty("monthlyUsd");
+    expect(String(warn.mock.calls[0]?.[0])).toContain("usageCaps.server.monthlyUsd");
   });
 
   it("keeps a section whose only problem is an unknown key, without echoing that key", () => {
@@ -1975,23 +1386,6 @@ describe("loadConfig with an unusable config.json", () => {
     const message = String(warn.mock.calls[0]?.[0]);
     expect(message).toContain("threads (unknown key)");
     expect(message).not.toContain("extra");
-  });
-
-  it("drops a browser profile with a bad endpoint, and keeps the others", () => {
-    writeFileSync(path, JSON.stringify({
-      browserProfiles: [
-        { id: "work", name: "Work", browser: "chrome", cdpUrl: "not-a-url" },
-        { id: "home", name: "Home", browser: "chrome" },
-        { id: "lab", name: "Lab", browser: "chrome", accent: "blue" },
-      ],
-    }));
-    expect(loadConfig().browserProfiles).toEqual([
-      { id: "home", name: "Home", browser: "chrome" },
-      { id: "lab", name: "Lab", browser: "chrome" },
-    ]);
-    const message = String(warn.mock.calls[0]?.[0]);
-    expect(message).toContain("browserProfiles (1 invalid entry)");
-    expect(message).toContain("unknown key");
   });
 
   it("counts the array entries it drops", () => {
@@ -2010,21 +1404,21 @@ describe("loadConfig with an unusable config.json", () => {
 
   it("lists every invalid value in one warning", () => {
     writeFileSync(path, JSON.stringify({
-      tts: { fishModel: "bogus", playbackRate: 1.1 },
+      budgets: { monthlyUsd: -1, warnAtPercent: 101 },
       threads: { maxConcurrentPerBot: 2, extra: true },
       profile: { name: "Ada" },
     }));
     const config = loadConfig();
-    expect(config.tts).not.toHaveProperty("fishModel");
-    expect(config.tts).not.toHaveProperty("playbackRate");
+    expect(config.budgets).not.toHaveProperty("monthlyUsd");
+    expect(config.budgets).not.toHaveProperty("warnAtPercent");
     expect(config.threads).toEqual({ maxConcurrentPerBot: 2 });
     expect(config.profile).toEqual({ name: "Ada" });
     const message = String(warn.mock.calls[0]?.[0]);
-    for (const field of ["tts.fishModel", "tts.playbackRate", "threads (unknown key)"]) expect(message).toContain(field);
+    for (const field of ["budgets.monthlyUsd", "budgets.warnAtPercent", "threads (unknown key)"]) expect(message).toContain(field);
   });
 
   it("warns once while the invalid values stay in the file", () => {
-    writeFileSync(path, JSON.stringify({ tts: { playbackRate: 1.1 } }));
+    writeFileSync(path, JSON.stringify({ budgets: { warnAtPercent: 101 } }));
     loadConfig();
     loadConfig();
     expect(warn).toHaveBeenCalledTimes(1);
@@ -2042,7 +1436,7 @@ describe("loadConfig with an unusable config.json", () => {
   });
 
   it("warns again after the file is removed and recreated with the same invalid value", () => {
-    const text = JSON.stringify({ tts: { playbackRate: 1.1 } });
+    const text = JSON.stringify({ budgets: { warnAtPercent: 101 } });
     writeFileSync(path, text);
     loadConfig();
     expect(warn).toHaveBeenCalledTimes(1);
@@ -2054,8 +1448,8 @@ describe("loadConfig with an unusable config.json", () => {
   });
 
   it("still uses defaults when the file is not a JSON object", () => {
-    writeFileSync(path, JSON.stringify([{ tts: { provider: "fish" } }]));
-    expect(loadConfig().tts?.provider).toBeUndefined();
+    writeFileSync(path, JSON.stringify([{ budgets: { monthlyUsd: 25 } }]));
+    expect(loadConfig().budgets).toBeUndefined();
     expect(String(warn.mock.calls[0]?.[0])).toContain("using defaults");
   });
 

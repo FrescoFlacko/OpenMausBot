@@ -43,7 +43,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
 const show = async () => {
-  await act(async () => { root.render(createElement(RichMessageRow, { botId: "kiwi", botName: "Kiwi", threadId: "t-kiwi", message: card })); });
+  await act(async () => { root.render(createElement(RichMessageRow, { botId: "kiwi", threadId: "t-kiwi", message: card })); });
   await vi.waitFor(() => expect(container.querySelector("[data-ai-sign-in], [data-admin-only], [data-settings-card]:not(:empty)")).not.toBeNull(), { timeout: 5000 }).catch(() => {});
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
 };

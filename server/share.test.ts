@@ -11,7 +11,7 @@ import { readShareFolder } from "../shared/share-folder.ts";
 import { createShareToolRoute, importSource, type ShareToolContext } from "./routes/share.ts";
 import { GithubTemplateError } from "./share-github.ts";
 import { createCommunityPublisher, type CommunityResult } from "./share-publish.ts";
-import { pagesHomeSignature } from "./pages/access.ts";
+import { pagesHomeSignature } from "./admin-access.ts";
 import type { ExportablePackageSkill } from "./package-export.ts";
 import { createShareHost, creditName, readFolderFromDisk } from "./share.ts";
 import type { Routine } from "./routines.ts";

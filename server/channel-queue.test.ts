@@ -59,7 +59,6 @@ describe("channel queue batches", () => {
   it.each([
     ["API", { via: "api" }],
     ["goal", { mode: "goal" }],
-    ["pointed", { pointed: { refs: [], blocks: { atlas: "picked page" } } }],
   ] satisfies Array<[string, Partial<ChannelQueueItem>]>)("keeps %s sends separate even with the same reply target", (_name, options) => {
     const first = item("first", { replyToId: "reply-a", ...options });
     const second = item("second", { replyToId: "reply-a", ...options });

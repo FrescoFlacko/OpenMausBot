@@ -7,7 +7,7 @@ import { callSetMainThreadTool } from "./agents-main-thread-tool.ts";
 async function run(args: Json) {
   const sent: unknown[] = [];
   const context: ToolCallContext = {
-    botId: "bot-a", threadId: "thread-here", externalRuntime: false, sharedComputers: false,
+    botId: "bot-a", threadId: "thread-here", externalRuntime: false,
     client: {
       api: async (_path, init) => { sent.push(JSON.parse(String(init?.body))); return { title: "Daily" }; },
       apiResponse: async () => ({ ok: true, status: 200, body: {} }),

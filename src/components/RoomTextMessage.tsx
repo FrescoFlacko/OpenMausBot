@@ -6,7 +6,6 @@ import { useSpeakerViewer } from "@/lib/cloud-guest";
 import { otherSpeaker } from "@/lib/own-profile";
 import { sameDrawnBots } from "@/lib/drawn-bots";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useSpeech } from "@/lib/tts/useSpeech";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
 import { highlightCitationSource } from "@/lib/citations-dom";
@@ -28,11 +27,9 @@ import { ReactAction, ReactionChips } from "./Reactions";
 import { replyAndCopy, roomPin, useBotMessageMenu, userMessageMenu } from "./message-menu";
 import { forkMessageItem, ForkLinks } from "./ForkMessage";
 import { RawMarkdownView, RawToggleAction } from "./RawMarkdownToggle";
-import { SpeakButton, speakReady } from "./SpeakButton";
 import { SentCitations } from "./CitationUI";
 import { ReplyQuote } from "./ReplyQuote";
 import { AttachmentGallery, MessageAttachmentGallery, replyAttachmentGroup } from "./AttachmentGallery";
-import { VoiceNoteBubble, type VoiceNoteAttachment } from "./VoiceNoteBubble";
 import { UserLineNote } from "./RichMessageRow";
 import { RoutedByLine } from "./RoomQueueList";
 import { reachWords } from "@/lib/message-reach";
@@ -57,11 +54,10 @@ interface RoomTextMessageProps {
   phone: boolean;
   /** Drawn again in a new language. */
   locale: string;
-  localVoice: boolean;
 }
 
-/** Members are drawn by name and look, and spoken in their voice. */
-const sameMembers = (a: readonly Bot[], b: readonly Bot[]) => a === b || (sameDrawnBots(a, b) && a.every((bot, index) => bot.voice === b[index]!.voice && bot.voicePlaybackRate === b[index]!.voicePlaybackRate));
+/** Members are drawn by name and look. */
+const sameMembers = (a: readonly Bot[], b: readonly Bot[]) => a === b || sameDrawnBots(a, b);
 
 function sameRow(previous: RoomTextMessageProps, next: RoomTextMessageProps): boolean {
   const keys = Object.keys(next) as (keyof RoomTextMessageProps)[];
@@ -84,7 +80,6 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   onReply,
   canReact,
   phone,
-  localVoice,
 }: RoomTextMessageProps) {
   const m = useLiveRow(threadId, row);
   const dispatch = useStoreDispatch(), store = useStoreRef();
@@ -92,7 +87,6 @@ export const RoomTextMessage = memo(function RoomTextMessage({
     const focus = state.focusMessage;
     return focus?.messageId === m.id && focus.matchText && focus.threadId === threadId ? focus.nonce : null;
   });
-  const tts = useStoreSelector((state) => state.config?.tts);
   const profileName = useStoreSelector((state) => state.config?.profile?.name);
   const mentionPerson = useMemo(() => ({ profileName }), [profileName]);
   const user = m.role === "user";
@@ -103,8 +97,6 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   const display = attachments?.display ?? rawText;
   const [expanded, setExpanded] = useState(false);
   const [viewRaw, setViewRaw] = useState(false);
-  const speech = useSpeech();
-  const speaking = speech.messageId === m.id && speech.status !== "idle";
   const focusedSearch = focusNonce !== null;
   const collapsible = user && !expanded && (display.length > USER_COLLAPSE_CHARS || display.split("\n").length > USER_COLLAPSE_LINES);
   useEffect(() => { if (focusedSearch && collapsible) setExpanded(true); }, [focusedSearch, collapsible, focusNonce]);
@@ -118,11 +110,6 @@ export const RoomTextMessage = memo(function RoomTextMessage({
     text: botText,
     botId: speakerBot?.id,
     messageId: m.id,
-    voiceId: speakerBot?.voice,
-    playbackRate: speakerBot?.voicePlaybackRate ?? tts?.playbackRate ?? 1,
-    tts,
-    localVoice,
-    canSpeak: true,
     viewRaw,
     onToggleRaw: () => setViewRaw((raw) => !raw),
     pin,
@@ -132,12 +119,11 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   const gallery = replyGroup && replyGroup.images.length + replyGroup.files.length > 0 && <AttachmentGallery images={replyGroup.images} files={replyGroup.files} originals={replyGroup.originals} message={{ threadId, messageId: m.id }} eager={eager} beneath className={blocks ? "mt-0 w-full" : undefined} />;
   const tabled = Boolean(blocks && (gallery || blocks.some((block) => block.kind !== "prose")));
   const botActions = !user && (
-    <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...botMenu, ...forkAction]} contextItems={replyAndCopy(() => onReply(m), botText)}>
+    <MessageActions side="bot" forceOpen={viewRaw} menu={[...botMenu, ...forkAction]} contextItems={replyAndCopy(() => onReply(m), botText)}>
       <ReplyAction onReply={() => onReply(m)} />
       {canReact && m.from && <ReactAction threadId={threadId} message={m} />}
       {botText && <CopyButton text={botText} className={messageActionClass} />}
       {botText && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
-      {botText && (speaking || speakReady(tts, speakerBot?.voice, localVoice)) && <SpeakButton text={botText} botId={speakerBot?.id} messageId={m.id} voiceId={speakerBot?.voice} playbackRate={speakerBot?.voicePlaybackRate ?? tts?.playbackRate ?? 1} tts={tts} localVoice={localVoice} className={cn(messageActionClass, speaking && "text-accent")} />}
     </MessageActions>
   );
   return (
@@ -215,13 +201,6 @@ export const RoomTextMessage = memo(function RoomTextMessage({
             </>
           ) : (
             <MessageBoundary key={viewRaw ? "raw" : "rendered"} fallbackText={botText || t("chat.generatedImage")}>
-              {(m.attachments ?? []).some((attachment) => attachment.kind === "audio") && (
-                <div className={cn("flex flex-col", (m.text || (m.attachments ?? []).some((attachment) => attachment.kind === "image")) && "mb-2")}>
-                  {m.attachments!.filter((attachment): attachment is VoiceNoteAttachment => attachment.kind === "audio").map((note) => (
-                    <VoiceNoteBubble key={note.path} attachment={note} playbackRate={speakerBot?.voicePlaybackRate ?? tts?.playbackRate ?? 1} />
-                  ))}
-                </div>
-              )}
               {!botText.trim() && <MessageAttachmentGallery text={botText} attachments={m.attachments} message={{ threadId, messageId: m.id }} className={m.text ? undefined : "mb-0"} eager={eager} />}
               {viewRaw && botText ? (
                 <div data-citation-source={m.id} data-citation-owner-type="group" data-citation-owner={groupId} data-citation-thread={threadId}><RawMarkdownView text={botText} /></div>

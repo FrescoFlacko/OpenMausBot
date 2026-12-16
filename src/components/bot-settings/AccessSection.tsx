@@ -678,16 +678,6 @@ export function AccessSection({
         {draft ? <DraftWorksOn bot={bot} patch={patch} seat={placeSeat} /> : <>
           <div className="text-[15px] font-medium text-ink">{t("access.worksOn", { name: bot.name, short: worksOn.short })}</div>
           <ProposalStatus bot={bot} kind="owner" />
-          <button
-            type="button"
-            onClick={() => {
-              dispatch({ type: "toggleSettings", open: false });
-              dispatch({ type: "toggleComputer", open: true });
-            }}
-            className="mt-3 rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover"
-          >
-            {t("place.action.openComputerPanel")}
-          </button>
         </>}
         <CloudPreference bot={bot} patch={patch} />
         <KeepDesktopRunning bot={bot} patch={patch} />

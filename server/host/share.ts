@@ -7,7 +7,7 @@ import type { WireBot, WireGroup } from "../../shared/wire.ts";
 import { readAttachment } from "../attachments.ts";
 import { teamCreator } from "../new-bot-sharing.ts";
 import type { PackageImportDeps } from "../package-import.ts";
-import type { PagesAccess } from "../pages/access.ts";
+import type { PagesAccess } from "../admin-access.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
 import { createShareRoutes, createShareToolRoute } from "../routes/share.ts";

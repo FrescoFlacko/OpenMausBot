@@ -1,6 +1,6 @@
 // The internal calls behind the agents server's decide and extract tools. Runs inside index.ts's /api/internal/ block,
 // after the capability bearer is checked; the bot is the capability's, never a body field. A file is read only from the
-// bot's own folders, by the same rules as a published page. The answer is the models' typed values, never a vendor body.
+// bot's own folders, by realpath containment. The answer is the models' typed values, never a vendor body.
 import type { ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname } from "node:path";
@@ -12,7 +12,7 @@ import { EXTRACT_LIMITS, extractRequestProblem } from "../extractor/contract.ts"
 import type { Extractor } from "../extractor/index.ts";
 import type { ExtractImage, ExtractInput, FieldSchema } from "../extractor/types.ts";
 import type { json as sendJson } from "../harness/http.ts";
-import { botFileSource, PageBundleError, type BotFolders } from "../pages/bundle.ts";
+import { botFileSource, BotFileError, type BotFolders } from "../bot-folder-read.ts";
 import { PASS } from "./table.ts";
 
 export interface HelperToolDeps {
@@ -93,7 +93,7 @@ async function readInput(body: Record<string, unknown>, folders: BotFolders): Pr
   try {
     target = await botFileSource(file, folders);
   } catch (error) {
-    if (!(error instanceof PageBundleError)) throw error;
+    if (!(error instanceof BotFileError)) throw error;
     return error.status === 403 ? "Only files in your working folder can be read. Save it there first." : `Nothing was found at ${file.slice(0, 200)}.`;
   }
   const info = await stat(target);

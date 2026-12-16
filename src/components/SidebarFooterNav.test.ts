@@ -8,7 +8,6 @@ const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   state: {} as Record<string, unknown>,
   toolsLayout: "rows" as SidebarToolsLayout,
-  panels: [] as { id: string; name: string; url: string }[],
 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
@@ -16,7 +15,6 @@ vi.mock("@/lib/sidebar-preferences", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/sidebar-preferences")>(),
   useSidebarToolsLayout: () => fixture.toolsLayout,
 }));
-vi.mock("@/lib/web-panel-preferences", () => ({ useWebPanels: () => fixture.panels }));
 vi.mock("./UpdateIndicator", () => ({ UpdateIndicator: () => null }));
 import { SidebarAppsButton, SidebarBottomButtons, SidebarFooterNav } from "./SidebarFooterNav";
 
@@ -41,7 +39,6 @@ beforeEach(() => {
   fixture.dispatch.mockReset();
   fixture.state = { activeView: "chat", routines: [{ id: "daily", name: "Daily", botId: "scout", enabled: true }], webhooks: [], bots: [{ id: "scout" }], routineRuns: [], pluginsOpen: false };
   fixture.toolsLayout = "rows";
-  fixture.panels = [];
   vi.stubGlobal("window", {});
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -88,41 +85,17 @@ describe("sidebar footer places", () => {
     expect(render("comfortable").html).toMatch(/data-sidebar-nav="automations"[^>]*aria-current="page"/);
   });
 
-  it("adds a row per pinned web panel after Team map, in Advanced mode only", () => {
-    fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
-    fixture.state = { ...fixture.state, activeView: "web-panel", webPanelId: "panel-1" };
-    expect(render("comfortable").html).toBe("");
-    fixture.advanced = true;
-    const { html, nodes: tree } = render("comfortable");
-    expect(html.indexOf('data-sidebar-nav="web-panel-panel-1"')).toBeGreaterThan(html.indexOf('data-sidebar-nav="team-map"'));
-    expect(html).toContain(">Fleet board</span>");
-    expect(html).toMatch(/aria-current="page"[^>]*>[\s\S]*Fleet board/);
-    const row = tree.find((node) => node.props.id === "web-panel-panel-1" && typeof node.props.onClick === "function")!;
-    (row.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showWebPanel", id: "panel-1" });
-  });
-
   it("draws a labelled place like a bot row: a 16px icon, a 10px gap, a regular 14/20 label, radius 12 and the ink hover", () => {
     fixture.advanced = true;
-    fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
     const html = render("comfortable").html;
-    const row = /<button type="button" data-sidebar-nav="web-panel-panel-1"[^>]*class="([^"]*)"[^>]*>([\s\S]*?)<\/button>/.exec(html)!;
+    const row = /<button type="button"[^>]*data-sidebar-nav="automations"[^>]*class="([^"]*)"[^>]*>([\s\S]*?)<\/button>/.exec(html)!;
     const classes = row[1]!.split(" ");
     expect(classes).toEqual(expect.arrayContaining(["rounded-xl", "gap-2.5", "hover:bg-ink/[0.06]"]));
     expect(classes).not.toContain("gap-3");
     expect(classes).not.toContain("hover:bg-raised/50");
-    expect(row[2]).toMatch(/<svg[^>]*width="16" height="16"[^>]*class="lucide lucide-globe/);
-    expect(row[2]).toContain('<span class="flex-1 truncate text-[14px] leading-5">Fleet board</span>');
+    expect(row[2]).toMatch(/<svg[^>]*width="16" height="16"[^>]*class="lucide /);
+    expect(row[2]).toContain('<span class="flex-1 truncate text-[14px] leading-5">Automations</span>');
     expect(html).not.toContain("font-medium");
-  });
-
-  it("shows a pinned panel as an icon with its name as the label in the toolbar layout", () => {
-    fixture.advanced = true;
-    fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
-    const { html } = render("comfortable", { toolsLayout: "toolbar" });
-    expect(html).toContain('data-sidebar-nav="web-panel-panel-1"');
-    expect(html).not.toContain(">Fleet board</span>");
-    expect(html).toContain('aria-label="Fleet board"');
   });
 
   it("keeps the guided tour's anchors on the rows", () => {
@@ -217,7 +190,7 @@ describe("Tools header", () => {
   it("hides the icon rows when the shared Tools section is collapsed", () => {
     fixture.advanced = true;
     const { html } = render("icons", { collapsed: true });
-    for (const id of ["automations", "team-map", "published-apps", "apps"]) {
+    for (const id of ["automations", "team-map", "apps"]) {
       expect(html).not.toContain(`data-sidebar-nav="${id}"`);
     }
     expect(html).not.toContain(">Tools<");
@@ -285,8 +258,6 @@ describe("toolbar tools layout", () => {
     expect(html).toContain('data-tour="tools"');
     expect(html).toMatch(/data-tour="nav-automations" data-sidebar-nav="automations"/);
     expect(html).toMatch(/data-tour="team-tools" data-sidebar-nav="team-map"/);
-    expect(html).toContain('data-sidebar-nav="published-apps"');
-    expect(html.indexOf('data-sidebar-nav="published-apps"')).toBeGreaterThan(html.indexOf('data-sidebar-nav="team-map"'));
     const place = (id: string) => {
       const at = html.indexOf(`data-sidebar-nav="${id}"`);
       const next = html.indexOf("data-sidebar-nav=", at + 1);
@@ -304,9 +275,9 @@ describe("toolbar tools layout", () => {
     expect(render("comfortable", { toolsLayout: "toolbar" }).html).not.toContain('data-testid="routines-attention"');
   });
 
-  it("toolbar applies to Advanced mode's four places; Simple mode keeps them in the bottom bar instead", () => {
+  it("toolbar applies to Advanced mode's three places; Simple mode keeps them in the bottom bar instead", () => {
     fixture.advanced = true;
-    expect(render("comfortable", { toolsLayout: "toolbar" }).html.match(/data-sidebar-nav="/g)).toHaveLength(4);
+    expect(render("comfortable", { toolsLayout: "toolbar" }).html.match(/data-sidebar-nav="/g)).toHaveLength(3);
     fixture.advanced = false;
     expect(render("comfortable", { toolsLayout: "toolbar" }).html).toBe("");
   });

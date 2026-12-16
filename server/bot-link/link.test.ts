@@ -439,7 +439,7 @@ describe("the link between a computer and its Cloud", () => {
     expect(String(answer.body.error)).toContain(nothingLeft);
 
     const tool = await callTool("coordinate_bots", { bot_ids: ["Analyst", "Writer"], message: "Send the numbers.", answers: "a1" },
-      { botId: "local-writer", threadId: "local-writer-chat", externalRuntime: false, sharedComputers: false,
+      { botId: "local-writer", threadId: "local-writer-chat", externalRuntime: false,
         client: { apiResponse: async () => ({ ok: false, status: answer.status, body: answer.body }), api: async () => ({}) } });
     expect(tool.isError).toBe(true);
     expect(tool.text).toContain("That does not reach My Cloud yet");
@@ -1494,7 +1494,7 @@ describe("a Cloud that sleeps", () => {
   function sleepyHome(cloud: ReturnType<typeof place>) {
     let clock = 1_800_000_000_000;
     const power = createCloudPower({ dataDir: cloud.dir, now: () => clock, broadcast: () => {}, probes: {
-      turn: () => false, run: () => false, handoff: () => false, liveCall: () => false, computer: () => false, maintenance: () => false, nextDueAt: () => null } });
+      turn: () => false, run: () => false, handoff: () => false, computer: () => false, maintenance: () => false, nextDueAt: () => null } });
     cloud.usePower(power);
     /** Time passes in the home's 5-second ticks; a single larger step (`jump`) is a suspend it may not notice. */
     const pass = (ms: number) => { for (let left = ms; left > 0; left -= 5_000) { clock += Math.min(5_000, left); power.tick(); } };

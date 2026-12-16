@@ -19,7 +19,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; guest?: boolean; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; automated?: boolean; tts?: AppConfig["tts"] } = {}) {
+function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; guest?: boolean; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; automated?: boolean } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -27,7 +27,6 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
     { id: "clive", name: "Clive", color: "blue", threadId: "t-clive", approvalMode: "ask", modelSelection: { instanceId: "claude", model: "sonnet" }, assignedSkills: ["notes"] } as unknown as BotRecord,
   ];
   const cfg = { language: "en", rooms: { turnTimeoutMinutes: 30 }, mcp: {}, threads: { maxConcurrentPerBot: 3 }, openai: { key: OPENAI_KEY }, anthropic: { url: "https://api.anthropic.com" },
-    ...(options.tts ? { tts: options.tts } : {}),
     instances: { "openai-compat-gw": { driver: "openai-compat", displayName: "Gateway", config: { key: GATEWAY_KEY, url: "https://gw.example/v1" } } } } as unknown as AppConfig;
   const engines = [{ instanceId: "claude", name: "Claude", working: true }, { instanceId: "openai-compat-gw", name: "Gateway", working: true }];
   const botPatches: Array<{ botId: string; body: Record<string, unknown> }> = [];
@@ -520,7 +519,6 @@ describe("Simple mode: a bot changes settings in the background and never switch
   it.each([
     ["appearance.toolsLayout", "toolbar", "toolbar", "Show the sidebar's tools as a toolbar of icons"],
     ["appearance.pinnedCircles", "true", true, "Show pinned bots as circles"],
-    ["appearance.pinnedPages", JSON.stringify([{ name: "Docs", url: "https://example.com" }]), [{ name: "Docs", url: "https://example.com" }], "Pin these pages beside the chat: Docs (https://example.com)"],
   ])("saves %s in Simple, which keeps its own layout for it, and the card says it shows in Advanced mode", async (id, value, saved, line) => {
     const fx = simple();
     const applied = await fx.set(id, value);
@@ -531,14 +529,6 @@ describe("Simple mode: a bot changes settings in the background and never switch
     expect(fx.cards().map((card) => card.card.subtitle)).toEqual([`${line} (shows in Advanced mode)`]);
     fx.windowValues.set("appearance.advanced", true);
     expect((await fx.set(id, value)).body.text).toContain(`Done: ${line}.`);
-  });
-
-  it("pins pages in Simple with no word of Advanced while the window frame's bar shows them", async () => {
-    const fx = simple();
-    fx.windowValues.set("appearance.windowFrame", true);
-    expect((await fx.set("appearance.pinnedPages", JSON.stringify([{ name: "Docs", url: "https://example.com" }]))).status).toBe(200);
-    expect(fx.windowValues.get("appearance.advanced")).toBe(false);
-    expect(fx.cards().at(-1)!.card.subtitle).toBe("Pin these pages beside the chat: Docs (https://example.com)");
   });
 });
 
@@ -567,23 +557,6 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect(readDecisions(fx.dataDir, 10)).toMatchObject([{ decision: "auto-approved", source: "app-settings", tool: "app_settings", summary: expect.stringMatching(new RegExp(`^${id.replaceAll(".", "\\.")}: `)) }]);
   });
 
-  it("reads, updates, and clears voice.baseUrl without re-sending saved tts keys", async () => {
-    const fx = fixture({
-      tts: { provider: "elevenlabs", key: "el-secret", fishKey: "fish-secret", geminiKey: "gem-secret", baseUrl: "http://127.0.0.1:4123" },
-    });
-    const got = JSON.parse(String((await fx.host.handle({ action: "get", id: "voice.baseUrl" }, fx.turn)).body.text));
-    expect(got).toMatchObject({ tier: "safe", value: "http://127.0.0.1:4123" });
-    expect((await fx.set("voice.baseUrl", "http://127.0.0.1:5000")).status).toBe(200);
-    expect(fx.cards()[0]!.card.subtitle).toBe("http://127.0.0.1:4123 → http://127.0.0.1:5000");
-    expect((await fx.set("voice.baseUrl", "")).status).toBe(200);
-    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
-    expect(fx.saved).toEqual([
-      { tts: { baseUrl: "http://127.0.0.1:5000" } },
-      { tts: { baseUrl: "" } },
-      { tts: { baseUrl: "http://127.0.0.1:5000" } },
-    ]);
-  });
-
   it("an approval mode change says what it allows and applies at once; Undo restores the earlier mode", async () => {
     const fx = fixture();
     const got = JSON.parse(String((await fx.host.handle({ action: "get", id: "bots.approvalModes" }, fx.turn)).body.text));
@@ -608,7 +581,7 @@ describe("every other setting applies at once with Undo, Full access or not", ()
 
   it("never takes a key or token in a value", async () => {
     const fx = fixture();
-    for (const [id, value] of [["bots.settings", { botId: "kiwi", apiKey: OPENAI_KEY }], ["ai.routing", { enabled: true, openrouterKey: OPENAI_KEY }], ["ai.images", { key: OPENAI_KEY }]] as const) {
+    for (const [id, value] of [["bots.settings", { botId: "kiwi", apiKey: OPENAI_KEY }], ["ai.routing", { enabled: true, openrouterKey: OPENAI_KEY }]] as const) {
       const refused = await fx.set(id, JSON.stringify(value));
       expect(refused.status, id).toBe(400);
       expect(refused.body.error, id).toContain("Never put a key or token in the value");
@@ -641,18 +614,6 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect((await fx.set("general.openAtLogin", true)).body.error).toContain("Open MausBot on this computer first");
     expect(fx.cards()).toEqual([]);
     expect(fx.windowValues.size).toBe(0);
-  });
-
-  it("a browser profile is added naming whose browser it uses, never removed by a bot, and Undo takes the new one away", async () => {
-    const fx = fixture();
-    (fx.cfg as { browserProfiles?: unknown }).browserProfiles = [{ id: "work", name: "Work" }];
-    expect((await fx.set("desktops.browserProfiles", JSON.stringify([]))).body.error).toMatch(/^Removing the browser profile "Work" deletes its saved logins/);
-    expect(fx.cards()).toEqual([]);
-    await fx.set("desktops.browserProfiles", JSON.stringify([{ id: "work", name: "Work" }, { name: "Mine", browser: "chrome" }]));
-    expect(fx.cards()[0]!.card.subtitle).toBe("Browser profiles: add the profile \"Mine\" on your own running Chrome, with its logins");
-    expect(fx.saved).toEqual([{ browserProfiles: [{ id: "work", name: "Work" }, { id: expect.stringMatching(/^profile-[0-9a-f]{32}$/), name: "Mine", browser: "chrome" }], expectedBrowserProfiles: [{ id: "work", name: "Work" }] }]);
-    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
-    expect(fx.saved.at(-1)).toMatchObject({ browserProfiles: [{ id: "work", name: "Work" }] });
   });
 
   it("other bot settings name each change, and Undo restores each field as the bot ran on it", async () => {
@@ -691,27 +652,6 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: ["browser"] }))).status).toBe(400);
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: ["data"], turnOn: ["data"] }))).status).toBe(400);
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi" }))).status).toBe(400);
-  });
-
-  it("the browser proxy takes only a socks5 address, reads as set or not set, and Undo clears it", async () => {
-    const fx = fixture();
-    expect((await fx.set("desktops.browserProxy", "http://proxy.example:8080")).status).toBe(400);
-    const result = await fx.set("desktops.browserProxy", "socks5://proxy.example:1080");
-    expect(result.body.text).toMatch(/^Done: Send bots' browsers to public sites through the SOCKS5 proxy you named\. Browser proxy now: set\./);
-    expect(JSON.stringify(fx.messages)).not.toContain("proxy.example");
-    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
-    expect(fx.saved).toEqual([{ browserEngine: { egress: { proxy: "socks5://proxy.example:1080" } } }, { browserEngine: { egress: { proxy: "" } } }]);
-  });
-
-  it("the browser idle timeout accepts 0 (never) and 1-60 minutes, and rejects out-of-range values", async () => {
-    const fx = fixture();
-    expect((await fx.set("desktops.browserIdleTimeout", "-1")).status).toBe(400);
-    expect((await fx.set("desktops.browserIdleTimeout", "61")).status).toBe(400);
-    const never = await fx.set("desktops.browserIdleTimeout", "0");
-    expect(never.status).toBe(200);
-    expect(fx.saved.at(-1)).toEqual({ browserEngine: { idleTimeoutMinutes: 0 } });
-    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
-    expect(fx.saved.at(-1)).toEqual({ browserEngine: { idleTimeoutMinutes: null } });
   });
 
   it("a bot's library skills are set from the full list, and Undo gives back the earlier list", async () => {

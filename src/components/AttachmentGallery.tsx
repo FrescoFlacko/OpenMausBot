@@ -23,7 +23,6 @@ import { useRevealOriginalMenu } from "./RevealOriginalMenu";
 import { WhatChangedButton } from "./WhatChangedButton";
 import { useEditSources } from "@/lib/use-edit-sources";
 import { claimVideo, ensureVideo, hostVideo, lastStill, openingVideo, requestPlay, shownIn, useVideoEntry, videoEntry } from "./media-pane/media-element";
-import { speaker } from "@/lib/tts";
 import { videoKey } from "./media-pane/media-item";
 import { loadMediaPane, useBesideFits, useMediaBesideChat } from "./media-pane/open-media";
 import { resolvePreviewQueue, useTranscriptImageQueue } from "./image-preview-queue-context";
@@ -493,9 +492,7 @@ function AudioAttachment({ file, message }: { file: GalleryFile; message: Messag
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
   // A sound file is one more voice in the chat: playing it pauses a clip, a voice note or read-aloud, and they pause it.
-  const releaseVoice = useRef<(() => void) | null>(null);
-  const giveBackVoice = () => { releaseVoice.current?.(); releaseVoice.current = null; };
-  useEffect(() => () => { request.current?.abort(); releaseVoice.current?.(); }, []);
+  useEffect(() => () => { request.current?.abort(); }, []);
   useEffect(() => () => { if (src?.startsWith("blob:")) URL.revokeObjectURL(src); }, [src]);
 
   const load = async () => {
@@ -529,7 +526,7 @@ function AudioAttachment({ file, message }: { file: GalleryFile; message: Messag
         {src && <a href={src} download={file.name} aria-label={t("attach.saveAria", { name: file.name })} title={t("attach.saveAria", { name: file.name })}
           className="shrink-0 rounded-lg p-1 text-ink-secondary hover:bg-raised hover:text-ink"><Download size={14} /></a>}
       </div>
-      {src && !error && <audio src={src} controls autoPlay preload="metadata" onPlay={(event) => { const audio = event.currentTarget; giveBackVoice(); releaseVoice.current = speaker.claimExternalVoice(() => audio.pause()); }} onPause={giveBackVoice} onEnded={giveBackVoice} aria-label={t("attach.previewAudio", { name: file.name })} onError={() => { setSrc(null); setError(t("attach.audioUnavailable")); }} className="h-9 w-full" />}
+      {src && !error && <audio src={src} controls autoPlay preload="metadata" aria-label={t("attach.previewAudio", { name: file.name })} onError={() => { setSrc(null); setError(t("attach.audioUnavailable")); }} className="h-9 w-full" />}
       {error && <p role="alert" className="text-[11px] text-danger">{error}</p>}
     </div>
   );

@@ -117,10 +117,9 @@ describe("the sidebar's + menu with a long bot name (simple mode)", () => {
   it("caps the menu by the sidebar's own cap, which is narrower than a saved width while a side panel is open", () => {
     const root = (state: Record<string, unknown>) => openPlusMenu(true, false, state).find((node) => node.type === "aside")!;
     const style = (state: Record<string, unknown>) => root(state).props.style as Record<string, string>;
-    expect(style({ computerOpen: true })["--sidebar-max"]).toBe("280px");
     expect(style({ inspectorOpen: true })["--sidebar-max"]).toBe("280px");
     expect(style({})["--sidebar-max"]).toBe("calc(100vw - 320px)");
-    expect(root({ computerOpen: true }).props.className).toContain("md:max-w-[var(--sidebar-max)]");
+    expect(root({ inspectorOpen: true }).props.className).toContain("md:max-w-[var(--sidebar-max)]");
   });
 
   it("starts a blank conversation with the open bot and makes nothing itself", () => {

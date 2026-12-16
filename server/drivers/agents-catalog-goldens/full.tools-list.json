@@ -28,90 +28,6 @@
       }
     },
     {
-      "name": "list_shared_computers",
-      "description": "List online desktop computers explicitly shared with this workspace, and their allowed folders/capabilities. These are the user's computers, not this server. An offline or unshared computer cannot be accessed. Folder paths use opaque folder IDs and relative paths.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {},
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "shared_computer",
-      "description": "Use a desktop the user explicitly shared. Get computer_id and folder_id from list_shared_computers. File actions stay in chosen folders; paths are relative. read_file returns sha256, needed as expected_sha256 to overwrite or delete_file. edit_file swaps old_text (once) for new_text; append_file adds content. Binary files: base64 encoding. run_command requires a SEPARATE unrestricted terminal grant and stops after timeout_seconds (default 120, at most 900), returning what it printed so far: run longer jobs in the background with output to a file, then read it. computer_tools lists the native computer-control tools; computer_call invokes one with arguments and needs a SEPARATE computer-control grant. To browse there, open pages with launch_app urls (the person's own browser) and use get_window_state, click and type_text: the browser_* tools need a DevTools endpoint most browsers lack. Never substitute the server's filesystem when this desktop is offline. Actions are not retried: inspect an uncertain outcome before retrying.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "computer_id": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string",
-            "enum": [
-              "list_files",
-              "read_file",
-              "write_file",
-              "edit_file",
-              "append_file",
-              "delete_file",
-              "run_command",
-              "computer_tools",
-              "computer_call"
-            ]
-          },
-          "folder_id": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "content": {
-            "type": "string"
-          },
-          "encoding": {
-            "type": "string",
-            "enum": [
-              "utf8",
-              "base64"
-            ]
-          },
-          "expected_sha256": {
-            "type": "string"
-          },
-          "old_text": {
-            "type": "string"
-          },
-          "new_text": {
-            "type": "string"
-          },
-          "command": {
-            "type": "string"
-          },
-          "timeout_seconds": {
-            "type": "integer"
-          },
-          "tool_name": {
-            "type": "string"
-          },
-          "arguments": {
-            "type": "object",
-            "additionalProperties": true
-          }
-        },
-        "required": [
-          "computer_id",
-          "action"
-        ]
-      }
-    },
-    {
       "name": "list_room_targets",
       "description": "Discover actual OpenMausBot teammates you can reach, in every department, and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
       "inputSchema": {
@@ -288,27 +204,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
-      }
-    },
-    {
-      "name": "select_computer",
-      "description": "Choose where this conversation does computer work. Call with no arguments to inspect actual available choices and the current place. For a task needing computer interaction, select the requested place, or auto to choose a suitable configured computer without asking the user to use menus. OpenMausBot reuses an existing computer first; with a configured provider it can start or provision one when needed. Do not provision for ordinary chat or just to inspect availability. A pending result means end this turn immediately: OpenMausBot updates the conversation selector and resumes the original request with that computer's real tools. Do not use the old tools after requesting a switch, repeat the task, or claim the action is done. This cannot change permissions, override Off, or switch a teammate/routine/channel.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "surface": {
-            "type": "string",
-            "enum": [
-              "auto",
-              "cloud",
-              "vm",
-              "local",
-              "browser"
-            ],
-            "description": "auto = suitable configured computer, cloud = the bot's cloud computer or self-hosted VPS, vm = isolated Local VM, local = user's own desktop, browser = built-in browser. Omit to list."
-          }
-        }
       }
     },
     {
@@ -606,36 +501,15 @@
       }
     },
     {
-      "name": "vm_exec",
-      "description": "Run a shell command inside your own Local VM or VPS desktop (as the desktop user, starting in /home/cua/workspace) and get its exit code, stdout and stderr back as text. Use this for all command-line work in the VM: pip install --user, running a script, generating or converting a file, checking that a file exists. Do not type commands into a terminal window and read screenshots: that is slow and unreliable. GUI programs you start appear on the VM desktop. For a long job raise timeout_seconds (default 60, at most 300). Only available on a Local VM or VPS desktop.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "command": {
-            "type": "string",
-            "description": "The shell command to run, for example: python3 make_report.py && ls -l report.pdf"
-          },
-          "timeout_seconds": {
-            "type": "integer",
-            "description": "How long it may run before it is stopped. Default 60."
-          }
-        },
-        "required": [
-          "command"
-        ]
-      }
-    },
-    {
       "name": "attach_file",
-      "description": "Use for a finished thing to keep. Attaches a file you made to the chat so the user can preview and download it. Pass its path: a path inside your computer's /home/cua/workspace (for example /home/cua/workspace/report.pdf), or a file in your working folder. Do this instead of pasting a VM path as a link; a path inside a VM cannot be opened from chat. Supported: images (png, jpg, gif, webp), video (mp4, webm, mov), audio (mp3, m4a, aac, wav, ogg, opus, flac), pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, and archives (zip, rar, 7z, tar, gz, tgz, bz2, xz). Up to 100 MB (images 10 MB). Finish writing the file first, then call this directly: it reports an error if the file is missing, so you do not need to list or open the folder to check.",
+      "description": "Use for a finished thing to keep. Attaches a file you made to the chat so the user can preview and download it. Pass its path: a file in your working folder, or an absolute path. Supported: images (png, jpg, gif, webp), video (mp4, webm, mov), audio (mp3, m4a, aac, wav, ogg, opus, flac), pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, and archives (zip, rar, 7z, tar, gz, tgz, bz2, xz). Up to 100 MB (images 10 MB). Finish writing the file first, then call this directly: it reports an error if the file is missing, so you do not need to list or open the folder to check.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "path": {
             "type": "string",
-            "description": "The file's path, for example /home/cua/workspace/report.pdf."
+            "description": "The file's path, for example report.pdf in your working folder."
           },
           "name": {
             "type": "string",
@@ -644,31 +518,6 @@
         },
         "required": [
           "path"
-        ]
-      }
-    },
-    {
-      "name": "show_widget",
-      "description": "Use for numbers over time or across items, or options to choose from. Shows a widget in this chat: a chart, a question answered with a tap (a time, a day, one of a few options), a form prefilled (defaultValue) with what they want to change, or a live status. A pick-one is a Card with a Row of Buttons, at most six. `widget` is one JSON tree. The root is {type:\"Card\"|\"ListView\", title?, caption?, children:[...], confirm?:{label,action}, cancel?:{label,action}}. Nodes: Row, Col, Box, Spacer, Divider, Text, Title, Caption, Markdown, Badge{label,color}, Icon{name}, Image{src}, Progress{value 0-1}, Chart, Button{label,onClickAction}, Form{onSubmitAction,children}. Fields, each with a name and a short label: Select|RadioGroup{options:[{label,value}]}, DatePicker (YYYY-MM-DD), TimePicker (HH:MM), DayPicker, Checkbox, Input, Textarea. A ListView holds ListViewItem{children}; give it a name and each row a value to let the person choose one. An action is {type,payload?}; {type:\"open_url\",payload:{url}} opens a link. Labels are plain words, no emoji. A press arrives as their next message; if they type something else instead, that is their answer. Never wait for it. Call again with its widget_id to replace it in place, until it is answered. At most 8 rows. The whole widget is JSON: keep it under 32000 characters, and one action's payload (a Button's onClickAction, a Form's onSubmitAction, or a Card's confirm action) at most 2000 characters of JSON. Never ask for passwords here. In rooms it is view-only: ask in text there.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "widget": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "fallback_text": {
-            "type": "string",
-            "description": "Optional plain text for clients without widgets."
-          },
-          "widget_id": {
-            "type": "string",
-            "description": "Only to replace a widget you showed."
-          }
-        },
-        "required": [
-          "widget"
         ]
       }
     },
@@ -694,114 +543,8 @@
       }
     },
     {
-      "name": "show_html",
-      "description": "Use for a diagram, or a small tool, game or tracker to make: it runs here, not as a zip unless a file is asked for. Shows a small self-contained web page in this chat, where the person can point at a part to change: a diagram, a mini app, a game, a calculator, a report. Charts, forms and choices go in show_widget. Send `html` (a document or a fragment, with inline style and script), `jsx`, one React component file with a default export (it can import react, lucide-react icons, echarts, and Chart and useTheme from \"mausbot\", and style with Tailwind classes), or `path`, a folder in your working folder with index.html and its files (up to 5 MB). It runs in a locked sandbox: no network requests, storage, popups or form posts; scripts, styles and fonts load only from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com and Google Fonts, images only as data: URLs or from those; embed the data. Theme: --color-text-primary, --color-background-primary, --color-border-primary, --font-sans. In the page, mausbot.send(text) puts text in their message box after they click in it, mausbot.open(url) opens a link, mausbot.setContext(text) tells you what they see. uses [\"data\"]: mausbot.data.query(sql) SELECTs your Data tables; \"state\": await mausbot.state.get(key) and set(key, value) keep its data, as localStorage throws here; a room's page gets no uses. html or jsx at most 256 KB, a folder's index.html 2 MB. Call again with its app_id to replace it; it reloads. Never put secrets in it. In rooms everyone sees it, view-only. For a data dashboard, follow the data-dashboards skill. Asked for a claude.ai Artifact? Those need Claude's own claude.ai sign-in and are not available to bots here: say so in one line, then make it with this tool, or publish_page for a public link.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "html": {
-            "type": "string"
-          },
-          "jsx": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string",
-            "description": "A folder with index.html, or an .html file."
-          },
-          "title": {
-            "type": "string",
-            "description": "One line, at most 80 characters; a new page needs one."
-          },
-          "height": {
-            "type": "number",
-            "description": "Starting pixels, 80 to 720; give it for maps, canvases, games or a full window."
-          },
-          "fallback_text": {
-            "type": "string",
-            "description": "Optional plain text for clients without pages."
-          },
-          "frameless": {
-            "type": "boolean",
-            "description": "true drops the card frame; a replacement keeps its frame unless given."
-          },
-          "live": {
-            "type": "boolean",
-            "description": "With path: true reloads it when its folder changes; keep its data in files beside index.html."
-          },
-          "uses": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "app_id": {
-            "type": "string",
-            "description": "Only to replace a page you showed."
-          }
-        }
-      }
-    },
-    {
-      "name": "publish_page",
-      "description": "Publish a page you made to a public link anyone with it can open, when the person wants others to open it (share, send to someone, post) or asks to publish it: an .html file, or a folder with an index.html (static files and data, up to 5 MB). Publishing the same path again, or passing page_id, updates it. Never publish secrets, or money, health, ID or customer details the person didn't ask to make public; give the file instead. For a data dashboard, follow the data-dashboards skill.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "path": {
-            "type": "string",
-            "description": "The file or folder, in your working folder."
-          },
-          "title": {
-            "type": "string",
-            "description": "A short name for the page."
-          },
-          "page_id": {
-            "type": "string",
-            "pattern": "^[a-z0-9]{20,63}$",
-            "description": "The page's id, the first part of its link."
-          },
-          "live": {
-            "type": "boolean",
-            "description": "True republishes it when its folder changes; open copies reload."
-          },
-          "visibility": {
-            "type": "string",
-            "enum": [
-              "public",
-              "owner"
-            ]
-          }
-        },
-        "required": [
-          "path",
-          "title"
-        ]
-      }
-    },
-    {
-      "name": "unpublish_page",
-      "description": "Take a published page down when the person asks; its link stops working. Pass page_id, or the path it was published from.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "page_id": {
-            "type": "string",
-            "pattern": "^[a-z0-9]{20,63}$",
-            "description": "The page's id, the first part of its link."
-          },
-          "path": {
-            "type": "string"
-          }
-        }
-      }
-    },
-    {
       "name": "post_to_room",
-      "description": "Put one message into a shared room you belong to, for example when the user asks you to tell the team something. Get group_id from list_rooms. This posts and returns: no room member's turn starts, nobody replies, and nothing comes back except confirmation — so never use it to ask a question or hand out work (use coordinate_bots for those). Post once, say it in full, and tell the user what you posted. Set attach_voice_note true to attach this turn's voice note. If a post is refused, do not retry it unless the refusal says how: say what you wanted to post in your reply instead.",
+      "description": "Put one message into a shared room you belong to, for example when the user asks you to tell the team something. Get group_id from list_rooms. This posts and returns: no room member's turn starts, nobody replies, and nothing comes back except confirmation — so never use it to ask a question or hand out work (use coordinate_bots for those). Post once, say it in full, and tell the user what you posted. If a post is refused, do not retry it unless the refusal says how: say what you wanted to post in your reply instead.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -813,10 +556,6 @@
           "message": {
             "type": "string",
             "description": "The complete message to post, written for the room to read as it stands."
-          },
-          "attach_voice_note": {
-            "type": "boolean",
-            "description": "True to attach this turn's send_voice_note recording; the message is its caption. Call send_voice_note first."
           },
           "mention_ids": {
             "type": "array",
@@ -1088,7 +827,7 @@
     },
     {
       "name": "propose_bot_deletion",
-      "description": "Chief of Staff only: when the user explicitly asks to delete a named teammate, submit a separate deletion request for that exact bot. Deletion removes its conversations, memory, instructions, skills, and any computer owned only by it; generated project files and shared team computers remain. Running work or an unavailable computer provider can block deletion safely. Never delete yourself, substitute an archive, or put deletion into a setup batch. If review is pending, the decision and result resume you once. It applies at once, with an Undo where possible: read the result before saying it did. It never raises another bot's execution permissions.",
+      "description": "Chief of Staff only: when the user explicitly asks to delete a named teammate, submit a separate deletion request for that exact bot. Deletion removes its conversations, memory, instructions and skills; generated project files remain. Running work can block deletion safely. Never delete yourself, substitute an archive, or put deletion into a setup batch. If review is pending, the decision and result resume you once. It applies at once, with an Undo where possible: read the result before saying it did. It never raises another bot's execution permissions.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1272,23 +1011,6 @@
             "description": "false: fill only, you submit."
           }
         }
-      }
-    },
-    {
-      "name": "send_voice_note",
-      "description": "Send the user a voice note: a short message spoken in your voice and attached to your reply when the turn ends. Write the note as speakable words, exactly as it should be said — no lists, links or markdown meant for screens. The words are kept as the note's transcript, which the person can open to read instead of listening; they are not repeated in your reply, so do not write them out again. Use it for warmth, tone or emphasis a written line cannot carry; use ordinary text otherwise.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "text": {
-            "type": "string",
-            "description": "The note verbatim: short, speakable text, at most 1000 characters."
-          }
-        },
-        "required": [
-          "text"
-        ]
       }
     },
     {
@@ -1498,197 +1220,6 @@
       }
     },
     {
-      "name": "edit_image",
-      "description": "Change an image from an instruction, optionally guided by a markup PNG. The person sees the result in the chat once made. Needs GPT-Image-2.6 on OpenAI.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "prompt": {
-            "type": "string",
-            "description": "What to change, in English. Refer to the marks if there is a markup."
-          },
-          "image": {
-            "type": "string",
-            "description": "Path of the PNG, JPEG or WebP to change: in your working folder, or attached in this chat."
-          },
-          "markup": {
-            "type": "string",
-            "description": "Path of a transparent PNG at the image's exact size, with marks (circles, arrows, scribbles) where to change."
-          },
-          "save_as": {
-            "type": "string",
-            "description": "A new path in your working folder (.png, .jpg, .webp): saved there with its real type as a working file, shown small in the chat."
-          }
-        },
-        "required": [
-          "prompt",
-          "image"
-        ]
-      }
-    },
-    {
-      "name": "generate_image",
-      "description": "Create one image from a description and optional reference images. The person sees it in the chat once made; do not attach, describe or link it again. Prompt in English, concrete and visual.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "prompt": {
-            "type": "string",
-            "description": "What the image shows: subject, setting, style, lighting."
-          },
-          "aspect": {
-            "type": "string",
-            "enum": [
-              "1:1",
-              "16:9",
-              "9:16"
-            ],
-            "description": "Shape; square when omitted."
-          },
-          "format": {
-            "type": "string",
-            "enum": [
-              "gif"
-            ],
-            "description": "gif makes an animated GIF; only GPT-Image-2.6 models on OpenAI can."
-          },
-          "frames": {
-            "type": "integer",
-            "minimum": 2,
-            "maximum": 16,
-            "description": "GIF frame count; 9 when omitted."
-          },
-          "frameDurationMs": {
-            "type": "integer",
-            "minimum": 20,
-            "maximum": 2000,
-            "description": "GIF milliseconds per frame; 200 when omitted."
-          },
-          "provider": {
-            "type": "string",
-            "enum": [
-              "openai",
-              "xai",
-              "gemini",
-              "openrouter",
-              "higgsfield",
-              "custom"
-            ],
-            "description": "Only when the person named one; it must be their base or backup."
-          },
-          "references": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Paths of up to 4 PNG, JPEG or WebP images to work from (a logo, a product, a character): in your working folder, or attached in this chat."
-          },
-          "save_as": {
-            "type": "string",
-            "description": "A new path in your working folder (.png, .jpg, .webp): saved there with its real type as a working file, shown small in the chat."
-          }
-        },
-        "required": [
-          "prompt"
-        ]
-      }
-    },
-    {
-      "name": "generate_video",
-      "description": "Make one short video clip from a text description, on the person's own video key: each clip costs real money and takes one to several minutes. The clip is saved in your working folder and the person sees it in the chat when it is made; with save_as it is a working file, shown only as a small mark. Pass quote true first to learn the price without making anything. Never call it again for a clip that failed or timed out without asking the person, since it may already be paid for.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "prompt": {
-            "type": "string",
-            "description": "What happens in the clip, in English: subject, action, camera, setting, light, and any speech or sound."
-          },
-          "seconds": {
-            "type": "integer",
-            "maximum": 30,
-            "description": "Length; the model's nearest supported length at or above it is used."
-          },
-          "aspect": {
-            "type": "string",
-            "enum": [
-              "9:16",
-              "16:9",
-              "1:1"
-            ],
-            "description": "Shape; 16:9 when omitted."
-          },
-          "resolution": {
-            "type": "string",
-            "enum": [
-              "480p",
-              "720p",
-              "1080p"
-            ],
-            "description": "720p when omitted; the model's nearest when it lacks it."
-          },
-          "audio": {
-            "type": "boolean",
-            "description": "Whether the clip has sound; the model's default when omitted."
-          },
-          "first_frame": {
-            "type": "string",
-            "description": "Path of a PNG, JPEG or WebP in your working folder the clip starts from."
-          },
-          "last_frame": {
-            "type": "string",
-            "description": "Path of an image the clip ends on."
-          },
-          "references": {
-            "type": "array",
-            "maxItems": 4,
-            "items": {
-              "type": "string"
-            },
-            "description": "Image paths that fix the look or a character across clips."
-          },
-          "save_as": {
-            "type": "string",
-            "description": "Where to save, a new .mp4 path in your working folder; videos/clip-<date>-<time>.mp4 when omitted."
-          },
-          "model": {
-            "type": "string",
-            "description": "Only when the person named a model."
-          },
-          "quote": {
-            "type": "boolean",
-            "description": "true answers the price and the settings it would use; nothing is made or spent."
-          }
-        },
-        "required": [
-          "prompt"
-        ]
-      }
-    },
-    {
-      "name": "generate_speech",
-      "description": "Speak text in your voice into a working audio file, not attached. Answers its path and length in seconds.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "text": {
-            "type": "string",
-            "description": "The words, as they should be said."
-          },
-          "save_as": {
-            "type": "string",
-            "description": "New .mp3 or .wav path in your working folder; the file keeps the audio's real type. audio/speech-<date>-<time> when omitted."
-          }
-        },
-        "required": [
-          "text"
-        ]
-      }
-    },
-    {
       "name": "message_person",
       "description": "Reach a person in their Inbox, never a bot (bots: coordinate_bots): news they may miss, or when asked to tell them something. Their answer comes back here; only what you write goes.",
       "inputSchema": {
@@ -1732,58 +1263,6 @@
         "required": [
           "went_wrong"
         ]
-      }
-    },
-    {
-      "name": "publish_app",
-      "description": "Put a site or simple app you built online on the hosting the person's Cloud plan includes: static files, no account or token. The link is public at once: publish only after the person saw or was told what it is and said yes; a page or report to share goes through publish_page instead. The same project published again keeps its link. action delete takes the app down for good, only when the person asks. Follow the publish-to-netlify skill; when the plan can't take the app, offer the person's own Netlify account.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "type": "string",
-            "enum": [
-              "publish",
-              "delete"
-            ],
-            "description": "publish (default) or delete."
-          },
-          "path": {
-            "type": "string",
-            "description": "The folder to publish: the built output, with index.html at its top. A relative path is looked for in your shared bot folder first (sites/<app>), so every conversation names the same app."
-          },
-          "project": {
-            "type": "string",
-            "description": "The project's folder when the output is inside it (project \"shop\", path \"shop/dist\"); pass the same one every time."
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 120,
-            "description": "publish: what the app is, in a few words."
-          }
-        },
-        "required": [
-          "path"
-        ]
-      }
-    },
-    {
-      "name": "check_app_hosting",
-      "description": "Read the plan's included app hosting: how many of its apps and this month's publishes are in use (\"3 of 10\") and its size limits. Without path, also the projects already published from your folders: look there before starting a new one. With path, how the app published from that folder is doing. Changes nothing.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "path": {
-            "type": "string",
-            "description": "The folder an app was published from."
-          },
-          "project": {
-            "type": "string",
-            "description": "The project's folder when the output is inside it (project \"shop\", path \"shop/dist\"); pass the same one every time."
-          }
-        }
       }
     },
     {
@@ -2178,14 +1657,6 @@
             "type": "object",
             "description": "app_event: config_fields from trigger_info action=events."
           },
-          "run_on": {
-            "type": "string",
-            "enum": [
-              "maus",
-              "box"
-            ],
-            "description": "Omit normally: maus (default) = the bot's configured computer, INCLUDING a self-hosted VPS; box = its cloud computer."
-          },
           "timeout_minutes": {
             "type": "integer",
             "description": "Schedules: optional limit on a run, 5 to 240."
@@ -2397,7 +1868,7 @@
     },
     {
       "name": "propose_profile",
-      "description": "Change your own name, title, description, picture (image file), standing instructions (SOUL.md), working folder (cwd), notifications or speakReplies, as the person asked. Keep SOUL.md short: who you are and the rules you never break; put step-by-step procedure in a skill. A Chief of Staff may pass for_bot_id (from list_bots) for a requested change to another bot in its section. It applies at once, with an Undo where possible: read the result before saying it did. It never raises another bot's execution permissions.",
+      "description": "Change your own name, title, description, picture (image file), standing instructions (SOUL.md), working folder (cwd) or notifications, as the person asked. Keep SOUL.md short: who you are and the rules you never break; put step-by-step procedure in a skill. A Chief of Staff may pass for_bot_id (from list_bots) for a requested change to another bot in its section. It applies at once, with an Undo where possible: read the result before saying it did. It never raises another bot's execution permissions.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2425,17 +1896,8 @@
             "type": "boolean",
             "description": "Completion and attention alerts on the host and paired clients."
           },
-          "speakReplies": {
-            "type": "boolean",
-            "description": "Speak replies aloud as they settle."
-          },
           "picture": {
             "type": "string"
-          },
-          "browserProfile": {
-            "type": "string",
-            "maxLength": 100,
-            "description": "With for_bot_id, only when the person asked: an idle teammate's browser profile, an existing one's name or id; \"\" = its own browser."
           },
           "reason": {
             "type": "string",

@@ -27,10 +27,6 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
       "Show pinned bots as circles", "Show pinned bots as rows", inAdvanced()),
     flag("appearance.universalPins", "Universal pins", "Pinned bots stay pinned in every place on the rail.", "layout", ["universal pins", "pins everywhere"],
       "Keep pinned bots pinned in every place", "Pin bots in each place on its own"),
-    windowPref("appearance.pinnedPages", "Pinned pages", "Web pages pinned beside the chat. Send the full list; chat pages pinned from a conversation stay. Simple mode shows them in the window frame's bar while the window frame is on, otherwise in Advanced mode.", "layout",
-      ["pinned panels", "pinned pages", "web panel", "side page"], 'a list of up to 6 {"name","url"} with http(s) addresses; an empty list unpins every web page',
-      { says: (pages: Array<{ name: string; url: string }>) => inAdvanced(() => read("appearance.windowFrame") === true)(pages.length
-        ? `Pin these pages beside the chat: ${pages.map((page) => `${page.name} (${page.url})`).join(", ")}` : "Unpin every web page beside the chat") }),
     flag("appearance.showComputers", "Show your computers", "The rail of places down the side of the window (desktop app).", "layout", ["rail", "show your computers", "places"],
       "Show the rail of your computers and Clouds", "Hide the rail of your computers and Clouds"),
     flag("appearance.windowFrame", "Window frame", "Draw the system's own title bar around the window (desktop app; on Windows after a restart).", "layout", ["window frame", "title bar"],

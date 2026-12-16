@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { availableTools, catalogProfileFromEnv, fullInputSchema } from "./drivers/agents-catalog.ts";
-import { REPLY_HABITS_PROMPT, replyHabitsPrompt } from "./reply-habits.ts";
+import { REPLY_HABITS_PROMPT } from "./reply-habits.ts";
 import { AUTHORING_STANDARDS } from "./skill-learn.ts";
 import { LEARNED_SKILLS_RULE } from "./skills-index.ts";
 import { LEARN_PROMPT, LEARN_RULES_PROMPT, TASK_RULES_PROMPT } from "./system-prompt.ts";
@@ -55,7 +55,7 @@ describe("a learned skill's format in a fresh chat", () => {
   it("wins over the general reply habits for its task", () => {
     expect(LEARNED_SKILLS_RULE).toContain("read its SKILL.md above before you reply and follow its format, order and required fields exactly: for that task it overrides your general reply habits (such as no recap, or at most one next step)");
     expect(LEARNED_SKILLS_RULE).toContain("When the person corrects or extends how such a task is done, patch that skill in the same turn.");
-    for (const habits of [REPLY_HABITS_PROMPT, replyHabitsPrompt(true)]) {
+    for (const habits of [REPLY_HABITS_PROMPT]) {
       expect(habits).toContain("at most one concrete next step, only when it clearly helps. A learned skill's format for a task wins over this habit: keep every section it requires, its next steps, owners and due dates included.");
     }
   });

@@ -3,11 +3,15 @@
 import { newId } from "./contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "./message-db.ts";
 import { drainCoalesceHead } from "./admission.ts";
-import { spokenLineFields } from "./live-call-record.ts";
 import { workOriginSchema, type WorkOrigin } from "./peer-provenance.ts";
 import type { BotQueuedMessages, ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
 import type { BotRecord, Message } from "./store.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
+
+export function spokenLineFields(via: "api" | "call" | undefined, callId: string | undefined): { via?: "call"; callId?: string } {
+  if (via !== "call") return {};
+  return callId ? { via, callId } : { via };
+}
 
 export interface SteerStore {
   bot(id: string): BotRecord | null;

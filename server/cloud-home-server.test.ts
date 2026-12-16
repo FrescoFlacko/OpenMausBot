@@ -8,7 +8,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { CLOUD_IGNORED_KEYS, cloudHomePlaceRefusal, cloudPairingSignature, cloudRequestSignature } from "./cloud-home.ts";
-import { cloudHomePrompt } from "./system-prompt.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
@@ -353,49 +352,6 @@ it("records when a bot's turn first finished here, once, in the Cloud's own sett
   };
   await expect.poll(replied, { timeout: 15_000 }).toBe(true);
   expect(await first()).toBe(recorded);
-});
-
-it("offers its bots the browser and cloud computers only, and tells them they cannot see the person's computer", async () => {
-  const status = await api("GET", "/api/config");
-  expect(status.body).toMatchObject({ cloudHome: true, features: { browser: true } });
-  writeFileSync(join(home, "hang"), "");
-  const created = await api("POST", "/api/bots", { body: {
-    name: "Desk fixture", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, requireAvailableModel: true,
-  } });
-  expect(created.status, JSON.stringify(created.body)).toBe(201);
-  const botId = created.body.bot.id;
-  try {
-    expect((await api("POST", `/api/bots/${botId}/messages`, { body: { text: "list the files on my desktop" } })).status).toBe(202);
-    const dump = join(home, "spawn-hang.json");
-    await expect.poll(() => existsSync(dump), { timeout: 15_000 }).toBe(true);
-    const { systemPrompt, mcpConfig } = JSON.parse(readFileSync(dump, "utf8"));
-    expect(systemPrompt).toContain(cloudHomePrompt(true, [], [], true));
-    expect(systemPrompt).toContain("check list_shared_computers");
-    expect(systemPrompt).toContain("call ask_for_computer");
-    expect(systemPrompt).toContain("never do it on their cloud computer or in the built-in browser instead unless they ask you to");
-    expect(systemPrompt).not.toMatch(/Local VM is an isolated desktop|user's host|host desktop|select an available Local VM/);
-    const agents = mcpConfig.mcpServers.agents;
-    expect(agents.env.OMB_CLOUD_HOME).toBe("1");
-    const preview = (await api("GET", `/api/bots/${botId}/system-prompt`)).body.sections as Array<{ id: string; text: string }>;
-    expect(preview.find((section) => section.id === "cloud-home")?.text).toBe(cloudHomePrompt(true, [], [], true));
-    const select = (surface?: string) => fetch(`${base}/api/internal/computer/select`, {
-      method: surface === undefined ? "GET" : "POST",
-      headers: { authorization: `Bearer ${agents.env.OMB_COMMS_TOKEN}`, ...(surface === undefined ? {} : { "content-type": "application/json" }) },
-      ...(surface === undefined ? {} : { body: JSON.stringify({ surface }) }),
-    });
-    const listed = await (await select()).json() as { canSelect: boolean; options: Array<{ surface: string }> };
-    expect(listed.canSelect).toBe(true);
-    expect(listed.options.map((option) => option.surface)).toEqual(["cloud", "browser"]);
-    expect(JSON.stringify(listed)).not.toMatch(/this computer|Local VM|container runtime/i);
-    for (const surface of ["local", "vm"] as const) {
-      const refused = await select(surface);
-      expect(refused.status).toBe(409);
-      expect(((await refused.json()) as { error: string }).error).toBe(cloudHomePlaceRefusal(surface));
-    }
-  } finally {
-    rmSync(join(home, "hang"), { force: true });
-    await api("POST", `/api/bots/${botId}/interrupt`, { body: {} });
-  }
 });
 
 it("refuses a bot still set to this computer or a Local VM, saying what is true on a Cloud home", async () => {

@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const fixture = vi.hoisted(() => ({
-  state: { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, activeView: "chat", groups: [], bots: [], forkPanel: null as null | object },
+  state: { settingsOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, activeView: "chat", groups: [], bots: [], forkPanel: null as null | object },
   wide: true,
   dispatch: (() => {}) as (action: { type: string; open?: boolean }) => void,
 }));
@@ -17,10 +17,7 @@ const { closeFilePreview, previewHoldsChatSide } = await import("@/lib/file-prev
 const { closeSidePanels } = await import("@/lib/page-open");
 const { sidebarFoldsForPanel } = await import("@/lib/sidebar-fold");
 const { openInbox, currentInboxPanel, closeInbox } = await import("@/state/inbox");
-const { speaker } = await import("@/lib/tts");
 const { AttachmentGallery, VideoAttachment } = await import("../AttachmentGallery");
-const { MediaRow } = await import("../MediaCard");
-const { ChatBusyContext } = await import("../MessageActions");
 const { FilePreviewPanel } = await import("../FilePreviewPanel");
 const { forgetPlayback, readPlayback, rememberPlayback } = await import("./media-item");
 const { ensureVideo, forgetVideos, hostVideo, liveVideoCount, openingVideo, releaseVideo, requestPlay, useVideoEntry, videoEntry } = await import("./media-element");
@@ -70,7 +67,7 @@ beforeEach(() => {
     unobserve() {}
   });
   fixture.wide = true;
-  fixture.state = { ...fixture.state, forkPanel: null, computerOpen: false, notificationsOpen: false };
+  fixture.state = { ...fixture.state, forkPanel: null, inspectorOpen: false, notificationsOpen: false };
   fixture.dispatch = () => {};
   closeInbox();
   forgetPlayback();
@@ -157,14 +154,14 @@ describe("an image in the chat", () => {
   it("opens straight into full view from the corner button with no pane behind it; Escape just closes it", async () => {
     const dispatched = vi.fn();
     fixture.dispatch = dispatched;
-    fixture.state = { ...fixture.state, computerOpen: true };
+    fixture.state = { ...fixture.state, inspectorOpen: true };
     await openImageFull("harbour-noon.png");
     expect(pane()).toBeNull();
     expect(fullDialog()!.querySelector("img")!.getAttribute("src")).toBe("/api/attachments/harbour-noon.png");
     expect(fullDialog()!.textContent).toContain("2 of 2");
     await act(async () => { key(fullDialog(), "Escape"); });
     await settle();
-    // Closed: no pane docked, and the person's Computer panel was left alone.
+    // Closed: no pane docked, and the person's bot info panel was left alone.
     expect(fullDialog()).toBeNull();
     expect(pane()).toBeNull();
     expect(dispatched).not.toHaveBeenCalled();
@@ -464,15 +461,14 @@ describe("one side panel at a time", () => {
     closeSidePanels((action) => dispatched.push(action));
     expect(currentInboxPanel().open).toBe(false);
     expect(dispatched).toContainEqual({ type: "toggleNotifications", open: false });
-    expect(dispatched).toContainEqual({ type: "toggleComputer", open: false });
+    expect(dispatched).toContainEqual({ type: "toggleInspector", open: false });
   });
 
-  it("folds the sidebar for a pane beside the chat on a narrow window, as it does for Computer", () => {
+  it("folds the sidebar for a pane beside the chat on a narrow window", () => {
     const docked = { kind: "image", path: "/a.png", name: "a.png", message, opener: null, docked: true } as const;
     const panels = (wide: boolean) => ({ simple: false, remoteClient: false, bot: false, room: false, inbox: false, inboxWide: false, notifications: false, wide });
-    expect(sidebarFoldsForPanel(panels(previewHoldsChatSide("chat", null, docked)), { wide: false, narrow: false })).toBe(true);
-    expect(previewHoldsChatSide("chat", null, { ...docked, docked: false })).toBe(false);
-    expect(previewHoldsChatSide("chat", { url: "x" }, null)).toBe(true);
+    expect(sidebarFoldsForPanel(panels(previewHoldsChatSide("chat", docked)), { wide: false, narrow: false })).toBe(true);
+    expect(previewHoldsChatSide("chat", { ...docked, docked: false })).toBe(false);
   });
 
   it("slides the pane in from the chat's side, mirrored right-to-left", async () => {
@@ -574,13 +570,13 @@ describe("a clip in the chat", () => {
     expect(pane()!.querySelector("video")).toBe(clip);
   });
 
-  it("lets one thing make sound at a time: clips, voice notes and read-aloud share one owner, live screens are left alone", async () => {
+  it("lets one clip make sound at a time, leaving other videos alone", async () => {
     stubPause();
     const a = ensureVideo("video:t:m:/a.mp4", CLIP, message, async () => "/a.mp4");
     const b = ensureVideo("video:t:m:/b.mp4", CLIP, message, async () => "/b.mp4");
     const screen = document.createElement("video");
     document.body.append(screen);
-    // The Computer screen preview: a live stream, playing.
+    // Some other video on the page, playing.
     const screenPause = vi.fn();
     screen.pause = screenPause;
     Object.defineProperty(screen, "paused", { value: false, configurable: true });
@@ -589,9 +585,6 @@ describe("a clip in the chat", () => {
     start(b.video);
     expect(a.video.paused).toBe(true);
     expect(screenPause).not.toHaveBeenCalled();
-    // A voice note (or read-aloud) takes the voice: the clip stops.
-    speaker.claimExternalVoice(() => undefined)();
-    expect(b.video.paused).toBe(true);
     screen.remove();
   });
 
@@ -783,13 +776,10 @@ describe("a clip in the chat", () => {
     expect(videoEntry(k)).toBeUndefined();
   });
 
-  it("keeps a released clip's place and lets go of the speaker at once, whatever the browser's late pause says", async () => {
+  it("keeps a released clip's place, whatever the browser's late pause says", async () => {
     const k = "video:t:m:/late.mp4";
     const entry = ensureVideo(k, CLIP, message, async () => "/late.mp4");
     await vi.waitFor(() => expect(entry.video.getAttribute("src")).toBe("/late.mp4"));
-    const released = vi.fn();
-    const claim = speaker.claimExternalVoice.bind(speaker);
-    vi.spyOn(speaker, "claimExternalVoice").mockImplementation((pause) => { const release = claim(pause); return () => { released(); release(); }; });
     let time = 9;
     Object.defineProperty(entry.video, "currentTime", { get: () => time, set: (value: number) => { time = value; }, configurable: true });
     Object.defineProperty(entry.video, "paused", { value: false, configurable: true });
@@ -798,52 +788,8 @@ describe("a clip in the chat", () => {
     entry.video.pause = () => { queueMicrotask(() => entry.video.dispatchEvent(new Event("pause"))); };
     entry.video.load = () => { time = 0; };
     releaseVideo(k);
-    expect(released).toHaveBeenCalledTimes(1);
     await Promise.resolve(); await Promise.resolve();
     expect(readPlayback(k)?.time).toBe(9);
-  });
-});
-
-describe("media a bot made", () => {
-  const picture = (name: string) => ({ kind: "image" as const, path: `/store/${name}.png`, mime: "image/png" });
-  const done = { tool: "generate_image", prompt: "A quiet harbour at sunrise", aspect: "16:9", status: "done", model: "gpt-image-2", width: 1536, height: 1024 } as const;
-  async function drawRows(rows: Array<{ id: string; kind: string; at: number; media: object; attachments?: object[] }>) {
-    const { workingFileStrips } = await import("@/lib/media-card");
-    const strips = workingFileStrips(rows as never);
-    await act(async () => root.render(createElement(Fragment, null,
-      createElement("main", { "data-look": "chat" }, createElement(ChatBusyContext, { value: false }, rows.map((row) => createElement(MediaRow, { key: row.id, message: row as never, strips: strips as never, threadId: "t1" })))),
-      createElement(FilePreviewPanel, { threadId: "t1" }),
-    )));
-    await act(async () => { for (const img of host.querySelectorAll("main img")) img.dispatchEvent(new Event("load")); });
-  }
-
-  it("opens a made image beside the chat, not in the old lightbox", async () => {
-    await drawRows([{ id: "a", kind: "text", at: 0, media: done, attachments: [picture("harbour")] }]);
-    await act(async () => host.querySelector<HTMLElement>("main [data-look=media-card] [role=button], main [data-look=media-card] button")!.click());
-    await vi.waitFor(() => expect(stageIn(pane())?.querySelector("img")?.getAttribute("src")).toBe("/api/attachments/harbour.png"));
-    expect(document.querySelector("[role=dialog]:not([aria-label$='in full view'])")).toBeNull();
-  });
-
-  it("opens a working file beside the chat, stepping through the strip's pictures", async () => {
-    const frame = (n: number) => ({ id: `f${n}`, kind: "text", at: 0, media: { ...done, savedAs: `board/${n}.png`, attachments: [picture(`frame-${n}`)] } });
-    await drawRows([frame(1), frame(2)]);
-    await act(async () => host.querySelector<HTMLElement>("main [data-look=media-strip] li [role=button], main [data-look=media-strip] li button")!.click());
-    await vi.waitFor(() => expect(stageIn(pane())).not.toBeNull());
-    expect(pane()!.querySelector("h2")!.textContent).toBe("board/1.png");
-    await act(async () => { key(document.activeElement, "ArrowRight"); });
-    expect(pane()!.querySelector("h2")!.textContent).toBe("board/2.png");
-  });
-
-  it("plays a made clip from the chat's one shared element", async () => {
-    stubPlay();
-    const clip = { ...done, tool: "generate_video", seconds: 4 };
-    const link = `/api/threads/t1/messages/c/file?media=${"c".repeat(43)}`;
-    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ url: link, mime: "video/mp4" }), { headers: { "content-type": "application/json", "x-openmausbot-media": "1" } }));
-    await drawRows([{ id: "c", kind: "text", at: 0, media: clip, attachments: [{ kind: "video", path: "/store/clip.mp4", mime: "video/mp4", name: "clip.mp4" }] }]);
-    await vi.waitFor(() => expect(host.querySelector("main [aria-label^='Open'][aria-label$='and play it']")).not.toBeNull());
-    await act(async () => { for (const watch of intersections.slice()) watch.callback([{ isIntersecting: true, target: watch.target }]); });
-    await vi.waitFor(() => expect(host.querySelector("main video")?.getAttribute("data-media-video")).toBe("video:t1:c:/store/clip.mp4"));
-    expect(host.querySelector("main video")!.getAttribute("src")).toBe(`${link}#t=0.1`);
   });
 });
 

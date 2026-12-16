@@ -6,8 +6,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { jsxFolderPageHtml } from "../../shared/app-frame/jsx-page.ts";
-import { createChatApps, type ChatApps } from "../chat-apps.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import type { GrokConnector, GrokMove } from "../grok-link.ts";
 import { createMoveLink, moveAssetsFor, moveMcp } from "../grok-move-mcp.ts";
@@ -25,9 +23,7 @@ import { dispatchRoutes } from "./table.ts";
 
 const servers: Server[] = [];
 const homes: string[] = [];
-const shows: ChatApps[] = [];
 afterEach(async () => {
-  for (const apps of shows.splice(0)) apps.close();
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
   await Promise.all(homes.splice(0).map((home) => removeTempDir(home)));
   rmSync(IMPORTED_SKILLS_DIR, { recursive: true, force: true });
@@ -100,8 +96,6 @@ async function serve({ local = true, link = local ? DESKTOP_LINK : undefined, ho
   let busy = false;
   const data = mkdtempSync(join(tmpdir(), "omb-setup-route-data-"));
   homes.push(data);
-  const apps = createChatApps({ store, dataDir: data, sweeps: false });
-  shows.push(apps);
   const workspace = (botId: string) => join(data, "workspaces", botId);
   const routes = [createSetupImportRoutes({
     local,
@@ -111,7 +105,7 @@ async function serve({ local = true, link = local ? DESKTOP_LINK : undefined, ho
     mcpPolicyRefusal: () => undefined,
     persistMcpServers: (next) => { cfg.mcpServers = next; },
     store,
-    grokAssets: { apps, workspace },
+    grokAssets: { workspace },
     machine: () => ({ ...thisMachine(), home, platform: "darwin", env: {} }),
     ...(dataDir ? { dataDir } : {}),
     grokMove,
@@ -131,7 +125,7 @@ async function serve({ local = true, link = local ? DESKTOP_LINK : undefined, ho
     headers: { "x-test-auth": options.auth ?? "owner", ...(options.body === undefined ? {} : { "content-type": options.type ?? "application/json" }) },
     ...(options.body === undefined ? {} : { body: typeof options.body === "string" ? options.body : JSON.stringify(options.body) }),
   });
-  return { call, cfg, bot, store, apps, workspace };
+  return { call, cfg, bot, store, workspace };
 }
 
 describe("the setup import routes", () => {
@@ -357,7 +351,6 @@ describe("a moved Bot's chat from the Grok Bot app", () => {
 
 describe("a moved Bot's pages and files, sent through the link", () => {
   const ASSETS = "/api/setup-import/grok/assets";
-  const TITLE = "Pages from Grok Bot";
   const PAGE = "const sold = [12, 18];\nexport default function Page() { return <p className=\"p-4\">{sold.join(\", \")} sold</p>; }";
   const SOURCE = "import { Page, Text } from \"grok/canvas\";\nexport default function Canvas() { return <Page><Text>12, 18 sold</Text></Page>; }";
   function linked() {
@@ -372,12 +365,10 @@ describe("a moved Bot's pages and files, sent through the link", () => {
   }
   const tree = (folder: string): string[] => readdirSync(folder, { withFileTypes: true, recursive: true })
     .filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1).replaceAll("\\", "/")).sort();
-  const cards = (store: Store, botId: string) => (store.bot(botId)?.tasks ?? []).filter((task) => task.title === TITLE)
-    .flatMap((task) => store.messagesFor(task.threadId)).map((row) => ({ kind: row.kind, title: row.app?.title, live: row.app?.live, rev: row.app?.rev }));
 
-  it("puts the files in the bot's folder and each page in its own, shows each page live in one thread, and lets go of them", async () => {
+  it("puts the files in the bot's folder and each page in its own, and lets go of them", async () => {
     const { link, send, move } = linked();
-    const { call, store, apps, workspace } = await serve({ grokMove: move });
+    const { call, store, workspace } = await serve({ grokMove: move });
     const drew = store.createBot({ name: "Drew" }, { seedMessages: false });
     const maus = store.createBot({ name: "Maus" }, { seedMessages: false });
     await send("send_page", { bot: "Drew", title: "Sales: Q3", page: PAGE, source: SOURCE });
@@ -392,35 +383,21 @@ describe("a moved Bot's pages and files, sent through the link", () => {
     expect(await first.json()).toEqual({ pages: 2, files: 2, skipped: [] });
     const folder = join(workspace(drew.id), "from-grok");
     expect(tree(folder)).toEqual([
-      "logo.png", "pages/notes/index.html", "pages/notes/page.js", "pages/notes/source.md",
-      "pages/sales-q3/index.html", "pages/sales-q3/page.js", "pages/sales-q3/source.canvas.tsx", "reports/2026/summary.md",
+      "logo.png", "pages/notes/page.js", "pages/notes/source.md",
+      "pages/sales-q3/page.js", "pages/sales-q3/source.canvas.tsx", "reports/2026/summary.md",
     ]);
     expect(readFileSync(join(folder, "pages/sales-q3/page.js"), "utf8")).toBe(PAGE);
     expect(readFileSync(join(folder, "pages/sales-q3/source.canvas.tsx"), "utf8")).toBe(SOURCE);
     expect([...readFileSync(join(folder, "logo.png"))]).toEqual([1, 2, 3]);
-    expect(cards(store, drew.id)).toEqual([{ kind: "app", title: "Sales: Q3", live: true, rev: 0 }, { kind: "app", title: "Notes", live: true, rev: 0 }]);
-    const [thread] = (store.bot(drew.id)?.tasks ?? []).filter((task) => task.title === TITLE);
-    const row = store.messagesFor(thread!.threadId)[0]!;
-    const stored = apps.docs.read(row.app!.doc)!;
-    expect(stored.html).toBe(jsxFolderPageHtml({ title: "Sales: Q3", file: "page.js" }));
-    expect(apps.docs.readFile(row.app!.doc, "page.js")?.toString()).toBe(PAGE);
 
     expect(link.inbox.assets.map(({ bot, kind }) => [bot, kind])).toEqual([["Maus", "page"], ["Maus", "file"]]);
     expect(existsSync(workspace(maus.id))).toBe(false);
-    expect(cards(store, maus.id)).toEqual([]);
 
     expect(await (await call("POST", ASSETS, { body: { botId: drew.id, grokName: "Drew" } })).json()).toEqual({ pages: 0, files: 0, skipped: [] });
     await send("send_page", { bot: "Drew", title: "Sales: Q3", page: PAGE, source: SOURCE });
     await send("send_file", { bot: "Drew", path: "logo.png", base64: Buffer.from([1, 2, 3]).toString("base64") });
     expect(await (await call("POST", ASSETS, { body: { botId: drew.id, grokName: "Drew" } })).json()).toEqual({ pages: 1, files: 1, skipped: [] });
-    expect(tree(folder)).toHaveLength(8);
-    expect((store.bot(drew.id)?.tasks ?? []).filter((task) => task.title === TITLE)).toHaveLength(1);
-    expect(cards(store, drew.id)).toHaveLength(2);
-    expect(await apps.refreshLive()).toBe(0);
-
-    writeFileSync(join(folder, "pages/sales-q3/page.js"), PAGE.replace("[12, 18]", "[12, 18, 31]"));
-    expect(await apps.refreshLive()).toBe(1);
-    expect(cards(store, drew.id)[0]).toEqual({ kind: "app", title: "Sales: Q3", live: true, rev: 1 });
+    expect(tree(folder)).toHaveLength(6);
   });
 
   it("writes nothing through a folder the bot swapped for a link elsewhere, and names what it left", async () => {

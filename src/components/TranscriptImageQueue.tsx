@@ -6,7 +6,6 @@ import remarkMath from "remark-math";
 import { splitTranscriptCitations } from "@/lib/citations";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { markdownImageName, markdownImageOpenUrl } from "@/lib/markdown-image";
-import { isWorkingFile, mediaFile, mediaFileName, type MediaMessage } from "@/lib/media-card";
 import { isLiveReply } from "@/state/live-reply";
 import type { Message } from "@/state/store";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths";
@@ -21,7 +20,6 @@ import {
   type PreviewImage,
 } from "./AttachmentPreview";
 import { chatUrlTransform, localFilePath, normalizeMathDelimiters } from "./ChatMarkdown";
-import { screenFramePreview } from "./ScreenFrame";
 import {
   normalizeExternalImageUrl,
   TranscriptImageQueueContext,
@@ -190,35 +188,7 @@ export function collectTranscriptImages(
 ): TranscriptImageEntry[] {
   const entries: TranscriptImageEntry[] = [];
   for (const m of messages) {
-    if (m.kind === "screen") {
-      if (m.hasImage || m.png) {
-        entries.push({
-          key: `screen:${m.id}`,
-          messageId: m.id,
-          kind: "screen",
-          matchKey: m.id,
-          image: screenFramePreview({ threadId, messageId: m.id }, m.mime),
-        });
-      }
-      continue;
-    }
-    if (m.media) {
-      const file = mediaFile(m as MediaMessage);
-      if (file?.kind === "image") {
-        const baseImage = previewImage(file.path, mediaFileName(m.media));
-        if (baseImage) {
-          const name = isWorkingFile(m.media) ? (m.media.savedAs ?? m.media.prompt) : baseImage.name;
-          entries.push({
-            key: `media:${m.id}`,
-            messageId: m.id,
-            kind: "media",
-            matchKey: m.id,
-            image: name === baseImage.name ? baseImage : { ...baseImage, name },
-          });
-        }
-      }
-      continue;
-    }
+    if (m.kind === "screen") continue;
     if (m.kind === "activity") {
       if (m.handoff && m.attachments?.length) {
         const attached = splitMessageAttachments(m.attachments);

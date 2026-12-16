@@ -65,7 +65,7 @@ export function PlacedModelPill({ bot, quiet = false }: { bot: Bot; quiet?: bool
 function PlacedModelPicker({ bot, where, engines, quiet }: { bot: Bot; where: Where; engines: readonly InstanceInfo[]; quiet: boolean }) {
   const dispatch = useStoreDispatch(), advanced = useAdvancedMode();
   const profile = useStoreSelector((state) => state.bots.find((candidate) => candidate.id === bot.id)) ?? bot;
-  const folded = useStoreSelector((state) => state.settingsOpen || state.computerOpen);
+  const folded = useStoreSelector((state) => state.settingsOpen);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());

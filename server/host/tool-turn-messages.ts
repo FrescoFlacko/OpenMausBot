@@ -6,7 +6,6 @@ type ToolActivity = NonNullable<WireMessage["tool"]>;
 
 export interface ToolActivityPatch {
   name?: string;
-  spoken?: string;
   summary?: string;
   input?: string;
   step?: LiveStep;
@@ -26,12 +25,10 @@ export function patchToolActivity(existing: ToolActivity, patch: ToolActivityPat
         ...(rawStep.detail !== undefined ? { detail: clean(rawStep.detail) } : {}),
       }
     : undefined;
-  const spoken = patch.spoken !== undefined ? clean(patch.spoken) : existing.spoken;
   const whose = patch.whose ?? existing.whose;
   return {
     ...existing,
     name,
-    ...(spoken !== undefined ? { spoken } : {}),
     ...(summary !== undefined ? { summary } : {}),
     ...(input !== undefined ? { input } : {}),
     ...(step !== undefined ? { step } : {}),
@@ -44,7 +41,6 @@ export interface ToolActivityHost {
   messagesFor(threadId: string): ReadonlyArray<{ id: string; tool?: ToolActivity }>;
   patchMessage(threadId: string, messageId: string, patch: { tool: ToolActivity }): unknown;
   bridgedTitle(threadId: string, title: string, input?: string): string;
-  narrate(name: string): string | null | undefined;
   scrub(text: string, botId?: string): string;
   whose(threadId: string, name: string, input?: string): { whose?: { person: string; app: string } };
 }
@@ -88,7 +84,6 @@ export function startToolActivity(
     kind: "activity",
     tool: {
       name,
-      spoken: host.narrate(name) ?? undefined,
       ...(event.step ? { step: event.step } : {}),
       summary: event.summary,
       input: event.input === undefined ? undefined : host.scrub(event.input, botId),
@@ -122,7 +117,7 @@ export function applyToolItemUpdate(
   const tool = patchToolActivity(
     existing,
     {
-      ...(rawName !== undefined ? { name: rawName, spoken: host.narrate(rawName) ?? undefined } : {}),
+      ...(rawName !== undefined ? { name: rawName } : {}),
       ...(event.summary !== undefined ? { summary: event.summary } : {}),
       ...(event.input !== undefined ? { input: event.input } : {}),
       ...(event.step !== undefined ? { step: event.step } : {}),

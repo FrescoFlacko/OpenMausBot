@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { appVersion } from "@/lib/app-links";
 import { pageIsThisComputer } from "@/lib/companion-bridge";
-import { savedStepsHere, skillsLibraryEnabled } from "@/lib/feature-flags";
+import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 export { useSettingsPlace, type PlaceKind, type SettingsPlace } from "./settings-place";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { railShown, usePlaces, type RailPlace } from "@/lib/places";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { useLocalVoiceAvailable } from "@/lib/speech-models";
 import { useStorageReport } from "@/lib/use-storage-report";
 import { useStoreSelector } from "@/state/store-select";
 import { workspacesAvailable } from "../WorkspacesSection";
@@ -31,12 +30,11 @@ export function useSettingsContext(): SettingsContext {
   const organization = Boolean(ogb?.organization) && !client;
   const environments = Boolean(ogb?.environments);
   const installations = workspacesAvailable(config);
-  const skills = skillsLibraryEnabled(config), savedSteps = savedStepsHere(config);
+  const skills = skillsLibraryEnabled(config);
   const storage = useStorageReport({ enabled: admin && !client }).status === "ready";
   const ownSignIn = useStoreSelector((state) => state.instances.some((instance) => instance.readOnly && instance.ownSignIn));
-  const voice = useLocalVoiceAvailable();
-  return useMemo(() => ({ desktop, here, home, cloud, team, client, admin, places: placesShown, plan, organization, environments, installations, skills, advanced, storage, savedSteps, ownSignIn, voice }),
-    [desktop, here, home, cloud, team, client, admin, placesShown, plan, organization, environments, installations, skills, advanced, storage, savedSteps, ownSignIn, voice]);
+  return useMemo(() => ({ desktop, here, home, cloud, team, client, admin, places: placesShown, plan, organization, environments, installations, skills, advanced, storage, ownSignIn }),
+    [desktop, here, home, cloud, team, client, admin, placesShown, plan, organization, environments, installations, skills, advanced, storage, ownSignIn]);
 }
 
 /** How many places this app knows (a hidden rail's included), from main's environments list. */

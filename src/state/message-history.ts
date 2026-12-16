@@ -1,5 +1,4 @@
 import { readTranscriptPosition } from "@/lib/transcript-follow";
-import { latestWebPanels } from "@/lib/web-panel-preferences";
 import { placeUnreadDivider } from "@/lib/unread-divider";
 import { api } from "./api";
 import { MESSAGE_PAGE_SIZE } from "./first-snapshot";
@@ -56,10 +55,9 @@ export function trimmedHeld<T extends HeldOwner>(owner: T, keepFromId?: string):
 export const selectedOwner = (state: Pick<AppState, "bots" | "groups" | "selectedId">) =>
   state.groups.find((group) => group.id === state.selectedId) ?? state.bots.find((bot) => bot.id === state.selectedId) ?? state.bots[0];
 
-/** A conversation on screen: the one the chat draws, or the chat a pinned page in the web panel comes from. */
+/** A conversation on screen: the one the chat draws. */
 const shownThread = (state: AppState, threadId: string) =>
-  (state.activeView === "chat" && selectedOwner(state)?.threadId === threadId) ||
-  (state.activeView === "web-panel" && latestWebPanels().find((panel) => panel.id === state.webPanelId)?.page?.threadId === threadId);
+  state.activeView === "chat" && selectedOwner(state)?.threadId === threadId;
 
 export function reduceTrimHeldMessages(state: AppState, { threadId, keepFromId }: TrimHeldMessages): AppState {
   if (shownThread(state, threadId)) return state;

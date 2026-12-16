@@ -12,11 +12,10 @@ import { ChatMarkdown } from "./ChatMarkdown";
 import { ELEVATED_CARD } from "./elevated";
 
 /** `/btw <question>` in a bot's chat or a room asks beside it; a bare `/btw` opens the drawer to type there. */
-export function useComposerSideQuestion({ target, text, editText, stopDictation, focusComposer }: {
+export function useComposerSideQuestion({ target, text, editText, focusComposer }: {
   target?: SideQuestionTarget;
   text: string;
   editText: (text: string) => void;
-  stopDictation: () => void;
   focusComposer: () => void;
 }) {
   const question = target ? sideQuestionFromComposer(text) : null;
@@ -25,7 +24,6 @@ export function useComposerSideQuestion({ target, text, editText, stopDictation,
 
   function submit() {
     if (!target || question === null) return;
-    stopDictation();
     const open = currentSideQuestion();
     // One question at a time: a second one waits in the composer while the first is answered.
     if (question && sideQuestionFor(open, target) && open.status !== "idle") return openSideQuestion(target);

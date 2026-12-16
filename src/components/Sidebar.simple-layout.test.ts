@@ -352,12 +352,7 @@ describe("Simple-mode sidebar layout", () => {
     expect(open.className).not.toContain("w-[68px]");
   });
 
-  it("keeps Simple's tiles to bots, even with pages pinned: a bot's pages are in its bot panel's Library tab", () => {
-    fixture.storage.set("omb-web-panels", JSON.stringify([
-      { id: "board", name: "Fleet board", url: "http://127.0.0.1:7841/" },
-      { id: "report", name: "Weekly report", page: { botId: "atlas", threadId: "atlas-thread", messageId: "m" } },
-    ]));
-    fixture.state = { ...fixture.state, activeView: "web-panel", webPanelId: "board" };
+  it("keeps Simple's tiles to bots", () => {
     expect(render().tree.some((node) => node.type === SidebarTileGrid)).toBe(false);
     fixture.values = [];
     fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea")] };
@@ -365,7 +360,6 @@ describe("Simple-mode sidebar layout", () => {
     expect(Object.keys(grid).sort()).toEqual(["dispatch", "pinnable", "pinned", "primary", "row"]);
     expect(grid.pinnable).toBe(true);
     expect([(grid.primary as Bot).id, ...(grid.pinned as Bot[]).map((candidate) => candidate.id)]).toEqual(["chief", "atlas"]);
-    fixture.storage.delete("omb-web-panels");
   });
 
   const edge = (tree: ReactElement<Props>[]) => tree.find((node) => node.type === SidebarResizeHandle)?.props as Parameters<typeof SidebarResizeHandle>[0] | undefined;

@@ -1,6 +1,5 @@
 // A provider's limits on one tool's parameters schema. Fitting keeps the schema the model reads under them; the server
 // still validates every call against its own full schema.
-import { SHORT_DESCRIPTIONS } from "./drivers/agents-media-short-descriptions.ts";
 
 type Json = Record<string, unknown>;
 
@@ -401,11 +400,9 @@ export function fitToolSchema(schema: Json, profile: ToolSchemaProfile, options:
 
 /** A whole tool list fitted under `profile.maxListBytes`, undefined when the profile sets no budget. Least loss first,
  * applied to every tool's schema until the list fits: fewer words deep in, then fewer words, then deep fields collapsed
- * into typed placeholders, then only the top-level fields. Every tool keeps its name and its `required` fields, and its
- * own description unless the list is still over with every schema at its smallest: then a tool that declares a short
- * form (SHORT_DESCRIPTIONS, only the app's own media tools) uses it, one at a time, until the list fits; still over,
- * the top-level `additionalProperties: true` each minimal schema spells out is left out, one tool at a time. The server
- * still validates every call against the tool's own full schema. */
+ * into typed placeholders, then only the top-level fields. Every tool keeps its name, its description and its `required`
+ * fields; still over with every schema at its smallest, the top-level `additionalProperties: true` each minimal schema
+ * spells out is left out, one tool at a time. The server still validates every call against the tool's own full schema. */
 export function fitToolListForBudget<Tool extends { name: string; inputSchema?: unknown }>(
   tools: readonly Tool[],
   profile: ToolSchemaProfile | undefined,
@@ -415,9 +412,8 @@ export function fitToolListForBudget<Tool extends { name: string; inputSchema?: 
   const list = [...tools];
   const schemaOf = (tool: Tool) => isObject(tool.inputSchema) ? (structuredClone(tool.inputSchema) as Json) : undefined;
   const schemas = new Map(list.map((tool) => [tool, schemaOf(tool)]));
-  const words = new Map<Tool, string>();
   const bytesOf = (item: { name: string; inputSchema?: unknown }) =>
-    Buffer.byteLength(JSON.stringify({ ...item, ...(words.has(item as Tool) && { description: words.get(item as Tool) }), inputSchema: schemas.get(item as Tool) ?? item.inputSchema }) ?? "");
+    Buffer.byteLength(JSON.stringify({ ...item, inputSchema: schemas.get(item as Tool) ?? item.inputSchema }) ?? "");
   // Each tool's size is measured again only when its own schema changes, so a long list is not re-measured per step.
   const sizes = new Map(list.map((tool) => [tool, bytesOf(tool)]));
   const arrayFramingBytes = 2 + Math.max(0, list.length - 1);
@@ -446,15 +442,6 @@ export function fitToolListForBudget<Tool extends { name: string; inputSchema?: 
       if (schema && shrink(tool, schema, step)) break outer;
     }
   }
-  for (const tool of total > budget ? list : []) {
-    const short = SHORT_DESCRIPTIONS.get(tool.name);
-    if (!short || (tool as { description?: unknown }).description !== short.full) continue;
-    words.set(tool, short.short);
-    const bytes = bytesOf(tool);
-    total += bytes - sizes.get(tool)!;
-    sizes.set(tool, bytes);
-    if (total <= budget) break;
-  }
   // Last: every schema is at its smallest, so each lists all its top-level fields, and a top-level
   // `additionalProperties: true` says only what JSON Schema assumes anyway. Never `false`, never a nested one.
   for (const tool of total > budget ? list : []) {
@@ -468,7 +455,7 @@ export function fitToolListForBudget<Tool extends { name: string; inputSchema?: 
   }
   const fitted = list.map((tool) => {
     const schema = schemas.get(tool);
-    return { ...tool, ...(words.has(tool) && { description: words.get(tool) }), ...(schema && { inputSchema: schema }) };
+    return { ...tool, ...(schema && { inputSchema: schema }) };
   });
   const trimmed = list.filter((tool) => JSON.stringify(schemas.get(tool)) !== JSON.stringify(schemaOf(tool))).map((tool) => tool.name);
   log?.(

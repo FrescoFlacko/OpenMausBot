@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { storeDraftPart, storedDraftPart } from "@/lib/drafts";
 import { imeComposing } from "@/lib/send-key";
 import { cellBlock, inCellBlock } from "@/lib/sheet-cells";
-import { addFileComment, queueFileComments, reattachFileComments, removeFileComment, setFileCommentStatus, useFileComments } from "@/lib/pointed-chips";
+import { addFileComment, queueFileComments, reattachFileComments, removeFileComment, setFileCommentStatus, useFileComments } from "@/lib/file-comments";
 import { useOptionalStoreRef } from "@/state/store-ref";
 import { useStoreSelector } from "@/state/store-select";
 import type { MessageAttachmentContext } from "./AttachmentPreview";

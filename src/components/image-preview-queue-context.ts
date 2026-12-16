@@ -6,7 +6,7 @@ export interface TranscriptImageEntry {
   /** Globally unique entry key within the thread (`attach:...`, `md:...`, `media:...`, `screen:...`). */
   key: string;
   messageId: string;
-  kind: "attach" | "md" | "media" | "screen";
+  kind: "attach" | "md";
   /** Match identifier inside the message (attachment identity, markdown sourceOffset, or messageId). */
   matchKey: string;
   /** Normalized markdown source URL (for external image matching and table-split fallback matching). */

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { AudioLines, Check, ListChecks, MousePointerClick, Paperclip, Phone, Plus, Target, X } from "lucide-react";
+import { Check, ListChecks, Paperclip, Plus, Target, X } from "lucide-react";
 import { approvalModeFor } from "../../shared/approval-mode";
 import {
   approvalModeOptions,
@@ -8,24 +8,13 @@ import {
   simpleApprovalName,
 } from "@/lib/approval-mode-options";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { CALL_MODES, effectiveCallMode, useCallMode } from "@/lib/call-mode";
-import { callCapabilityHelp } from "@/lib/call-capability";
-import { listensHere, missingListenKey, speechBridge } from "@/lib/speech";
-import { requestCallStart } from "@/lib/call-start-request";
-import { useOnCall } from "@/lib/call";
-import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
-import { useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useDesktopCapabilities } from "./DesktopCapabilities";
-import { liveLineHeldElsewhere } from "./LiveCallBar";
 import { useMenuMotion } from "./MenuMotion";
 import { returnMenuFocus, useMenuPress } from "./menu-press";
 import { nextMenuIndex, SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import type { ApprovalChoice } from "./thread-approval";
 import { SIMPLE_CONTROL } from "./composer-simple";
-import { KeyHint } from "./ShortcutHint";
-import { SHOW_AND_TELL_KEYS, ShowAndTellHint, useShowAndTell } from "./ShowAndTell";
 
 /** Finish together (Work until done for one bot), shown while it is on: its name and a × that turns it off. */
 export function GoalToggle({ onToggle, solo = false }: { on: boolean; onToggle: () => void; solo?: boolean }) {
@@ -134,15 +123,12 @@ export function ApprovalChip({ choice, quiet = false }: { choice: ApprovalChoice
 }
 
 /**
- * The composer's round +: attach files, Work until done (Finish together in a group) and, on this Mac's own app, Show
- * and tell for the conversation's bot. A phone's + and
- * Advanced mode's also hold the thread's approval level, the call mode and where the bot works.
+ * The composer's round +: attach files and Work until done (Finish together in a group). A phone's + and
+ * Advanced mode's also hold the thread's approval level and where the bot works.
  * With attaching the only choice, the + opens the file picker.
  */
-export function ComposerPlusMenu({ onAttach, goal, showAndTellBotId, approval, callBotId, extraItems = [], circle = false, quiet = false }: {
+export function ComposerPlusMenu({ onAttach, goal, approval, extraItems = [], circle = false, quiet = false }: {
   onAttach: () => void;
-  /** The bot Show and tell points for: one bot's own conversation, never a room's. */
-  showAndTellBotId?: string;
   /** Entries a phone composer moves here from its hidden buttons, such as where the bot works. */
   extraItems?: SidebarMenuItem[];
   /** The phone dock: a round button of its own beside the field, not a small chip inside it. */
@@ -151,23 +137,8 @@ export function ComposerPlusMenu({ onAttach, goal, showAndTellBotId, approval, c
   quiet?: boolean;
   goal?: { on: boolean; onToggle: () => void; solo?: boolean };
   approval?: { name: string; choice: ApprovalChoice };
-  /** The bot whose call button the call mode starts, as that button's own mode menu did. */
-  callBotId?: string;
 }) {
-  const { capabilities, ready } = useDesktopCapabilities();
-  const config = useStoreSelector((state) => state.config);
-  const liveCall = useStoreSelector((state) => state.liveCall);
-  const storedMode = useCallMode();
-  const onCall = useOnCall();
-  const media = useLiveMedia();
-  const turnsCanRun = !ready || capabilities.dictation.available;
-  const callMode = effectiveCallMode(storedMode, { turnsCanRun, canLive: true });
-  const turnsHelp = !ready || listensHere(capabilities, config) ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(config)?.speechStart), missingListenKey(capabilities, config));
-  // As the call button, which hides while Live is the mode and its line is held on another device.
-  const lineHeldElsewhere = callMode === "live" && liveLineHeldElsewhere(media, liveCall);
-  const calling = callBotId !== undefined && (onCall === callBotId || isLiveCallRunning(media.phase) || lineHeldElsewhere);
   const simple = !useAdvancedMode();
-  const showAndTell = useShowAndTell(showAndTellBotId);
   const items: SidebarMenuItem[] = [
     { key: "attach", label: t("composer.attachFiles"), icon: <Paperclip size={16} />, onSelect: onAttach },
     ...(goal ? [{
@@ -178,32 +149,8 @@ export function ComposerPlusMenu({ onAttach, goal, showAndTellBotId, approval, c
       trailing: goal.on ? check : undefined,
       onSelect: goal.onToggle,
     } satisfies SidebarMenuItem] : []),
-    ...(showAndTell ? [{
-      key: "show-and-tell",
-      label: t("composer.showAndTell"),
-      icon: <MousePointerClick size={16} />,
-      active: showAndTell.on,
-      // The keys to hold, so the gesture is learned where it is turned on.
-      trailing: <span className="flex items-center gap-2"><KeyHint keys={SHOW_AND_TELL_KEYS} />{showAndTell.on ? check : null}</span>,
-      onSelect: showAndTell.select,
-    } satisfies SidebarMenuItem] : []),
     ...extraItems,
     ...(approval ? [approvalItem(approval.name, approval.choice, simple)] : []),
-    ...(callBotId === undefined ? [] : CALL_MODES.map((entry, index): SidebarMenuItem => {
-      const unavailable = entry.id === "turns" ? turnsHelp : null;
-      return {
-        key: `call:${entry.id}`,
-        heading: index === 0 ? t("call.mode.menu") : undefined,
-        separatorBefore: index === 0,
-        label: t(entry.label),
-        // Only a reason it can't be used: the modes' long hints would make the + menu a page.
-        note: unavailable ? `${unavailable.label}. ${unavailable.reason}` : undefined,
-        icon: entry.id === "live" ? <Phone size={16} /> : <AudioLines size={16} />,
-        trailing: callMode === entry.id ? check : undefined,
-        disabled: calling || (Boolean(unavailable) && !turnsCanRun),
-        onSelect: () => requestCallStart(callBotId, entry.id),
-      };
-    })),
   ];
   const trigger = (open: boolean) => quiet ? (
     <span
@@ -238,7 +185,7 @@ export function ComposerPlusMenu({ onAttach, goal, showAndTellBotId, approval, c
       </button>
     );
   }
-  const menu = !circle && !quiet ? <ComposerMenu items={items} renderTrigger={trigger} /> : (
+  return !circle && !quiet ? <ComposerMenu items={items} renderTrigger={trigger} /> : (
     <SidebarPopoverMenu
       items={items}
       ariaLabel={t("common.add")}
@@ -247,7 +194,6 @@ export function ComposerPlusMenu({ onAttach, goal, showAndTellBotId, approval, c
       renderTrigger={({ open }) => trigger(open)}
     />
   );
-  return showAndTell?.hint ? <span className="relative flex shrink-0">{menu}<ShowAndTellHint /></span> : menu;
 }
 
 /** The composer's own + menu: a short list just above the +, in the app's large menu style. Escape or a click

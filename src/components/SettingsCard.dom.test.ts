@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 async function show(row: Message = message) {
-  flushSync(() => root.render(createElement(RichMessageRow, { botId: "kiwi", botName: "Kiwi", threadId: "t-kiwi", message: row })));
+  flushSync(() => root.render(createElement(RichMessageRow, { botId: "kiwi", threadId: "t-kiwi", message: row })));
   await vi.waitFor(() => expect(host.querySelector("[data-settings-card] [data-route-row], [data-settings-card-elsewhere], p")).not.toBeNull());
   return host;
 }

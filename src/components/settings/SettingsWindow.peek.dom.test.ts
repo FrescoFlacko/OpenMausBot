@@ -38,8 +38,6 @@ vi.mock("../EnginesSettings", () => ({ EnginesSettings: marker("engines") }));
 vi.mock("../keys/KeysPage", () => ({ KeysPage: marker("keys") }));
 vi.mock("../AutomaticRecoverySettings", () => ({ AutomaticRecoverySettings: marker("backup-model") }));
 vi.mock("../DecisionModelSettings", () => ({ DecisionModelSettings: marker("routing") }));
-vi.mock("../ImageGenerationSettings", () => ({ ImageGenerationSettings: marker("images") }));
-vi.mock("../VideoGenerationSettings", () => ({ VideoGenerationSettings: marker("videos") }));
 vi.mock("../CustomDomainSettings", () => ({ CustomDomainSettings: () => null }));
 vi.mock("../WindowPlaceTitle", () => ({ useWindowPlace: () => null, windowPlaceName: () => "This computer" }));
 
@@ -93,7 +91,6 @@ describe("an Advanced setting found from Simple", () => {
     const peek = document.querySelector<HTMLElement>('[data-settings-peek="routing"]')!;
     expect(peek.textContent).toContain("Advanced setting");
     expect(body().textContent).not.toContain("MARKER:backup-model;");
-    expect(body().textContent).not.toContain("MARKER:images;");
     expect(fx.setAdvancedMode).not.toHaveBeenCalled();
 
     search("");
@@ -159,19 +156,5 @@ describe("an Advanced setting found from Simple", () => {
     expect(body().querySelector('[data-settings-block="activity"]')).toBeNull();
     expect(header().textContent).toContain("Advanced setting");
     expect(fx.setAdvancedMode).not.toHaveBeenCalled();
-  });
-
-  it("finds no Repeat computer tasks without AI where the server can't repeat saved steps, so no mark sits over an empty section", async () => {
-    flushSync(() => root.render(createElement(SettingsModal)));
-    search("repeat");
-    expect(hit("saved-steps")).toBeNull();
-    flushSync(() => root.unmount());
-    fx.features = { savedStepsHere: true };
-    root = createRoot(host);
-    flushSync(() => root.render(createElement(SettingsModal)));
-    search("repeat");
-    flushSync(() => hit("saved-steps").click());
-    await vi.waitFor(() => expect(document.querySelector('[data-settings-peek="automation"]')?.textContent).toContain("Advanced setting"));
-    expect(body().querySelector('[data-settings-block="automation"]')?.textContent).toContain("Repeat computer tasks without AI");
   });
 });

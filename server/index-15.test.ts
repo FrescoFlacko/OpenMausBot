@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SIGN_IN_PROMPT } from "./system-prompt.ts";
 import { BASE, api, delayedJsonBody, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, useIndexServer } from "./testing/index-fixture.ts";
 useIndexServer();
 
@@ -83,14 +82,6 @@ describe("bot memory API", () => {
       expect((await attach({ path: "escape/secret.pdf" })).status).toBeGreaterThanOrEqual(403);
       const afterRefusals = await api("GET", `/api/threads/${bot.threadId}/export?format=json`);
       expect((afterRefusals.body.messages as Array<{ attachments?: unknown[] }>).filter((message) => message.attachments?.length)).toHaveLength(2);
-
-      const exec = await fetch(`${BASE}/api/internal/vm-exec`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ command: "ls" }),
-      });
-      expect(exec.status).toBe(409);
-      expect(await exec.json()).toMatchObject({ code: "no_vm_for_turn", error: expect.stringContaining("no Local VM or Self-hosted VPS desktop") });
 
       for (let count = 2; count < 10; count += 1) expect((await attach({ path: "song.mp3" })).status).toBe(200);
       const flooded = await attach({ path: "song.mp3" });
@@ -920,16 +911,7 @@ describe("bot memory API", () => {
       expect(after.body.sections[1].id).toBe("soul");
       expect(after.body.sections[1].text).toContain("Never file noise.");
       expect(after.body.sections[1].bytes).toBe(Buffer.byteLength(after.body.sections[1].text, "utf8"));
-      expect((await api("PATCH", `/api/bots/${bot.id}`, {
-        computer: "vm",
-        modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
-      })).status).toBe(200);
-      const withComputer = await api("GET", `/api/bots/${bot.id}/system-prompt`);
-      expect(withComputer.body.sections.find((section: { id: string }) => section.id === "plan").text).toContain("Local VM is an isolated desktop");
-      const computerSection = withComputer.body.sections.find((section: { id: string }) => section.id === "computer");
-      expect(computerSection.text).toContain(SIGN_IN_PROMPT);
-      expect(computerSection.text).not.toMatch(/never type their (?:credentials|password)/i);
-      expect(computerSection.text).not.toContain("At a sign-in, password, MFA, CAPTCHA");
+      for (const gone of ["computer", "plan", "shell", "computer-selection", "images"]) expect(after.body.sections.map((s: { id: string }) => s.id)).not.toContain(gone);
       expect((await api("GET", "/api/bots/does-not-exist/system-prompt")).status).toBe(404);
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`);

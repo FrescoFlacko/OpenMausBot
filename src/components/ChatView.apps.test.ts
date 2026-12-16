@@ -24,8 +24,6 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: () => createElement("span") }));
 vi.mock("./ApprovalModeSelector", () => ({ ApprovalModeSelector: () => createElement("span") }));
 
 const { ChatView } = await import("./ChatView");
-const { LazyAppMessage } = await import("./lazy-overlays");
-await LazyAppMessage.preload();
 afterAll(() => vi.unstubAllGlobals());
 
 const message = (id: string, text: string, extra: Partial<Message> = {}): Message =>
@@ -42,36 +40,17 @@ const appRow = message("a1", "[App] Coffee counter\nCups of coffee today", {
   app: { v: 1, source: "html", title: "Coffee counter", doc: "d0", rev: 0, bytes: 900, height: 200, border: true, network: { connect: [], resources: [] } },
 });
 
-describe("app rows", () => {
-  it("draw as the host's card with the app's title and who made it", () => {
+describe("stored app rows", () => {
+  it("draw nothing where the app's page used to be", () => {
     const markup = renderToStaticMarkup(createElement(ChatView, { bot: bot([message("m1", "count my coffees"), appRow]) }));
-    expect(markup).toContain('data-app="a1"');
-    expect(markup).toContain("Coffee counter");
-    expect(markup).toContain("Page made by Pepper");
-    // the readable fallback is for older clients: not drawn as a bubble here
-    expect(markup).not.toContain("Cups of coffee today");
+    expect(markup).toContain("count my coffees");
+    expect(markup).not.toContain("data-app=");
+    expect(markup).not.toContain("Coffee counter");
   });
 
-  it("read as their text when the payload never arrived", () => {
+  it("draw nothing when the payload never arrived either", () => {
     const markup = renderToStaticMarkup(createElement(ChatView, { bot: bot([{ ...appRow, app: undefined }]) }));
     expect(markup).not.toContain("data-app=");
-    expect(markup).toContain("Cups of coffee today");
-  });
-});
-
-describe("words an app sent as the person", () => {
-  it("say which app sent them, and typed words say nothing", () => {
-    const markup = renderToStaticMarkup(createElement(ChatView, {
-      bot: bot([
-        appRow,
-        message("m2", "I have had 3 cups of coffee today.", { replyToId: "a1", fromApp: { messageId: "a1", title: "Coffee counter" } }),
-        message("m3", "typed words"),
-      ]),
-    }));
-    expect(markup.match(/Sent from Coffee counter/g)).toHaveLength(2); // the line and its tooltip
-    expect(markup).toContain('data-sent-from-app="a1"');
-    expect(markup.indexOf("Sent from Coffee counter")).toBeGreaterThan(markup.indexOf("I have had 3 cups"));
-    expect(markup.indexOf("Sent from Coffee counter")).toBeLessThan(markup.indexOf("typed words"));
-    expect(markup).not.toContain("via call");
+    expect(markup).not.toContain("Cups of coffee today");
   });
 });

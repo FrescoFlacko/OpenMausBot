@@ -36,7 +36,7 @@ export type DeviceAction =
   | { type: "pair-again"; placeId: string; address: string }
   | { type: "retry"; placeId: string }
   | { type: "copy-update"; install: ServerInstall | null }
-  | { type: "manage"; page: "ai" | "desktops" | "app"; anchor?: string }
+  | { type: "manage"; page: "ai" | "app"; anchor?: string }
   | { type: "turn-on-way" }
   /** A server this app set up over ssh: open its tunnel again now, or stop and remove it there (its data stays). */
   | { type: "reconnect"; placeId: string }

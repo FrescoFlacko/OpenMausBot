@@ -5,7 +5,7 @@ import { GEMINI_DECIDER_MODEL, GEMINI_DECIDER_URL } from "./gemini.ts";
 import type { DeciderQuestion } from "./types.ts";
 
 const KEY = "gemini-private-key";
-const ON: AppConfig = { decider: { enabled: true }, tts: { geminiKey: KEY } };
+const ON = { decider: { enabled: true }, tts: { geminiKey: KEY } } as AppConfig;
 const STATE = { message: "private message" };
 const QUESTIONS = {
   choice: { type: "choice", instructions: "Who?", options: { a: "A", b: "B" } },
@@ -58,8 +58,8 @@ describe("Gemini decisions", () => {
 
 describe("the saved Gemini key as the decision model's last fallback", () => {
   it("uses the speech key, else the image key, and only when nothing else decides", () => {
-    expect(deciderAccount({ tts: { geminiKey: "speech" }, imageGen: { geminiKey: "image" } })).toMatchObject({ provider: "gemini", token: "speech" });
-    expect(deciderAccount({ imageGen: { geminiKey: "image" } })).toMatchObject({ provider: "gemini", token: "image" });
+    expect(deciderAccount({ tts: { geminiKey: "speech" }, imageGen: { geminiKey: "image" } } as AppConfig)).toMatchObject({ provider: "gemini", token: "speech" });
+    expect(deciderAccount({ imageGen: { geminiKey: "image" } } as AppConfig)).toMatchObject({ provider: "gemini", token: "image" });
     expect(deciderAccount({ ...ON, decider: { key: "jev-key" } })?.provider).toBe("jev");
     expect(deciderAccount({ ...ON, decider: { openrouterKey: "router-key" } })?.provider).toBe("openrouter");
     expect(deciderAccount({ ...ON, decider: { provider: "custom" } })).toBeNull();
@@ -80,13 +80,13 @@ describe("the saved Gemini key as the decision model's last fallback", () => {
   });
 
   it("stays off until switched on, and never reports the key", () => {
-    expect(describeDecider({ tts: { geminiKey: KEY } })).toMatchObject({ provider: "gemini", configured: true, enabled: false });
+    expect(describeDecider({ tts: { geminiKey: KEY } } as AppConfig)).toMatchObject({ provider: "gemini", configured: true, enabled: false });
     expect(describeDecider(ON)).toMatchObject({ provider: "gemini", configured: true, enabled: true });
     expect(JSON.stringify(describeDecider(ON))).not.toContain(KEY);
   });
 
   it("lets the switch go on with only a Gemini key, and keeps it on when an own key is cleared", () => {
-    expect(deciderBorrowedKey({ imageGen: { geminiKey: KEY } })).toBe(true);
+    expect(deciderBorrowedKey({ imageGen: { geminiKey: KEY } } as AppConfig)).toBe(true);
     expect(deciderBorrowedKey({})).toBe(false);
     expect(deciderSavePatch({ enabled: true }, {}, { shared: true })).toMatchObject({ ok: true });
     expect(deciderSavePatch({ key: "" }, { key: "jev-key", enabled: true }, { shared: true })).toEqual({ ok: true, patch: { key: "" } });
@@ -94,7 +94,7 @@ describe("the saved Gemini key as the decision model's last fallback", () => {
 
   it("calls nothing while the switch is off", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    expect(await make({ tts: { geminiKey: KEY } }, fetchImpl).yesNo("botDecide", STATE, "Relevant?")).toMatchObject({ ok: false, reason: "disabled" });
+    expect(await make({ tts: { geminiKey: KEY } } as AppConfig, fetchImpl).yesNo("botDecide", STATE, "Relevant?")).toMatchObject({ ok: false, reason: "disabled" });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

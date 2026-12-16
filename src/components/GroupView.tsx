@@ -13,10 +13,9 @@ import {
   type Message,
 } from "@/state/store";
 import { sameFields, sameItems, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { useStoreRef } from "@/state/store-ref"; import { localSystemVoiceActive } from "@/lib/local-voice";
+import { useStoreRef } from "@/state/store-ref";
 import { RoomTextMessage } from "./RoomTextMessage";
 import { BotAvatar } from "./Avatar";
-import { ScreenFrame } from "./ScreenFrame";
 import { TranscriptImageQueueProvider } from "./TranscriptImageQueue";
 import { RoomHoldsBanner } from "./RoomHoldsBanner";
 import { ThreadChip } from "./ThreadChip";
@@ -51,7 +50,6 @@ import { hasRoutineExecutionTask, RoutineRunCard } from "./RoutineRunCard";
 import { GoalRunCard } from "./GoalRunCard";
 import { ThreadGoals } from "./ThreadGoals";
 import { OptionCard } from "./OptionCard";
-import { GroupCallOverlay } from "./GroupCallView";
 
 import { ApprovalCard } from "./ApprovalCard";
 import { isQuestionCard, QuestionCard } from "./QuestionCard";
@@ -72,7 +70,7 @@ import { NewMessagesDivider } from "./NewMessagesDivider";
 import { addCitationToDraft, useReplyDraft } from "@/lib/drafts";
 import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/transcript-announcer";
 import { pendingApprovals } from "./PendingApproval";
-import { PublishedPageCard } from "./PublishedPageCard"; import { LazyTemplateChatCard } from "./lazy-overlays"; import { RoomRichRow } from "./RichMessageRow";
+import { LazyTemplateChatCard } from "./lazy-overlays"; import { drawsRichRow, RoomRichRow } from "./RichMessageRow";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { dayLabel, localDay } from "@/lib/transcript-derivations";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
@@ -131,7 +129,7 @@ function TextSpeakerLabel({ threadId, message, bot, members, transcript, teammat
 export const Transcript = memo(function Transcript({
   group,
   members,
-  locale, localVoice = false,
+  locale,
   messages: saved,
   transcript,
   pinnedSignInIds = NO_PINNED_SIGN_INS,
@@ -142,7 +140,7 @@ export const Transcript = memo(function Transcript({
 }: {
   group: Group;
   members: Bot[];
-  locale: string; localVoice?: boolean;
+  locale: string;
   messages: Message[];
   transcript: Message[];
   pinnedSignInIds?: ReadonlySet<string>;
@@ -196,7 +194,7 @@ export const Transcript = memo(function Transcript({
   const textRow = (message: Message, emerging: boolean, eager: boolean) => (
     <RoomTextMessage groupId={group.id} threadId={group.threadId} dm={Boolean(group.dm)} pinned={group.pinnedMessageId === message.id} working={roomBusy}
       message={message} members={members} replyTarget={message.replyToId ? byId.get(message.replyToId) : undefined}
-      emerging={emerging} eager={eager} onReply={onReply} canReact={canReact} phone={phone} locale={locale} localVoice={localVoice} />
+      emerging={emerging} eager={eager} onReply={onReply} canReact={canReact} phone={phone} locale={locale} />
   );
   const unreadIds = useMemo(() => unreadMessageIds(messages, unreadDividerId), [messages, unreadDividerId]);
   // A send keeps one row from its optimistic stand-in to the server's copy (lib/transcript-row-keys).
@@ -292,13 +290,11 @@ export const Transcript = memo(function Transcript({
             roomActivityVisible(m, showToolCalls) ? (
               m.dataResult ? null : isStatusActivity(m) ? <StatusActivityRow message={m} /> : <RoomToolChip message={m} roomId={group.id} threadId={group.threadId} live={liveTools.has(m.id)} locale={locale} subagents={subagentsOf(messages, m)} />
             ) : null
-          ) : m.kind === "screen" ? (
-            <ScreenFrame threadId={group.threadId} message={m} />
           ) : m.kind === "compaction" ? (
             <CompactionChip message={m} />
           ) : m.kind === "digest" ? (
             showToolCalls ? <DigestChip message={m} /> : null
-          ) : (m.kind === "app" || m.kind === "widget") && m.from ? <RoomRichRow message={m} from={m.from} threadId={group.threadId} groupId={group.id} /> : m.template ? <LazyTemplateChatCard message={m} /> : m.publishedPage ? <PublishedPageCard message={m} /> : m.kind === "text" && (m.text || m.attachments?.length || isLiveReply(m)) ? (
+          ) : m.kind === "app" || m.kind === "widget" ? (m.from && drawsRichRow(m) ? <RoomRichRow message={m} from={m.from} threadId={group.threadId} /> : null) : m.template ? <LazyTemplateChatCard message={m} /> : m.kind === "text" && (m.text || m.attachments?.length || isLiveReply(m)) ? (
             !user && isPureLeakedSystemHarnessMessage(m.text) && !m.attachments?.length ? null : (
               textRow(m, m.id === emergingId, m.id === newestMessageId || m.id === newestUserMessageId)
             )
@@ -559,7 +555,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
             <Transcript
               group={group}
               members={members}
-              locale={locale} localVoice={localSystemVoiceActive()}
+              locale={locale}
               messages={windowedMessages}
               transcript={group.messages}
               pinnedSignInIds={pinnedSignInIds}
@@ -626,7 +622,6 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
       )}
 
       <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2] chat-column-dock">
-      <GroupCallOverlay group={group} members={members} />
       <RoomComposer
         key={group.threadId}
         group={group}

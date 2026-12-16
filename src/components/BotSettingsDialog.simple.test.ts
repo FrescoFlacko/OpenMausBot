@@ -142,15 +142,11 @@ const { requestAiSwitch, resetAiSwitch } = await import("@/lib/ai-switch");
 const { LibraryTab } = await import("./bot-panel/LibraryTab");
 const { BotKeeps } = await import("./bot-panel/Keeps");
 const { ApprovalChip } = await import("./ComposerPlusMenu");
-const { callMode, setCallMode } = await import("@/lib/call-mode");
-const { CloudBackendPicker } = await import("./CloudBackendPicker");
-const { CloudPreference } = await import("./bot-settings/AccessSection");
-const { ComputerCard, WherePage } = await import("./bot-panel/ComputerTab");
 const { PageBody, AppsPage, MemoryPage, SkillsPage, FolderPage } = await import("./bot-panel/pages");
 const { NewRoutineButton, RoutinesCard, RoutinesPage } = await import("./bot-panel/Routines");
 const { PAGES, sectionTarget } = await import("./bot-panel/page-registry");
 const { openBotSettings } = await import("./bot-panel/panel-link");
-const { Card, CardLabel, ListHeading, PageHeader, PageIntro } = await import("./bot-panel/rows");
+const { Card, PageHeader, PageIntro } = await import("./bot-panel/rows");
 const { BackupAis } = await import("./bot-panel/BackupAis");
 const { VisibilitySection } = await import("./bot-settings/VisibilitySection");
 const { PanelMoreMenu } = await import("./ChatMoreMenu");
@@ -464,9 +460,9 @@ describe("the bot panel in Simple mode", () => {
     expect(ofType(panel(makeBot(), section), PageBody)!.props).toMatchObject({ page: "settings", popup });
   });
 
-  it("opens an Access link, as the Team Map's computer click sends, in the Where it works pop-up", () => {
-    expect(sectionTarget("access")).toEqual({ tab: "details", page: "settings", anchor: "computer", popup: "where" });
-    expect(ofType(panel(makeBot(), "access"), PageBody)!.props.popup).toBe("where");
+  it("opens an Access link, as the Team Map's computer click sends, in the Access pop-up", () => {
+    expect(sectionTarget("access")).toEqual({ tab: "details", page: "settings", anchor: "approval", popup: "access" });
+    expect(ofType(panel(makeBot(), "access"), PageBody)!.props.popup).toBe("access");
   });
 
   // App tool grants (PluginsPanel) and the working folder (the files pane) name a Simple page; MCP servers live on the
@@ -740,7 +736,7 @@ describe("the Details tab", () => {
     expect(ofType(rendered, BotConversations)!.props.bot).toMatchObject({ id: "scout" });
     expect(ofType(rendered, BotKeeps)).toBeUndefined();
     expect(ofType(rendered, RoutinesCard)!.props.routines).toBe(fixture.derived.botRoutines);
-    const order = ['data-panel-card="conversations"', 'data-panel-card="routines"', 'data-panel-action="open-computer"', "data-panel-ask="]
+    const order = ['data-panel-card="conversations"', 'data-panel-card="routines"', "data-panel-ask="]
       .map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -752,33 +748,6 @@ describe("the Details tab", () => {
     }
     expect(rendered.html).not.toContain(">Settings<");
     expect(switches(rendered.html)).toBe(0);
-  });
-
-  it("shows the computer as one row, named with the bot's name, saying whether it works, that opens the computer panel", () => {
-    const card = (bot: Bot) => capture(() => ComputerCard({ bot }));
-    const asleep = card(makeBot({ name: "Harsette - Orchestrator" }));
-    const row = find(asleep, "data-panel-action", "open-computer");
-    expect(row.props["aria-label"]).toBe("Watch: Harsette - Orchestrator's screen");
-    expect(asleep.html).toContain(">Harsette - Orchestrator&#x27;s computer<");
-    expect(asleep.html).toContain(">Asleep<");
-    expect(card(makeBot({ busy: true })).html).toContain(">Working<");
-    expect(ofType(asleep, ListHeading)!.props.children).toBe("Computer");
-    expect(ofType(asleep, CardLabel)).toBeUndefined();
-    expect(row.props.className).toContain("text-start");
-    expect(asleep.html).toContain("bg-inset");
-    click(row);
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleSettings", open: false });
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleComputer", open: true });
-  });
-
-  it("holds the closing panel for the computer only when the computer is not already open", () => {
-    const row = () => find(capture(() => ComputerCard({ bot: makeBot() })), "data-panel-action", "open-computer");
-    fixture.holdPanel.mockClear();
-    click(row());
-    expect(fixture.holdPanel).toHaveBeenCalledOnce();
-    fixture.storeState = { ...fixture.storeState, computerOpen: true };
-    click(row());
-    expect(fixture.holdPanel).toHaveBeenCalledOnce();
   });
 
   describe("the Model and Reasoning rows, on Bot settings", () => {
@@ -939,20 +908,13 @@ describe("the Bot settings page", () => {
 
   it("values each row with what its pop-up holds", () => {
     fixture.storeState = { ...fixture.storeState, instances: [engine()] };
-    setCallMode("live");
-    try {
-      const rendered = settingsPage(makeBot({ checkWork: {}, approvalMode: "ask" }));
-      const value = (row: string) => find(rendered, "data-panel-row", row).props.value;
-      expect(value("model")).toBe("Claude Opus 5.5");
-      expect(value("voice")).toBe("Live");
-      expect(value("access")).toBe("Ask for approval");
-      expect(value("check-work")).toBe("On");
-      expect(value("where")).toBe("Let it choose");
-      expect(find(settingsPage(makeBot({ computer: "cloud" })), "data-panel-row", "where").props.value).toBe("Cloud desktop");
-      expect(find(settingsPage(makeBot()), "data-panel-row", "check-work").props.value).toBe("Off");
-    } finally {
-      setCallMode("turns");
-    }
+    const rendered = settingsPage(makeBot({ checkWork: {}, approvalMode: "ask" }));
+    const value = (row: string) => find(rendered, "data-panel-row", row).props.value;
+    expect(value("model")).toBe("Claude Opus 5.5");
+    expect(value("voice")).toBe("Default");
+    expect(value("access")).toBe("Ask for approval");
+    expect(value("check-work")).toBe("On");
+    expect(find(settingsPage(makeBot()), "data-panel-row", "check-work").props.value).toBe("Off");
   });
 
   it("opens each row's controls in a pop-up named for it, that never repeats its title inside, and closes it", () => {
@@ -964,7 +926,7 @@ describe("the Bot settings page", () => {
     expect(popupOf(settingsPage(bot))).toBeUndefined();
     const rows: Array<[string, string, SettingPopupId]> = [
       ["data-panel-edit", "soul", "instructions"], ["data-panel-row", "model", "model"], ["data-panel-row", "voice", "voice"], ["data-panel-page", "apps", "apps"],
-      ["data-panel-row", "where", "where"], ["data-panel-row", "access", "access"], ["data-panel-row", "check-work", "check-work"], ["data-panel-row", "connect", "connect"],
+      ["data-panel-row", "access", "access"], ["data-panel-row", "check-work", "check-work"], ["data-panel-row", "connect", "connect"],
     ];
     for (const [attr, row, popup] of rows) {
       click(find(settingsPage(bot), attr, row));
@@ -973,11 +935,10 @@ describe("the Bot settings page", () => {
     const popups: Array<[SettingPopupId, string, string[]]> = [
       ["instructions", "Instructions", ["Job"]],
       ["model", "Model", ["Reasoning", "Backup AIs"]],
-      ["voice", "Voice", ["Call mode", "Reply style"]],
+      ["voice", "Voice", ["Reply style"]],
       ["memory", "What it remembers", []],
       ["skills", "Skills", []],
       ["folder", "Working folder", []],
-      ["where", "Where Scout works", []],
       ["apps", "Apps it can use", []],
       ["access", "Access", ["Before Scout acts", "In this conversation"]],
       ["check-work", "Check before done", []],
@@ -1178,20 +1139,6 @@ describe("the Bot settings page", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateTask", botId: "scout", threadId: "thread-scout", patch: { approvalMode: "ask" } });
   });
 
-  it("chooses the call mode, Take turns or Live", () => {
-    setCallMode("turns");
-    try {
-      const rendered = opened(makeBot(), "voice");
-      expect(find(rendered, "data-panel-row", "voice").props.value).toBe("Take turns");
-      const calls = segment(rendered, "data-call-mode");
-      expect(calls.options.map((option) => [option.value, option.label])).toEqual([["turns", "Take turns"], ["live", "Live"]]);
-      calls.onChange("live");
-      expect(callMode()).toBe("live");
-    } finally {
-      setCallMode("turns");
-    }
-  });
-
   it("values the Apps row with the apps switched on, or None yet", () => {
     expect(rowValue(settingsPage(makeBot()), "apps")).toBe("None yet");
     fixture.apps = { phase: "ready", connectedSlugs: ["gmail", "notion", "slack"], apps: [app("gmail", "write"), app("notion", null), app("slack", "read")] };
@@ -1304,62 +1251,6 @@ describe("what the bot keeps, on Bot settings", () => {
     click(find(rendered, "data-panel-page", "folder"));
     expect(onOpen).toHaveBeenLastCalledWith("folder");
     expect(rowValue(keeps(makeBot({ cwd: "/Users/omkar/Projects/site" })), "folder")).toBe("/Users/omkar/Projects/site");
-  });
-});
-
-describe("the Where it works page", () => {
-  const where = (bot: Bot) => capture(() => WherePage({ bot, derived: derived() }));
-  const choices = (rendered: Rendered) => rendered.nodes.filter((node) => node.props["data-panel-choice"] !== undefined)
-    .map((node) => [node.props["data-panel-choice"], node.props.title, Boolean(node.props.disabled), node.props.checked]);
-  const choose = (rendered: Rendered, value: string) => click(find(rendered, "data-panel-choice", value));
-
-  it.each([undefined, "cloud"] as const)("offers the hosted desktop backend for an existing bot kept on %s", (computer) => {
-    fixture.storeState = { ...fixture.storeState, config: { vps: { sshAlias: "fixture-vps" } } };
-    const bot = makeBot({ computer, cloudBackend: "box" });
-    const preference = ofType(where(bot), CloudPreference);
-    expect(preference).toBeDefined();
-    expect(preference!.props).toMatchObject({ bot, patch });
-    expect(where(bot).html).toContain("Self-hosted VPS");
-    const picker = ofType(capture(() => CloudPreference({ bot, patch })), CloudBackendPicker)!;
-    (picker.props.onChange as (backend: string) => void)("vps");
-    expect(patch).toHaveBeenLastCalledWith({ cloudBackend: "vps" });
-    (picker.props.onChange as (backend: string) => void)("box");
-    expect(patch).toHaveBeenLastCalledWith({ cloudBackend: "box" });
-  });
-
-
-  it("does not offer a hosted backend on a Cloud home", () => {
-    fixture.storeState = { ...fixture.storeState, config: { cloudHome: true } };
-    expect(where(makeBot()).html).not.toContain("Self-hosted VPS");
-  });
-
-
-
-  it("shows a bot kept Off as a last, checked choice it cannot pick again", () => {
-    const rendered = where(makeBot({ computer: "off" }));
-    expect(choices(rendered).at(-1)).toEqual(["off", "Off", true, true]);
-    choose(rendered, "off");
-    expect(patch).not.toHaveBeenCalled();
-    choose(rendered, "auto");
-    expect(patch).toHaveBeenLastCalledWith({ computer: null });
-  });
-
-
-
-  it("says where the bot works right now when that is not the place chosen", () => {
-    const html = where(makeBot({ computer: "cloud", tasks: [{ threadId: "thread-scout", title: "Main", surface: "local" }] as Bot["tasks"] })).html;
-    expect(html).toContain("Right now: This PC");
-  });
-
-  it("warns before this computer for a bot that decides alone", () => {
-    fixture.derived.approvalMode = "auto";
-    const bot = makeBot();
-    choose(where(bot), "local");
-    expect(patch).not.toHaveBeenCalled();
-    const warning = ofType(where(bot), LocalComputerAutoWarning)!;
-    expect(warning.props.open).toBe(true);
-    (warning.props.onConfirm as () => void)();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateBot", botId: "scout", patch: { computer: "local", acknowledgeLocalAuto: true } });
   });
 });
 

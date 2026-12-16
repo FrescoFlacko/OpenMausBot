@@ -97,7 +97,7 @@ describe("room message actions", () => {
     expect(closed).toMatch(/<span role="img" aria-label="Thumbs up: yes, go ahead: Ada"/);
   });
 
-  it("puts read aloud (with its setup hint while no voice is set up), raw markdown and pin in a room reply's more menu in Advanced", () => {
+  it("puts raw markdown and pin in a room reply's more menu in Advanced, and no read aloud", () => {
     vi.unstubAllGlobals();
     setAdvancedMode(true);
     const messages = [text("a", "bot", "The build is green")];
@@ -107,14 +107,12 @@ describe("room message actions", () => {
     hover();
     flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
     const items = [...host.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
-    expect(items.map((item) => item.textContent)).toEqual(expect.arrayContaining(["Read this aloud", "Show raw markdown", "Pin message", "Copy message ID"]));
-    const speak = items.find((item) => item.textContent === "Read this aloud");
-    expect(speak?.title).toBe("Add an ElevenLabs key in an agent profile to read messages aloud");
-    expect(speak?.disabled).toBe(true);
+    expect(items.map((item) => item.textContent)).toEqual(expect.arrayContaining(["Show raw markdown", "Pin message", "Copy message ID"]));
+    expect(items.map((item) => item.textContent)).not.toContain("Read this aloud");
     expect(host.querySelector('[data-testid="message-actions"] > button[aria-label="Read this aloud"]')).toBeNull();
   });
 
-  it("gives a room reply its own Read this aloud button once a voice is set up, out of the more menu", () => {
+  it("keeps a room reply's developer rows out of Simple's more menu, with no Read this aloud button", () => {
     vi.unstubAllGlobals();
     fixture.config = { tts: { configured: true, ready: true, voice: "Ada" } };
     const messages = [text("a", "bot", "The build is green")];
@@ -123,8 +121,7 @@ describe("room message actions", () => {
     })));
     hover();
     const bar = host.querySelector('[data-testid="message-actions"]')!;
-    const button = bar.querySelector<HTMLButtonElement>('button[aria-label="Read this aloud"]');
-    expect(button?.disabled).toBe(false);
+    expect(bar.querySelector('button[aria-label="Read this aloud"]')).toBeNull();
     flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
     const items = [...host.querySelectorAll<HTMLButtonElement>("[role=menuitem]")].map((item) => item.textContent);
     expect(items).toContain("Pin message");

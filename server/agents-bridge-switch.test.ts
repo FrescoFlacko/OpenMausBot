@@ -61,7 +61,7 @@ describe("the agents tool bridge switch", () => {
 
   it("is a saved setting like the other feature flags: kept by a patch and by the stored file, a boolean only", () => {
     expect(parseConfigPatch({ features: { agentsToolBridge: true } })).toEqual({ features: { agentsToolBridge: true } });
-    expect(parseStoredConfig({ features: { agentsToolBridge: true, browser: true } })).toEqual({ features: { agentsToolBridge: true, browser: true } });
+    expect(parseStoredConfig({ features: { agentsToolBridge: true, showToolCalls: true } })).toEqual({ features: { agentsToolBridge: true, showToolCalls: true } });
     expect(agentsToolBridgeEnabled(parseStoredConfig({ features: { agentsToolBridge: true } }), {})).toBe(true);
     expect(() => parseConfigPatch({ features: { agentsToolBridge: "yes" } })).toThrow("features.agentsToolBridge");
     // the other flags are still read beside it, and an unknown one still drops
@@ -192,7 +192,7 @@ describe("the prompt of a bridged turn", () => {
   });
 
   it("never names a tool the bridge may have hidden, so it cannot send a bot to call one directly", () => {
-    const everyTool = availableTools({ skillAuthoring: true, sharedComputers: true, voiceNotes: true, cloudHome: false, chief: true, botId: WATCHER_OPTIONS_CARD_BOT_ID }).map((tool) => tool.name);
+    const everyTool = availableTools({ skillAuthoring: true, chief: true, botId: WATCHER_OPTIONS_CARD_BOT_ID }).map((tool) => tool.name);
     expect(everyTool.length).toBeGreaterThan(BRIDGE_HOT_TOOL_NAMES.size);
     for (const tool of everyTool) expect(AGENTS_TOOL_BRIDGE_PROMPT, tool).not.toContain(tool);
   });

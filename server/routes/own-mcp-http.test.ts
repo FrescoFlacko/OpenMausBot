@@ -33,10 +33,10 @@ beforeAll(async () => {
     const body = req.method === "POST" ? await readBody(req) : undefined;
     internalCalls.push({ path: `${url.pathname}${url.search}`, authorization: req.headers.authorization, body });
     if (req.headers.authorization !== "Bearer turn-capability") return json(res, 401, { error: "unauthorized" });
-    if (url.pathname === "/api/internal/browser/mcp") {
+    if (url.pathname === "/api/internal/email/mcp") {
       const call = body as { method: string; params?: { name?: string } };
       return json(res, 200, { result: call.method === "tools/list"
-        ? { tools: [{ name: "agent_browser_open", inputSchema: { type: "object" } }] }
+        ? { tools: [{ name: "EMAIL_SEND", inputSchema: { type: "object" } }] }
         : call.params?.name === "slow" || call.params?.name === "slower"
           ? await new Promise((resolve) => setTimeout(() => resolve({ content: [{ type: "text", text: `ran ${call.params?.name}` }] }), call.params?.name === "slow" ? 600 : 2_500))
           : call.params?.name === "large" ? { content: [{ type: "text", text: "x".repeat(2_000) }] }
@@ -64,26 +64,26 @@ const agentsHeaders = (settings: Record<string, string>) => ({ authorization: "B
   [AGENTS_ENV_HEADER]: Buffer.from(JSON.stringify(settings)).toString("base64url") });
 
 describe("OpenMausBot's own MCP servers over HTTP", () => {
-  it("answers a browser session the way its stdio proxy does, with the turn's capability on every call", async () => {
-    const init = await post("browser", { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {} } });
+  it("answers an email session the way its stdio proxy does, with the turn's capability on every call", async () => {
+    const init = await post("email", { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {} } });
     expect(init.status).toBe(200);
-    expect(await init.json()).toMatchObject({ id: 1, result: { protocolVersion: "2025-06-18", serverInfo: { name: "openmausbot-browser" } } });
-    const notice = await post("browser", { jsonrpc: "2.0", method: "notifications/initialized" });
+    expect(await init.json()).toMatchObject({ id: 1, result: { protocolVersion: "2025-06-18", serverInfo: { name: "openmausbot-email" } } });
+    const notice = await post("email", { jsonrpc: "2.0", method: "notifications/initialized" });
     expect([notice.status, await notice.text()]).toEqual([202, ""]);
-    expect(await (await post("browser", { jsonrpc: "2.0", id: 2, method: "tools/list" })).json())
-      .toEqual({ jsonrpc: "2.0", id: 2, result: { tools: [{ name: "agent_browser_open", inputSchema: { type: "object" } }] } });
-    const batch = await read(await post("browser", [{ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "agent_browser_open", arguments: {} } },
+    expect(await (await post("email", { jsonrpc: "2.0", id: 2, method: "tools/list" })).json())
+      .toEqual({ jsonrpc: "2.0", id: 2, result: { tools: [{ name: "EMAIL_SEND", inputSchema: { type: "object" } }] } });
+    const batch = await read(await post("email", [{ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "EMAIL_SEND", arguments: {} } },
       { jsonrpc: "2.0", id: 4, method: "ping" }]));
-    expect(batch).toEqual([{ jsonrpc: "2.0", id: 3, result: { content: [{ type: "text", text: "ran agent_browser_open" }] } }, { jsonrpc: "2.0", id: 4, result: {} }]);
-    expect(internalCalls.filter((call) => call.path === "/api/internal/browser/mcp").every((call) => call.authorization === "Bearer turn-capability")).toBe(true);
+    expect(batch).toEqual([{ jsonrpc: "2.0", id: 3, result: { content: [{ type: "text", text: "ran EMAIL_SEND" }] } }, { jsonrpc: "2.0", id: 4, result: {} }]);
+    expect(internalCalls.filter((call) => call.path === "/api/internal/email/mcp").every((call) => call.authorization === "Bearer turn-capability")).toBe(true);
   });
 
   it("refuses without a capability, passes a wrong one to the endpoint that refuses it, and offers no stream or unknown server", async () => {
-    expect((await post("browser", { jsonrpc: "2.0", id: 1, method: "tools/list" }, {})).status).toBe(401);
-    const wrong = await read(await post("browser", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "agent_browser_open" } },
+    expect((await post("email", { jsonrpc: "2.0", id: 1, method: "tools/list" }, {})).status).toBe(401);
+    const wrong = await read(await post("email", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "EMAIL_SEND" } },
       { authorization: "Bearer stolen" }));
     expect(wrong).toMatchObject({ id: 1, result: { isError: true } });
-    expect((await fetch(`${base}${OWN_MCP_HTTP_PATH}browser`, { headers: { authorization: "Bearer turn-capability" } })).status).toBe(405);
+    expect((await fetch(`${base}${OWN_MCP_HTTP_PATH}email`, { headers: { authorization: "Bearer turn-capability" } })).status).toBe(405);
     expect((await post("shell", { jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(404);
   });
 
@@ -106,7 +106,7 @@ describe("OpenMausBot's own MCP servers over HTTP", () => {
   });
 
   it("lists no more of a server's tools than the turn's tool limit allows", async () => {
-    const limited = await (await post("browser", { jsonrpc: "2.0", id: 5, method: "tools/list" },
+    const limited = await (await post("email", { jsonrpc: "2.0", id: 5, method: "tools/list" },
       { authorization: "Bearer turn-capability", [TOOL_LIMIT_HEADER]: "0" })).json();
     expect(limited).toEqual({ jsonrpc: "2.0", id: 5, result: { tools: [] } });
     const agents = async (settings: Record<string, string>) =>
@@ -117,17 +117,17 @@ describe("OpenMausBot's own MCP servers over HTTP", () => {
   });
 
   it("fits each server's list into its share of the session's tool budget, leaving a tool out only when even its shortest is over", async () => {
-    const smallestOpen = { name: "agent_browser_open", inputSchema: { type: "object" } };
+    const smallestOpen = { name: "EMAIL_SEND", inputSchema: { type: "object" } };
     const agents = async (settings: Record<string, string>) =>
       ((await (await post("agents", { jsonrpc: "2.0", id: 8, method: "tools/list" }, agentsHeaders(settings))).json()) as { result: { tools: ListedTool[] } }).result.tools;
     const whole = await agents({ OMB_BOT_ID: "w2", OMB_THREAD_ID: "t2" });
     const shared = await agents({ OMB_BOT_ID: "w2", OMB_THREAD_ID: "t2", [TOOL_SCHEMA_PROFILE_ENV]: toolListShareProfile(definitionListBytes(whole) - 5_000) });
     expect(shared.map((tool) => tool.name)).toEqual(whole.map((tool) => tool.name));
     expect(definitionListBytes(shared)).toBeLessThanOrEqual(definitionListBytes(whole) - 5_000);
-    const browser = await (await post("browser", { jsonrpc: "2.0", id: 9, method: "tools/list" },
+    const email = await (await post("email", { jsonrpc: "2.0", id: 9, method: "tools/list" },
       { authorization: "Bearer turn-capability", [TOOL_SHARE_HEADER]: toolListShareProfile(definitionBytes(smallestOpen)) })).json();
-    expect(browser).toEqual({ jsonrpc: "2.0", id: 9, result: { tools: [smallestOpen] } });
-    const none = await (await post("browser", { jsonrpc: "2.0", id: 10, method: "tools/list" },
+    expect(email).toEqual({ jsonrpc: "2.0", id: 9, result: { tools: [smallestOpen] } });
+    const none = await (await post("email", { jsonrpc: "2.0", id: 10, method: "tools/list" },
       { authorization: "Bearer turn-capability", [TOOL_SHARE_HEADER]: toolListShareProfile(1) })).json();
     expect(none).toEqual({ jsonrpc: "2.0", id: 10, result: { tools: [] } });
   });
@@ -148,14 +148,14 @@ describe("a long tool call, and the stdio proxy's limits", () => {
     const slower = { ...slow, params: { name: "slower", arguments: {} } };
     try {
       await swap(createOwnMcpHttpRoutes({ keepaliveMs: 100 }), async () => {
-        const streamed = await undiciFetch(`${base}${OWN_MCP_HTTP_PATH}browser`, { method: "POST", dispatcher: impatient,
+        const streamed = await undiciFetch(`${base}${OWN_MCP_HTTP_PATH}email`, { method: "POST", dispatcher: impatient,
           headers: { ...capability, accept: "application/json, text/event-stream" }, body: JSON.stringify(slower) });
         expect(streamed.headers.get("content-type")).toBe("text/event-stream");
         const text = await streamed.text();
         expect(text).toContain(": keepalive");
         expect(await read({ headers: streamed.headers, text: async () => text })).toEqual({ jsonrpc: "2.0", id: 7, result: { content: [{ type: "text", text: "ran slower" }] } });
         // Without server-sent events the answer is one JSON body, sent when the call ends: too late for this client.
-        await expect(undiciFetch(`${base}${OWN_MCP_HTTP_PATH}browser`, { method: "POST", dispatcher: impatient,
+        await expect(undiciFetch(`${base}${OWN_MCP_HTTP_PATH}email`, { method: "POST", dispatcher: impatient,
           headers: { ...capability, accept: "application/json" }, body: JSON.stringify(slower) })).rejects.toMatchObject({ cause: { code: "UND_ERR_HEADERS_TIMEOUT" } });
       });
     } finally {
@@ -164,24 +164,24 @@ describe("a long tool call, and the stdio proxy's limits", () => {
   });
 
   it("answers a quick list as JSON even to a client that takes events", async () => {
-    const listed = await post("browser", { jsonrpc: "2.0", id: 8, method: "tools/list" });
+    const listed = await post("email", { jsonrpc: "2.0", id: 8, method: "tools/list" });
     expect(listed.headers.get("content-type")).toBe("application/json");
   });
 
   it("holds each capability to 16 requests in flight per server, a batch's included, as its stdio proxy does", async () => {
     await swap(createOwnMcpHttpRoutes({ maxPending: 2 }), async () => {
       const batch = [7, 8, 9].map((id) => ({ ...slow, id }));
-      const answered = await read(await post("browser", batch)) as Array<{ id: number; result: { isError?: boolean; content: Array<{ text: string }> } }>;
-      expect(answered.map((reply) => [reply.id, reply.result.content[0]!.text])).toEqual([[7, "ran slow"], [8, "ran slow"], [9, "Too many pending browser requests."]]);
+      const answered = await read(await post("email", batch)) as Array<{ id: number; result: { isError?: boolean; content: Array<{ text: string }> } }>;
+      expect(answered.map((reply) => [reply.id, reply.result.content[0]!.text])).toEqual([[7, "ran slow"], [8, "ran slow"], [9, "Too many pending email requests."]]);
       // Another capability, another bot's turn, has its own.
-      const first = post("browser", [{ ...slow, id: 1 }, { ...slow, id: 2 }]);
+      const first = post("email", [{ ...slow, id: 1 }, { ...slow, id: 2 }]);
       await new Promise((resolve) => setTimeout(resolve, 100));
-      const other = await read(await post("browser", { ...slow, id: 3 }, { authorization: "Bearer another-turn" })) as { result: { content: Array<{ text: string }> } };
+      const other = await read(await post("email", { ...slow, id: 3 }, { authorization: "Bearer another-turn" })) as { result: { content: Array<{ text: string }> } };
       expect(other.result.content[0]!.text).not.toMatch(/Too many pending/);
-      const same = await read(await post("browser", { ...slow, id: 4 })) as { result: { content: Array<{ text: string }> } };
-      expect(same.result.content[0]!.text).toBe("Too many pending browser requests.");
+      const same = await read(await post("email", { ...slow, id: 4 })) as { result: { content: Array<{ text: string }> } };
+      expect(same.result.content[0]!.text).toBe("Too many pending email requests.");
       await read(await first);
-      const after = await read(await post("browser", { ...slow, id: 5 })) as { result: { content: Array<{ text: string }> } };
+      const after = await read(await post("email", { ...slow, id: 5 })) as { result: { content: Array<{ text: string }> } };
       expect(after.result.content[0]!.text).toBe("ran slow");
     });
   });
@@ -189,10 +189,10 @@ describe("a long tool call, and the stdio proxy's limits", () => {
   it("cuts an answer over the stdio proxy's output cap to a failure the bot can read, over a whole batch", async () => {
     await swap(createOwnMcpHttpRoutes({ maxOutputBytes: 3_000 }), async () => {
       const large = (id: number) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "large", arguments: {} } });
-      const one = await read(await post("browser", large(1))) as { result: { isError?: boolean } };
+      const one = await read(await post("email", large(1))) as { result: { isError?: boolean } };
       expect(one.result.isError).toBeUndefined();
-      const two = await read(await post("browser", [large(1), large(2)])) as Array<{ id: number; result: { isError?: boolean; content: Array<{ text: string }> } }>;
-      expect(two.filter((reply) => reply.result.isError === true).map((reply) => reply.result.content[0]!.text)).toEqual(["The browser answer exceeded the size limit."]);
+      const two = await read(await post("email", [large(1), large(2)])) as Array<{ id: number; result: { isError?: boolean; content: Array<{ text: string }> } }>;
+      expect(two.filter((reply) => reply.result.isError === true).map((reply) => reply.result.content[0]!.text)).toEqual(["The email answer exceeded the size limit."]);
     });
   });
 });
@@ -213,11 +213,11 @@ describe.skipIf(process.platform === "win32")("an engine in the bot box", () => 
       req.end(JSON.stringify(body));
     });
     try {
-      const listed = await call(`${OWN_MCP_HTTP_PATH}browser`, { jsonrpc: "2.0", id: 1, method: "tools/list" });
-      expect(JSON.parse(listed.text)).toMatchObject({ id: 1, result: { tools: [{ name: "agent_browser_open" }] } });
-      const called = await call(`${OWN_MCP_HTTP_PATH}browser`, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "agent_browser_open", arguments: {} } });
+      const listed = await call(`${OWN_MCP_HTTP_PATH}email`, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+      expect(JSON.parse(listed.text)).toMatchObject({ id: 1, result: { tools: [{ name: "EMAIL_SEND" }] } });
+      const called = await call(`${OWN_MCP_HTTP_PATH}email`, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "EMAIL_SEND", arguments: {} } });
       expect(JSON.parse(called.text.split("\n").find((line) => line.startsWith("data: "))!.slice(6))).toEqual(
-        { jsonrpc: "2.0", id: 2, result: { content: [{ type: "text", text: "ran agent_browser_open" }] } });
+        { jsonrpc: "2.0", id: 2, result: { content: [{ type: "text", text: "ran EMAIL_SEND" }] } });
       expect((await call("/api/bots", {})).status).toBe(403);
     } finally {
       await gate.close();

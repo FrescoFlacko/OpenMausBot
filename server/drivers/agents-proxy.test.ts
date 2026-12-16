@@ -23,9 +23,6 @@ let lastCoordinateBody: any = null;
 let coordinateResponse: unknown = { ok: true };
 let lastRoomsQuery = "";
 let lastPostBody: any = null;
-let lastExecBody: any = null;
-let execStatus = 200;
-let execResponse: unknown = { exitCode: 0, stdout: "PDF_OK\n", stderr: "", timedOut: false };
 let lastAttachBody: any = null;
 let attachStatus = 200;
 let attachResponse: unknown = { ok: true, name: "report.pdf", bytes: 48639 };
@@ -53,9 +50,9 @@ let closeReply: unknown = {};
 let lastCloseBody: unknown = null;
 let lastThreadsUrl = "";
 let threadResponse: unknown = { threadId: "thread-new", title: "QA: PR #1", botId: "bot-asker", botName: "Asker", self: true, state: "running", limit: 3 };
-let computerRequests: { method: string; url: string; body: unknown }[] = [];
-let computerResponse: unknown = { current: "local", available: ["local", "vm"] };
-let computerStatus = 200;
+let mcpRequests: { method: string; url: string; body: unknown }[] = [];
+let mcpResponse: unknown = { text: "No MCP servers yet." };
+let mcpStatus = 200;
 let lastCreateBody: any = null;
 let createBotExtra: Record<string, unknown> = {};
 let lastCreateRoomBody: unknown = null;
@@ -142,9 +139,9 @@ afterEach(() => {
   modelRequestResponse = DEFAULT_MODEL_RESPONSE;
   teamRequestResponse = DEFAULT_TEAM_RESPONSE;
   skillStageResponse = DEFAULT_SKILL_RESPONSE;
-  computerRequests = [];
-  computerResponse = { current: "local", available: ["local", "vm"] };
-  computerStatus = 200;
+  mcpRequests = [];
+  mcpResponse = { text: "No MCP servers yet." };
+  mcpStatus = 200;
 });
 
 function setProposalResponse(tool: string, response: unknown) {
@@ -218,16 +215,6 @@ beforeAll(async () => {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify(roomsResponse));
     }
-    if (req.method === "POST" && req.url === "/api/internal/vm-exec") {
-      let data = "";
-      req.on("data", (c) => (data += c));
-      req.on("end", () => {
-        lastExecBody = JSON.parse(data);
-        res.writeHead(execStatus, { "content-type": "application/json" });
-        res.end(JSON.stringify(execResponse));
-      });
-      return;
-    }
     if (req.method === "POST" && req.url === "/api/internal/attach-file") {
       let data = "";
       req.on("data", (c) => (data += c));
@@ -298,13 +285,13 @@ beforeAll(async () => {
       });
       return;
     }
-    if (req.url === "/api/internal/computer/select") {
+    if (req.url === "/api/internal/mcp-servers") {
       let data = "";
       req.on("data", (chunk) => (data += chunk));
       req.on("end", () => {
-        computerRequests.push({ method: req.method!, url: req.url!, body: data ? JSON.parse(data) : null });
-        res.writeHead(computerStatus, { "content-type": "application/json" });
-        res.end(JSON.stringify(computerResponse));
+        mcpRequests.push({ method: req.method!, url: req.url!, body: data ? JSON.parse(data) : null });
+        res.writeHead(mcpStatus, { "content-type": "application/json" });
+        res.end(JSON.stringify(mcpResponse));
       });
       return;
     }
@@ -485,11 +472,8 @@ beforeAll(async () => {
       OMB_THREAD_ID: "thread-asker-routine",
       OMB_COMMS_TOKEN: TOKEN,
       OMB_SKILL_AUTHORING_ENABLED: "1",
-      OMB_SHARED_COMPUTERS_ENABLED: "1",
       // A Chief's turn, so the Chief-only team tools are mounted too.
       OMB_CHIEF_OF_STAFF: "1",
-      // A person's own request, which may pick its computer.
-      OMB_COMPUTER_SELECTION: "1",
     },
     stdio: ["pipe", "pipe", "inherit"],
   });
@@ -633,13 +617,13 @@ describe("agents-proxy MCP surface", () => {
   });
 
   it("preserves a large refusal's error status even when its text is capped", async () => {
-    computerStatus = 409;
-    computerResponse = { error: `Unavailable: ${"x".repeat(30_000)}` };
-    const result = await callTool("select_computer", {});
+    mcpStatus = 409;
+    mcpResponse = { error: `Unavailable: ${"x".repeat(30_000)}` };
+    const result = await callTool("mcp_server", { action: "list" });
     expect(result.result.isError).toBe(true);
     expect(result.result.content[0].text.length).toBeLessThan(17_000);
     expect(result.result.content[0].text).toContain("Unavailable:");
-    expect(computerRequests).toHaveLength(1);
+    expect(mcpRequests).toHaveLength(1);
   });
 
   it("answers the MCP handshake and lists the agents tools", async () => {
@@ -648,15 +632,12 @@ describe("agents-proxy MCP surface", () => {
     const list = await rpc("tools/list");
     expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual([
       "tool_result_read",
-      "list_shared_computers",
-      "shared_computer",
       "list_room_targets",
       "coordinate_bots",
       "assignment_status",
       "list_bots",
       "usage_limits",
       "list_rooms",
-      "select_computer",
       "list_threads",
       "close_thread",
       "rename_thread",
@@ -667,13 +648,8 @@ describe("agents-proxy MCP surface", () => {
       "start_thread",
       "swarm",
       "list_models",
-      "vm_exec",
       "attach_file",
-      "show_widget",
       "show_draft",
-      "show_html",
-      "publish_page",
-      "unpublish_page",
       "post_to_room",
       "react",
       "post_to_thread",
@@ -742,56 +718,10 @@ describe("agents-proxy MCP surface", () => {
     expect(credential.inputSchema.required).toBeUndefined();
   });
 
-  it("select_computer inspects actual choices with a GET when no target is given", async () => {
-    const response = await callTool("select_computer", {});
-    expect(response.result.isError).toBeFalsy();
-    expect(JSON.parse(response.result.content[0].text)).toEqual(computerResponse);
-    expect(computerRequests).toEqual([{ method: "GET", url: "/api/internal/computer/select", body: null }]);
-    expect(lastAuth).toBe(`Bearer ${TOKEN}`);
-    const list = await rpc("tools/list");
-    const tool = list.result.tools.find((entry: { name: string }) => entry.name === "select_computer");
-    expect(tool.inputSchema).toMatchObject({ type: "object", additionalProperties: false,
-      properties: { surface: { type: "string", enum: ["auto", "cloud", "vm", "local", "browser"] } } });
-    expect(tool.inputSchema.required ?? []).not.toContain("surface");
-    expect(tool.description).toContain("end this turn immediately");
-    expect(tool.description).toContain("with a configured provider it can start or provision one when needed");
-    expect(tool.description).toContain("Do not provision for ordinary chat or just to inspect availability");
-    expect(tool.annotations?.readOnlyHint).not.toBe(true);
-  });
-
-  it.each(["auto", "cloud", "vm", "local", "browser"])("select_computer posts the requested %s target without inventing success", async (surface) => {
-    computerResponse = { state: "pending", surface: surface === "auto" ? "vm" : surface, instruction: "End this turn; the original request will resume." };
-    const response = await callTool("select_computer", { surface });
-    expect(response.result.isError).toBeFalsy();
-    expect(JSON.parse(response.result.content[0].text)).toEqual(computerResponse);
-    expect(computerRequests).toEqual([{ method: "POST", url: "/api/internal/computer/select", body: { surface } }]);
-    expect(lastAuth).toBe(`Bearer ${TOKEN}`);
-  });
-
-  it.each(["other", "off", " VM ", 42, null, {}, ["vm"]].map((surface) => ({ surface })))("select_computer rejects invalid target $surface before contacting the server", async ({ surface }) => {
-    const response = await callTool("select_computer", { surface });
-    expect(response.result.isError).toBe(true);
-    expect(response.result.content[0].text).toContain("Choose auto, cloud, vm, local or browser");
-    expect(computerRequests).toEqual([]);
-  });
-
-  it.each([
-    { status: 409, args: { surface: "cloud" }, error: "No existing cloud computer. Create one in the Computer panel first." },
-    { status: 503, args: {}, error: "Computer discovery is temporarily unavailable." },
-  ])("select_computer relays a $status server refusal as a tool error", async ({ status, args, error }) => {
-    computerStatus = status;
-    computerResponse = { error };
-    const response = await callTool("select_computer", args);
-    expect(response.result.isError).toBe(true);
-    expect(response.result.content[0].text).toContain(error);
-    expect(computerRequests).toHaveLength(1);
-  });
-
   it("advertises read annotations only for the reviewed built-in reads", async () => {
     const list = await rpc("tools/list");
     const readNames = [
       "tool_result_read",
-      "list_shared_computers",
       "assignment_status", "list_bots", "usage_limits", "list_rooms", "list_threads",
       "list_models", "list_team_setup",
       "what_changed", "session_search", "trigger_info", "list_waits", "skills_list",
@@ -932,42 +862,14 @@ describe("agents-proxy MCP surface", () => {
       fromThreadId: "thread-asker-routine",
       groupId: "room-launch",
       message: "shipping at 4",
-      attachVoiceNote: false,
     });
   });
 
-  it("vm_exec returns the exit code and output as text, and marks a failure as an error", async () => {
-    const ok = await callTool("vm_exec", { command: "python3 make.py && ls -l report.pdf", timeout_seconds: 120 });
-    expect(ok.result.isError).toBeFalsy();
-    expect(ok.result.content[0].text).toBe("exit code 0\n--- stdout ---\nPDF_OK");
-    expect(lastExecBody).toEqual({ command: "python3 make.py && ls -l report.pdf", timeout_seconds: 120 });
-
-    execResponse = { exitCode: 1, stdout: "", stderr: "ModuleNotFoundError: No module named 'reportlab'\n", timedOut: false };
-    const failed = await callTool("vm_exec", { command: "python3 make.py" });
-    expect(failed.result.isError).toBe(true);
-    expect(failed.result.content[0].text).toBe("exit code 1\n--- stderr ---\nModuleNotFoundError: No module named 'reportlab'");
-    expect(lastExecBody).toEqual({ command: "python3 make.py" });
-
-    execResponse = { exitCode: 124, stdout: "partial", stderr: "", timedOut: true };
-    const slow = await callTool("vm_exec", { command: "sleep 999" });
-    expect(slow.result.isError).toBe(true);
-    expect(slow.result.content[0].text).toContain("ran past its time limit");
-    expect(slow.result.content[0].text).toContain("partial");
-
-    execStatus = 409;
-    execResponse = { error: "You have no Local VM desktop in this turn, so there is nowhere to run a command." };
-    const none = await callTool("vm_exec", { command: "ls" });
-    expect(none.result.isError).toBe(true);
-    expect(none.result.content[0].text).toContain("no Local VM desktop");
-    execStatus = 200;
-    execResponse = { exitCode: 0, stdout: "PDF_OK\n", stderr: "", timedOut: false };
-  });
-
   it("answers a call whose arguments hold a raw U+2028 or U+2029, which JSON.stringify leaves unescaped", async () => {
-    const command = "printf 'a\u2028b\u2029c'";
-    const reply = await callTool("vm_exec", { command });
-    expect(reply.result.content[0].text).toBe("exit code 0\n--- stdout ---\nPDF_OK");
-    expect(lastExecBody).toEqual({ command });
+    const message = "line a\u2028line b\u2029line c";
+    const reply = await callTool("post_to_room", { group_id: "room-launch", message });
+    expect(reply.result.content[0].text).toContain("Posted in Launch");
+    expect(lastPostBody).toMatchObject({ message });
   });
 
   it("attach_file sends only the path and name, and tells the model the file is in the chat", async () => {
@@ -1794,7 +1696,6 @@ describe("agents-proxy MCP surface", () => {
       name: "Morning brief",
       instructions: "Summarize today's priorities.",
       schedule: { type: "weekly", time: "09:00", weekdays: ["monday", "friday"] },
-      run_on: "maus",
       duration_minutes: 45,
       timeout_minutes: 15,
       continuity: true,
@@ -1809,7 +1710,6 @@ describe("agents-proxy MCP surface", () => {
         name: "Morning brief",
         instructions: "Summarize today's priorities.",
         schedule: { type: "weekly", time: "09:00", weekdays: ["monday", "friday"] },
-        runOn: "maus",
         timeoutMinutes: 15,
         continuity: true,
         runOnStartup: true,
@@ -1824,12 +1724,12 @@ describe("agents-proxy MCP surface", () => {
   it("creates a webhook trigger with only the fields a webhook has, and refuses schedule fields on it", async () => {
     lastRoutineRequestBody = null;
     const res = await callTool("create_trigger", {
-      when: "webhook", name: "Interested replies", instructions: "Draft a follow-up for the lead.", run_on: "maus", webhook_event_types: ["reply.labelled"],
+      when: "webhook", name: "Interested replies", instructions: "Draft a follow-up for the lead.", webhook_event_types: ["reply.labelled"],
     });
     expect(res.result.isError).toBeFalsy();
     expect(lastRoutineRequestBody).toEqual({
       fromBotId: "bot-asker", fromThreadId: "thread-asker-routine", action: "create", kind: "webhook",
-      webhook: { name: "Interested replies", instructions: "Draft a follow-up for the lead.", runOn: "maus", eventTypes: ["reply.labelled"] },
+      webhook: { name: "Interested replies", instructions: "Draft a follow-up for the lead.", eventTypes: ["reply.labelled"] },
     });
     lastRoutineRequestBody = null;
     const refused = await callTool("create_trigger", { when: "webhook", name: "Bad", instructions: "x", schedule: { type: "daily", time: "09:00" } });
@@ -1876,46 +1776,21 @@ describe("agents-proxy MCP surface", () => {
     expect(res.result.isError).toBeFalsy();
   });
 
-  it.each(["box", "cloud"])("maps %s execution to the explicit Boat runner without changing stored wire values", async (run_on) => {
-    const res = await callTool("create_trigger", { when: "schedule",
-      name: "Boat check", instructions: "Check explicitly on Boat.",
-      schedule: { type: "daily", time: "09:00" }, run_on,
-    });
-    expect(res.result.isError).toBeFalsy();
-    expect(lastRoutineRequestBody.routine.runOn).toBe("cloud");
-    const update = await callTool("manage_trigger", {
-      action: "update", trigger_id: "routine-morning", changes: { run_on, runOn: "cloud" },
-    });
-    expect(update.result.isError).toBeFalsy();
-    expect(lastRoutineRequestBody.changes.runOn).toBe("cloud");
-  });
-
-  it("advertises VPS-compatible default execution separately from the Boat runner", async () => {
-    const list = await rpc("tools/list");
-    const routine = list.result.tools.find((entry: { name: string }) => entry.name === "trigger");
-    expect(routine.inputSchema.properties.run_on.enum).toEqual(["maus", "box"]);
-    expect(routine.inputSchema.properties.run_on.description).toContain("INCLUDING a self-hosted VPS");
-  });
-
   it("preserves execution settings copied from list_triggers", async () => {
     const res = await callTool("create_trigger", { when: "schedule",
       name: "Cloud check",
       instructions: "Check the queue.",
       schedule: { type: "interval", everyMinutes: 15, anchorAt: "2026-09-01T09:00:00+05:30" },
-      runOn: "cloud",
       timeoutMinutes: 20,
     });
     expect(res.result.isError).toBeFalsy();
     expect(lastRoutineRequestBody.routine).toMatchObject({
-      runOn: "cloud",
       timeoutMinutes: 20,
       schedule: { type: "interval", everyMinutes: 15, anchorAt: "2026-09-01T09:00:00+05:30" },
     });
   });
 
   it.each([
-    { run_on: 7 },
-    { run_on: "maus", runOn: "cloud" },
     { timeout_minutes: "20" },
     { timeout_minutes: 10, timeoutMinutes: 20 },
     { clear_timeout: true, timeoutMinutes: 10 },
@@ -2157,7 +2032,6 @@ describe("agents-proxy MCP surface", () => {
       name: "Check",
       instructions: "Check the queue.",
       schedule: { type: "daily", time: "09:00", at: null, every_minutes: null, starts_at: null },
-      run_on: null,
       timeout_minutes: null,
       clear_timeout: null,
       continuity: null,
@@ -2214,7 +2088,7 @@ describe("agents-proxy MCP surface", () => {
     lastProfileRequestBody = null;
     const res = await callTool("propose_profile", { reason: "asked" });
     expect(res.result.isError).toBe(true);
-    expect(res.result.content[0].text).toContain("needs at least one of name, title, description, soul, cwd, notifications, speakReplies, browserProfile, or picture");
+    expect(res.result.content[0].text).toContain("needs at least one of name, title, description, soul, cwd, notifications, or picture");
     expect(lastProfileRequestBody).toBeNull();
   });
 
@@ -2443,7 +2317,7 @@ describe("standing external runtime", () => {
       env: { ...childEnv(), OMB_HARNESS_URL: `http://127.0.0.1:${stubPort}`, OMB_BOT_ID: "bot-asker",
         OMB_THREAD_ID: "thread-asker-routine", OMB_COMMS_TOKEN: TOKEN,
         OMB_EXTERNAL_RUNTIME: "1", OMB_ROOM_TURN: "1", OMB_OWN_THREAD_CREATION: "1",
-        OMB_SKILL_AUTHORING_ENABLED: "1", OMB_SHARED_COMPUTERS_ENABLED: "1" },
+        OMB_SKILL_AUTHORING_ENABLED: "1" },
       stdio: ["pipe", "pipe", "inherit"],
     });
     let buffer = "";
@@ -2465,9 +2339,9 @@ describe("standing external runtime", () => {
 
   it("sees the same one tool surface as every turn: the switches it sets change nothing", async () => {
     const list = await externalRpc("tools/list");
-    // the main child is a Chief's turn that may pick its computer; this one is neither, so only those differ
+    // the main child is a Chief's turn; this one is not, so only the Chief-only tools differ
     const chiefOnly = ["create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread"];
-    const everyTurn = (await rpc("tools/list")).result.tools.filter((tool: any) => !chiefOnly.includes(tool.name) && tool.name !== "select_computer");
+    const everyTurn = (await rpc("tools/list")).result.tools.filter((tool: any) => !chiefOnly.includes(tool.name));
     const names = list.result.tools.map((tool: any) => tool.name);
     expect(names).toEqual(everyTurn.map((tool: any) => tool.name));
     const teamwork = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
@@ -2540,7 +2414,7 @@ describe("with computer sharing off and no Chief of Staff (the defaults)", () =>
         OMB_THREAD_ID: "thread-asker-routine",
         OMB_COMMS_TOKEN: TOKEN,
         OMB_SKILL_AUTHORING_ENABLED: "1",
-        // deliberately no OMB_SHARED_COMPUTERS_ENABLED or OMB_CHIEF_OF_STAFF
+        // deliberately no OMB_CHIEF_OF_STAFF
       },
       stdio: ["pipe", "pipe", "inherit"],
     });
@@ -2562,22 +2436,6 @@ describe("with computer sharing off and no Chief of Staff (the defaults)", () =>
 
   afterAll(() => {
     gated?.kill();
-  });
-
-  it("does not advertise the shared-computer tools at all", async () => {
-    const list = await gatedRpc("tools/list");
-    const names = list.result.tools.map((tool: { name: string }) => tool.name);
-    expect(names).not.toContain("list_shared_computers");
-    expect(names).not.toContain("shared_computer");
-    expect(names).toContain("list_bots");
-    expect(names).toContain("skills_list");
-  });
-
-  it("refuses the handlers if a model calls them by name anyway", async () => {
-    for (const name of ["list_shared_computers", "shared_computer"]) {
-      const refused = await gatedRpc("tools/call", { name, arguments: { computer_id: "x", action: "list_files" } });
-      expect(refused.error?.message ?? refused.result?.content?.[0]?.text).toMatch(/unknown tool|turned off/i);
-    }
   });
 
   it("shows a bot that is not a Chief none of the Chief-only tools or parameters", async () => {
@@ -2718,10 +2576,10 @@ describe("tool bridge", () => {
     });
   }
 
-  /** The main child's switches: a Chief with skills and shared computers. */
-  const CHIEF = { OMB_SKILL_AUTHORING_ENABLED: "1", OMB_SHARED_COMPUTERS_ENABLED: "1", OMB_CHIEF_OF_STAFF: "1", OMB_COMPUTER_SELECTION: "1" };
+  /** The main child's switches: a Chief with skills. */
+  const CHIEF = { OMB_SKILL_AUTHORING_ENABLED: "1", OMB_CHIEF_OF_STAFF: "1" };
   const CHIEF_ONLY = ["create_bot", "list_team_setup", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread"];
-  const HOT = ["tool_result_read", "list_room_targets", "coordinate_bots", "list_bots", "list_rooms", "select_computer", "attach_file", "publish_page", "post_to_room", "react", "post_to_thread", "request_credential", "request_sign_in", "fill_login", "message_person", "share", "memory_update", "skill_manage"];
+  const HOT = ["tool_result_read", "list_room_targets", "coordinate_bots", "list_bots", "list_rooms", "attach_file", "post_to_room", "react", "post_to_thread", "request_credential", "request_sign_in", "fill_login", "message_person", "share", "memory_update", "skill_manage"];
   let chief: Rpc;
   let plain: Rpc;
   let off: Rpc;
@@ -2741,7 +2599,7 @@ describe("tool bridge", () => {
   beforeAll(async () => {
     chief = startProxy({ ...CHIEF, OMB_AGENTS_TOOL_BRIDGE: "1" });
     // not a Chief, nothing optional, a person's own request: bridged
-    plain = startProxy({ OMB_COMPUTER_SELECTION: "1", OMB_AGENTS_TOOL_BRIDGE: "1" });
+    plain = startProxy({ OMB_AGENTS_TOOL_BRIDGE: "1" });
     off = startProxy({ ...CHIEF, OMB_AGENTS_TOOL_BRIDGE: "0" });
     for (const proxy of [chief, plain, off]) {
       expect((await proxy("initialize", { protocolVersion: "2024-11-05" })).result.serverInfo.name).toBe("openmausbot-agents");
@@ -2813,8 +2671,8 @@ describe("tool bridge", () => {
   });
 
   it("find_tool never returns a tool outside this turn's profile", async () => {
-    const profile = new Set((await listed(off)).map((tool) => tool.name).filter((name) => !CHIEF_ONLY.includes(name) && !["skills_list", "skill_manage", "list_shared_computers", "shared_computer"].includes(name)));
-    for (const query of ["create a new specialist bot", "delete a teammate", "set up the team", "save a reusable skill", "use the desktop the user shared", ...CHIEF_ONLY, "skill_manage", "shared_computer"]) {
+    const profile = new Set((await listed(off)).map((tool) => tool.name).filter((name) => !CHIEF_ONLY.includes(name) && !["skills_list", "skill_manage"].includes(name)));
+    for (const query of ["create a new specialist bot", "delete a teammate", "set up the team", "save a reusable skill", ...CHIEF_ONLY, "skill_manage"]) {
       const matches = matchesOf(await find(plain, query));
       for (const match of matches) {
         expect(profile.has(match.name), `${query} → ${match.name}`).toBe(true);
@@ -2847,7 +2705,7 @@ describe("tool bridge", () => {
   });
 
   it("use_tool refuses a name outside the profile in the words a direct call to it is refused with, as a failed call the model can read", async () => {
-    for (const name of ["made_up", "skill_manage", "shared_computer", "send_voice_note", "find_tool", "use_tool"]) {
+    for (const name of ["made_up", "skill_manage", "create_options_card", "find_tool", "use_tool"]) {
       // find_tool and use_tool are this proxy's own, so only the bridged form is unknown
       if (name !== "find_tool" && name !== "use_tool") {
         const direct = await plain("tools/call", { name, arguments: {} });
@@ -2969,9 +2827,9 @@ describe("tool bridge", () => {
       expect(page.result.isError).toBeFalsy();
       expect(page.result.content[0].text).toContain("Fixture-");
     } finally { agentsResponse = original; }
-    computerStatus = 409;
-    computerResponse = { error: `Unavailable: ${"x".repeat(30_000)}` };
-    const refused = await use(chief, "select_computer", {});
+    mcpStatus = 409;
+    mcpResponse = { error: `Unavailable: ${"x".repeat(30_000)}` };
+    const refused = await use(chief, "mcp_server", { action: "list" });
     expect(refused.result.isError).toBe(true);
     expect(refused.result.content[0].text.length).toBeLessThan(17_000);
     expect(refused.result.content[0].text).toContain("Unavailable:");
