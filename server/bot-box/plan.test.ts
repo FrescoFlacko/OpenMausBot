@@ -295,6 +295,17 @@ linuxBox("the box plan", () => {
     expect(visibleInBox(plan, join(spare, "auth.json"))).toBe("none");
   });
 
+  it("gives a Copilot bot's turn its own Copilot home and no other bot's", () => {
+    const coder = join(dataDir, "engine-homes", "copilot", "local", "coder"), reviewer = join(dataDir, "engine-homes", "copilot", "local", "reviewer");
+    const env = boxEnvironment({ HOME: home, COPILOT_HOME: coder, GH_HOST: "github.example.com", OMB_DATA_DIR: dataDir });
+    expect(env).toEqual({ HOME: home, COPILOT_HOME: coder, GH_HOST: "github.example.com" });
+    for (const plan of [planBox(setup(), { command: "copilot", args: ["--acp", "--stdio"], cwd, env }),
+      planBox(setup(), { command: "copilot", args: ["--acp", "--stdio"], cwd, env: { HOME: home }, rw: [coder] })]) {
+      expect(visibleInBox(plan, join(coder, "session-state", "s", "workspace.yaml"))).toBe("rw");
+      expect(visibleInBox(plan, join(reviewer, "session-state", "s", "workspace.yaml"))).toBe("none");
+    }
+  });
+
   it("never shows a GitHub sign-in's folder (its token, gh's config and HOME), whatever the turn asks", () => {
     const owner = githubFolders(dataDir, "owner"), member = githubFolders(dataDir, `p_${"a".repeat(22)}`);
     const files = [join(owner.config, "hosts.yml"), join(owner.home, ".gitconfig"), join(member.config, "hosts.yml"), join(dataDir, "github")];
