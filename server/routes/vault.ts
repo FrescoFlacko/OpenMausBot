@@ -9,7 +9,7 @@ import { isJson, parseBots, type LoginRouteDeps } from "./logins.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface VaultRouteDeps {
-  logins: Pick<LoginRouteDeps, "list" | "botExists" | "onePassword" | "bitwarden" | "bitwardenSecrets">;
+  logins: Pick<LoginRouteDeps, "list" | "botExists" | "bitwarden" | "bitwardenSecrets">;
   secrets: Pick<VaultStore, "listSecrets" | "saveSecret" | "receiveSecret" | "updateSecret" | "removeSecret">;
   /** A linked password manager's secrets, listed beside the saved ones and changed only in the manager. */
   linked?: () => LinkedSecret[];
@@ -52,11 +52,11 @@ export function createVaultRoutes(deps: VaultRouteDeps): RouteHandler {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
       const { bitwarden, bitwardenSecrets } = deps.logins;
       if (!reader.team) {
-        return json(res, 200, { logins: [], secrets: deps.secrets.listSecrets(reader), onePassword: { connected: false }, ...(bitwarden ? { bitwarden: { connected: false } } : {}),
+        return json(res, 200, { logins: [], secrets: deps.secrets.listSecrets(reader), ...(bitwarden ? { bitwarden: { connected: false } } : {}),
           ...(bitwardenSecrets ? { bitwardenSecrets: { connected: false } } : {}) });
       }
-      return json(res, 200, { logins: [...deps.logins.list(), ...deps.logins.onePassword.list(), ...(bitwarden?.list() ?? []), ...(bitwardenSecrets?.list() ?? [])],
-        secrets: [...deps.secrets.listSecrets(reader), ...(deps.linked?.() ?? [])], onePassword: deps.logins.onePassword.status(),
+      return json(res, 200, { logins: [...deps.logins.list(), ...(bitwarden?.list() ?? []), ...(bitwardenSecrets?.list() ?? [])],
+        secrets: [...deps.secrets.listSecrets(reader), ...(deps.linked?.() ?? [])],
         ...(bitwarden ? { bitwarden: bitwarden.status() } : {}), ...(bitwardenSecrets ? { bitwardenSecrets: bitwardenSecrets.status() } : {}) });
     }
     if (path !== SECRETS && !path.startsWith(`${SECRETS}/`)) return json(res, 404, { error: "not found" });

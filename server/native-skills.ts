@@ -6,7 +6,7 @@ import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { DESCRIPTION_MAX, isSkillName, isTruthyFrontmatterFlag, readSkillFrontmatter, SKILL_FILE_MAX_BYTES } from "../shared/skill-md.ts";
 import { nativeSkillFolders, readFileNoFollow, skillIndexBlock, type ImportedSkillView, type SkillTurnEngine } from "./imported-skills.ts";
 import { modelInvocableSkills } from "./skill-model-invocation.ts";
-import { isInside, resolveThroughLinks } from "./sentinel/paths.ts";
+import { isInside, resolveThroughLinks } from "./path-inside.ts";
 import { entryExistsWithoutFollowing } from "./skill-storage.ts";
 import { VM_WORKSPACE_GUEST } from "./container-computer.ts";
 import type { SkillListing } from "./skills.ts";

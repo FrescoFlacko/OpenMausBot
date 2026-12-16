@@ -55,8 +55,6 @@ function makeDeps(overrides: Omit<Partial<AuthSessionRouteDeps>, "sessions"> & {
     cookieName: "omb_session",
     publicUrl: () => "https://maus.example",
     serverName: () => "Studio Mac",
-    relay: () => null,
-    phoneSecretsReady: () => true,
     sessionPersonName: (session) => session.email ?? session.label,
     ...rest,
   };
@@ -114,9 +112,7 @@ describe("auth session and pairing management routes", () => {
 
   it("handles POST, GET, and DELETE /api/auth/pairing", async () => {
     const cancelPairing = vi.fn((id: string) => id === "p-1");
-    let withRelay = true;
     const { base } = await serveAuthRoutes(makeDeps({
-      relay: () => (withRelay ? { invite: () => null, status: () => ({ state: "connected" } as never) } : null),
       sessions: {
         isLive: () => true,
         openPairing: () => ({ id: "p-2", code: "ABCDEFGH", credential: "cred-2", expiresAt: 9_000 }),
@@ -137,17 +133,9 @@ describe("auth session and pairing management routes", () => {
     expect(created.status).toBe(200);
     expect(await created.json()).toMatchObject({ id: "p-2", code: "ABCD-EFGH", serverName: "Studio Mac" });
 
-    const listedWithRelay = await fetch(`${base}/api/auth/pairing`);
-    expect(listedWithRelay.status).toBe(200);
-    expect(await listedWithRelay.json()).toEqual({
-      pairings: [{ id: "p-1", label: "Phone", scopes: ["client"], expiresAt: 1_000, createdAt: 500 }],
-      publicUrl: "https://maus.example",
-      relay: { state: "connected" },
-    });
-
-    withRelay = false;
-    const listedWithoutRelay = await fetch(`${base}/api/auth/pairing`);
-    expect(await listedWithoutRelay.json()).toEqual({
+    const listed = await fetch(`${base}/api/auth/pairing`);
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toEqual({
       pairings: [{ id: "p-1", label: "Phone", scopes: ["client"], expiresAt: 1_000, createdAt: 500 }],
       publicUrl: "https://maus.example",
     });

@@ -22,7 +22,6 @@ describe("send idempotency", () => {
     const key = taskCreationKey(sendId, "bot-a", local, () => "owner");
     expect(key).toBeTruthy();
     expect(taskCreationKey(sendId, "bot-b", local, () => "owner")).not.toBe(key);
-    expect(taskCreationKey(sendId, "bot-a", { ...local, companionDevice: "phone-a" }, () => "owner")).not.toBe(key);
     expect(taskCreationKey(undefined, "bot-a", local, () => "owner")).toBeUndefined();
   });
 

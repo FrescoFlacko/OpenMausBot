@@ -28,7 +28,6 @@ function world(options: { place?: "browser" | "vm" | null; page?: string | null;
     signInMessage: (_botId, _threadId, messageId) => rows.find((row) => row.id === messageId) ?? null,
     answerCardNode: (_threadId, messageId, text) => { answered.push({ messageId, text }); return true; },
     releaseCardNode: () => {}, resumableCards: () => [], parkedDirect: () => undefined, settleHelp: () => [],
-    handBackBrowser: (_bot, threadId) => { handedBack.push(threadId); },
     releaseComputer: (key) => { handedBack.push(key); }, computerKey: (bot, threadId) => `${bot.id}/${threadId}`, sharedKey: () => false, pleas: () => [],
   });
   const deps: HandoffRequestDeps = {
@@ -109,7 +108,6 @@ describe("a bot hands one step to the person", () => {
     expect(w.answered[0]!.text).toContain("outcome done");
     expect(w.answered[0]!.text).toContain("That is their claim and is unverified.");
     expect(w.answered[0]!.text).toContain("Re-read the page");
-    expect(w.handedBack).toEqual(["work"]);
   });
 
   it("tells done, skipped and expired apart, and only done is a claim to check", () => {
@@ -136,7 +134,6 @@ describe("a bot hands one step to the person", () => {
     w.advance(1);
     expect(signInOutcome(w.rows()[0]!.signIn!)).toBe("expired");
     expect(w.answered).toEqual([{ messageId: "m1", text: handoffResumePrompt({ instruction: ask.instruction }, "expired") }]);
-    expect(w.handedBack).toEqual(["work"]);
     expect(w.settle.settle("dachs", "work", "m1", "done")).toMatchObject({ status: 409 });
   });
 

@@ -4,7 +4,6 @@ import type { WorkspaceBusyReason } from "../shared/workspace-backup.ts";
 export interface WorkspaceBusyProbe {
   providerFleetReloading: boolean;
   providerSignIn: boolean;
-  browserEngineInstall: boolean;
   routinesTicking: boolean;
   calendarCallsTicking: boolean;
   botWaitsTicking: boolean;
@@ -35,7 +34,7 @@ export function workspaceBusyReasons(probe: WorkspaceBusyProbe): WorkspaceBusyRe
   if (probe.teamComputerInUse) reasons.push({ kind: "teamComputer" });
   if (probe.providerSignIn) reasons.push({ kind: "signIn" });
   // Schedules ticking, installs, computers starting or stopping, engines being replaced: over in moments.
-  if (probe.providerFleetReloading || probe.browserEngineInstall || probe.routinesTicking || probe.calendarCallsTicking ||
+  if (probe.providerFleetReloading || probe.routinesTicking || probe.calendarCallsTicking ||
     probe.botWaitsTicking || probe.checkBacksTicking || probe.teamBoardTicking || probe.localVmImageBusy || probe.localVmProvisionBusy ||
     probe.localVmModeChangeBusy || probe.localVmLifecycleBusy > 0 || probe.boatLifecycleBusy > 0 || probe.computerPreviews > 0 ||
     probe.orphanBoatLifecycleBusy > 0 || probe.computerProviderConfigTransitions > 0) reasons.push({ kind: "background" });

@@ -77,7 +77,6 @@ vi.mock("./AndroidDevicePanel", () => ({
   AndroidDevicePanel: () => null,
   useAndroidUsbDevices: () => ({ devices: fixture.android ? [{ serial: "p1" }] : [] }),
 }));
-vi.mock("./BrowserPanel", () => ({ BrowserPanel: () => createElement("div", null, "BROWSER-PANEL") }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
 vi.mock("./LocalScreenPreview", () => ({ LocalScreenPreview: () => null }));
 vi.mock("./LinuxLocalControl", () => ({ LinuxLocalControl: () => null }));
@@ -110,7 +109,6 @@ const { PanelBotSettingsButton, SimplePanelHeading, SimplePanelLinks } = await i
 const { SimpleVpsChoices } = await import("./SimpleVpsChoices");
 const { LocalComputerAutoWarning } = await import("./LocalComputerAutoWarning");
 const { KeyRow } = await import("./keys/KeyRow");
-const { askComputerPanelView } = await import("@/lib/computer-panel-focus");
 
 afterAll(() => vi.unstubAllGlobals());
 
@@ -240,22 +238,14 @@ describe("Computer panel tabs", () => {
     expect(String(close!.props.className).split(" ")).toEqual(expect.arrayContaining(["absolute", "right-0"]));
   });
 
-  it("names the Screen's call to action Browser in Simple, without a tab to point at", () => {
-    fixture.seed = { phase: "browser", resolved: { botId: "scout", threadId: "thread-scout", computer: "browser", cloudBackend: "box" } };
-    const simple = render(makeBot({ computer: "browser" }));
-    expect(simple.button("Browser")).toBeDefined();
-    expect(simple.button("Open the Browser tab")).toBeUndefined();
-    (simple.button("Browser")!.props.onClick as () => void)();
-    expect(render(makeBot({ computer: "browser" })).html).toContain("BROWSER-PANEL");
-  });
 
   it("keeps the Advanced tabs unchanged", () => {
     fixture.advanced = true;
     fixture.android = true;
-    expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines", "Phone", "Browser", "Data"]);
+    expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines", "Phone", "Data"]);
     fixture.config = {};
     fixture.android = false;
-    expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines", "Browser", "Data"]);
+    expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines", "Data"]);
   });
 
   it("reads a Routines view stored by Advanced as the Computer tab in Simple", () => {
@@ -283,39 +273,8 @@ describe("Computer panel tabs", () => {
     expect(render(makeBot()).nodes.find((node) => node.props["data-testid"] === "where-works")).toBeDefined();
   });
 
-  it("links the Screen view in Simple to the browser, the files this chat changed, and a phone while one is connected", () => {
-    const links = (rendered: ReturnType<typeof render>) => rendered.nodes.find((node) => node.type === SimplePanelLinks)?.props.views;
-    const opened = render(makeBot());
-    expect(links(opened)).toEqual(["browser", "files"]);
-    expect(opened.html).toContain('data-computer-panel-link="browser"');
-    expect(opened.html).toContain('data-computer-panel-link="files"');
-    (panelLinks(opened).find((node) => node.props["data-computer-panel-link"] === "files")!.props.onClick as () => void)();
-    expect(render(makeBot()).nodes.some((node) => node.type === ComputerFilesPane)).toBe(true);
-    fixture.values = [];
-    fixture.own = 0;
-    expect(renderOn("browser", makeBot()).html).toContain("BROWSER-PANEL");
-    fixture.values = [];
-    fixture.own = 0;
-    fixture.android = true;
-    expect(links(render(makeBot()))).toEqual(["android", "browser", "files"]);
-    fixture.advanced = true;
-    expect(links(render(makeBot()))).toBeUndefined();
-  });
 
-  it("opens on the Browser view in Simple only when the open asked for it, once", () => {
-    askComputerPanelView("scout", "browser");
-    expect(render(makeBot()).html).toContain("BROWSER-PANEL");
-    fixture.values = [];
-    fixture.own = 0;
-    fixture.view.current = "browser";
-    expect(render(makeBot()).html).not.toContain("BROWSER-PANEL");
-  });
 
-  it("keeps the stored view in Advanced", () => {
-    fixture.advanced = true;
-    fixture.view.current = "browser";
-    expect(render(makeBot()).html).toContain("BROWSER-PANEL");
-  });
 
   it("lists the files this chat changed in the Files tab", () => {
     const digest = (files: { added?: string[]; changed?: string[]; deleted?: string[] }) => ({
@@ -384,58 +343,6 @@ describe("Computer panel tabs", () => {
     }
   });
 });
-
-describe("Simple Browser tab with the browser off", () => {
-  it("explains and turns on the same installation setting as Settings", async () => {
-    fixture.config = { features: { browser: false }, browserEngine: { kind: "engine" } };
-    const rendered = renderOn("browser", makeBot());
-    expect(rendered.html).toContain("The browser is off");
-    expect(rendered.html).not.toContain("BROWSER-PANEL");
-    (browserSwitch(rendered).props.onClick as () => void)();
-    await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalledWith({ type: "configStatus", config: { features: { browser: true } } }));
-    expect(fixture.api).toHaveBeenCalledWith("/api/config", {
-      method: "PATCH",
-      body: JSON.stringify({ features: { browser: true } }),
-    });
-  });
-
-  it("turns on this bot's own browser switch when only that is off", async () => {
-    const rendered = renderOn("browser", makeBot({ browser: false }));
-    expect(browserSwitch(rendered).props.checked).toBe(false);
-    (browserSwitch(rendered).props.onClick as () => void)();
-    await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "scout", patch: { browser: true } }));
-    expect(fixture.api).not.toHaveBeenCalled();
-  });
-
-  it("says why when this server cannot have a browser", () => {
-    fixture.config = { features: { browser: false }, browserEngine: { kind: "unavailable", reason: "No engine here." } };
-    const rendered = renderOn("browser", makeBot());
-    expect(rendered.html).toContain("No engine here.");
-    expect(browserSwitch(rendered).props.disabled).toBe(true);
-  });
-
-  it("shows the real browser once it is on, under a switch that turns it off for this bot only", () => {
-    const rendered = renderOn("browser", makeBot());
-    expect(rendered.html).toContain("BROWSER-PANEL");
-    expect(browserSwitch(rendered).props.checked).toBe(true);
-    (browserSwitch(rendered).props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "scout", patch: { browser: false } });
-    expect(fixture.api).not.toHaveBeenCalled();
-  });
-
-  it("keeps the Browser tab and its switch in Advanced mode when the browser is off", () => {
-    fixture.advanced = true;
-    fixture.view.current = "browser";
-    fixture.config = { features: { browser: false }, browserEngine: { kind: "engine" } };
-    const rendered = render(makeBot());
-    expect(rendered.html).toContain("The browser is off");
-    expect(browserSwitch(rendered).props.checked).toBe(false);
-  });
-});
-
-function browserSwitch(rendered: ReturnType<typeof render>) {
-  return rendered.nodes.find((node) => node.props["aria-label"] === "Let Scout use a browser")!;
-}
 
 describe("Where the bot works", () => {
   it("offers six places in a 3-column grid with plain names", () => {
@@ -543,32 +450,6 @@ describe("Where the bot works", () => {
     expect(after.html).toContain("data-key-replace");
   });
 
-  it("dispatches exactly what the Advanced picker dispatches for each place", () => {
-    const expected = [
-      { computer: null },
-      { computer: "cloud" },
-      { computer: "vm" },
-      { computer: "local" },
-      { computer: "browser", browser: true },
-      { computer: "off" },
-    ];
-    for (const [index, patch] of expected.entries()) {
-      const calls: unknown[][] = [];
-      for (const advanced of [true, false]) {
-        fixture.advanced = advanced;
-        fixture.values = [];
-        fixture.dispatch = vi.fn();
-        const start = makeBot({ computer: patch.computer === "off" ? "cloud" : "off" });
-        const rendered = render(start);
-        const group = advanced ? null : rendered.nodes.find((node) => node.props.role === "group" && node.props["aria-label"] === "Computer destination")!;
-        const option = (group ? nodes(group.props.children).filter((node) => node.type === "button") : destinations(rendered))[index]!;
-        (option.props.onClick as () => void)();
-        calls.push((fixture.dispatch as ReturnType<typeof vi.fn>).mock.calls);
-      }
-      expect(calls[0]).toEqual([[{ type: "updateBot", botId: "scout", patch }]]);
-      expect(calls[1]).toEqual(calls[0]);
-    }
-  });
 
   it("asks before letting an auto-approving bot use this Mac", () => {
     const start = makeBot({ computer: "off", approvalMode: "auto" } as Partial<Bot>);
@@ -633,23 +514,7 @@ describe("A chat pinned to a place", () => {
     expect(button.props.title).toBe("Wait for the current turn to finish");
   });
 
-  it("says nothing of a pin Auto recorded, one matching Works on, or one Off overrides", () => {
-    for (const bot of [pinnedOn(undefined, { surface: "browser", surfaceAuto: true }), pinnedOn("cloud"), pinnedOn("off")]) {
-      fresh();
-      const rendered = render(bot);
-      expect(rendered.nodes.some((node) => node.props["data-testid"] === "place-pinned-note"), JSON.stringify([bot.computer, bot.tasks])).toBe(false);
-      expect(unpin(rendered)).toBeUndefined();
-    }
-  });
 
-  it("does not call the place Auto picked a pin in Advanced either", () => {
-    fixture.advanced = true;
-    fresh();
-    const rendered = render(pinnedOn(undefined, { surface: "browser", surfaceAuto: true }));
-    expect(rendered.nodes.some((node) => node.props["data-testid"] === "place-pinned-note")).toBe(false);
-    fresh();
-    expect(note(render(pinnedOn(undefined, { surface: "browser" })))).toBe("This conversation is pinned to Browser. Change it from the composer.");
-  });
 });
 
 describe("Technical controls", () => {

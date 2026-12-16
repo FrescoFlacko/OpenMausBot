@@ -52,14 +52,12 @@ export function placeMoveLine(move: PlaceMove & { bot: string }, language: strin
 }
 
 /** A request a turn is moving with select_computer, continued on its new place once the turn ends (server/index.ts). */
-export interface ComputerSelection<Opts, Outcome, Source, Data> {
+export interface ComputerSelection<Source, Data> {
   generation: string;
   botId: string;
-  /** None for a teammate's hand-off, which moves only to the browser and continues with `handoff.opts`. */
-  source?: Source;
+  source: Source;
   text: string;
   dataContext?: Data;
-  handoff?: { opts: Opts; outcome?: Outcome };
   mounted?: Surface;
   selected?: Surface;
   /** The move creates the cloud desktop it goes to. */

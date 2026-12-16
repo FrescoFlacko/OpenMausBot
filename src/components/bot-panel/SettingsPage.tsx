@@ -37,8 +37,7 @@ import { useThreadApproval } from "../thread-approval";
 import { AdvancedSettingsRow } from "./AdvancedSettingsRow";
 import { BackupAis } from "./BackupAis";
 import { useBotActions } from "./bot-actions";
-import { BrowserLogins } from "./browser-logins";
-import { useOpenComputer, usePlaceChoices, WherePage } from "./ComputerTab";
+import { usePlaceChoices, WherePage } from "./ComputerTab";
 import { ModelRows } from "./DetailsTab";
 import { HeavyBotRow } from "./HeavyBotRow";
 import { BotKeeps } from "./Keeps";
@@ -69,7 +68,6 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const choosesVisibility = useChoosesVisibility();
   const ownerOrAdmin = useOwnerOrAdmin();
   const actions = useBotActions(bot);
-  const openComputer = useOpenComputer(bot);
   const places = usePlaceChoices(bot);
   // A bot of another place open in place: what would be this computer's own (its vault, its MCP servers and browser
   // sign-ins, how it calls) is left out; the rest is the bot's own, at its place.
@@ -214,9 +212,6 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           title: t(PAGES.apps.title),
           body: <>
             {pageBody("apps")}
-            {!placed && <PopupSection data-popup-section="browser" title={t("settings.sites.title")}>
-              <BrowserLogins bot={bot} browserEnabled={derived.browserEnabled} onOpenBrowser={() => { open(null); openComputer("browser"); }} />
-            </PopupSection>}
           </>,
         };
       case "access":

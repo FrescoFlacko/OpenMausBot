@@ -24,7 +24,6 @@ const session = (id: string, cookieOnly = false): RequestAuth => ({
   kind: "session", via: "bearer", scopes: ["client"],
   session: { id, cookieOnly } as unknown as Extract<RequestAuth, { kind: "session" }>["session"],
 });
-const companion = (device: string): RequestAuth => ({ kind: "loopback", scopes: ["admin", "client"], companionDevice: device });
 const desktop: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 
 async function setup(options: { enabled?: boolean; live?: boolean } = {}) {
@@ -74,16 +73,6 @@ describe("/api/push/device", () => {
     expect(await call("DELETE", "/api/push/device")).toEqual({ status: 200, body: { push: "no-account", device: null } });
   });
 
-  it("keys a companion phone by the device the sidecar vouched for, and refuses anything that is not a phone", async () => {
-    const { call, as, push } = await setup();
-    as(companion("device-7"));
-    expect((await call("PUT", "/api/push/device", { platform: "apns", token: APNS })).status).toBe(200);
-    expect(push.answer("companion:device-7").device).not.toBeNull();
-    for (const who of [desktop, session("browser", true)]) {
-      as(who);
-      expect(await call("PUT", "/api/push/device", { platform: "apns", token: APNS })).toEqual({ status: 403, body: { error: expect.stringContaining("Only a paired phone") } });
-    }
-  });
 
   it("takes the largest registration a phone may send: the longest FCM token with a full channel list and a full mute list", async () => {
     const { call } = await setup();
@@ -110,13 +99,6 @@ describe("/api/push/device", () => {
 });
 
 describe("/api/push/presence", () => {
-  it("marks the calling phone's own streams away or back, keyed by what authenticated it", async () => {
-    const { call, as, presence } = await setup();
-    expect(await call("PUT", "/api/push/presence", { away: true })).toEqual({ status: 200, body: { away: true } });
-    as(companion("device-7"));
-    expect(await call("PUT", "/api/push/presence", { away: false })).toEqual({ status: 200, body: { away: false } });
-    expect(presence).toEqual([["session:s1", true], ["companion:device-7", false]]);
-  });
 
   it("refuses an expired session, anything that is not a phone, a body that is not JSON or not a presence, and other methods", async () => {
     const expired = await setup({ live: false });

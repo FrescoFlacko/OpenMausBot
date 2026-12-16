@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
 import { codexDeveloperInstructions, syncCodexInstructions } from "./drivers/codex-instructions.ts";
 import { volatileContextNote, withVolatileNote } from "./drivers/prompt-split.ts";
-import { meetingsUnavailablePrompt } from "./meetings/prompt.ts";
 import { replyHabitsPrompt } from "./reply-habits.ts";
 import { setupSystemPrompt } from "./setup-mode.ts";
 import { computerSelectionPrompt } from "./surface.ts";
@@ -21,7 +20,6 @@ const BOT = { id: "bot-budget", name: "Kiwi" };
 function directChatParts(setup: boolean): PromptPart[] {
   return [
     { id: "setup", label: "Setup", text: setupSystemPrompt(setup, { skills: true, connectedApps: { state: "available" } }) },
-    { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: true, cloudComputer: false }) },
     // Both used to ride the volatile note; they are the same every turn, so the stable half carries them now.
     { id: "computer-selection", label: "Choosing a computer", text: computerSelectionPrompt() },
     { id: "credential", label: "Credentials", text: CREDENTIAL_PROMPT },
@@ -78,9 +76,8 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   // +290 on purpose: how to do one kind of task (format, required fields, corrections) goes in that task's skill, not MEMORY.md.
   "memory-rules": 2338,
   "setup": 2396,
-  "meetings": 296,
   "computer-selection": 1269,
-  "credential": 895,
+  "credential": 823,
   // +308 on purpose: a schedule whose check usually finds nothing gets a script, so its quiet ticks cost no AI tokens.
   "routine": 2932,
   "profile": 931,
@@ -91,11 +88,11 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "computer:box": 4034,
   "computer:vps": 4678,
   "computer:local": 4987,
-  "claude:direct-chat": 9676,
-  "claude:setup-chat": 12072,
+  "claude:direct-chat": 9308,
+  "claude:setup-chat": 11704,
   "claude:volatile-note": 178,
-  "codex:direct-chat": 9676,
-  "codex:setup-chat": 12072,
+  "codex:direct-chat": 9308,
+  "codex:setup-chat": 11704,
   "codex:resumed-instructions": 213,
   "codex:volatile-note": 97,
 };

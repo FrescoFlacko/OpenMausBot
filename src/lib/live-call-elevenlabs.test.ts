@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveElevenLabsSession, LiveElevenLabsTransport } from "../../shared/wire";
-import { FISH_DELEGATE_TOOL, type FishSessionOptions } from "./live-call-fish";
+import { FISH_DELEGATE_TOOL, type FishSessionOptions } from "./live-call-relay";
 import type { GeminiAudio } from "./live-call-gemini-audio";
 import type { GeminiSocket } from "./live-call-gemini";
 import { elevenLabsPlaybackRate, elevenLabsSessionStarter } from "./live-call-elevenlabs";
@@ -318,16 +318,14 @@ describe("an ElevenLabs Live call on screen", () => {
       if (path === "/api/live/session") return { call: live, transport };
       return { commands: [], closed: false };
     });
-    const startFish = vi.fn();
     const startGemini = vi.fn();
     const startElevenLabs = vi.fn(async () => ({ sendUserMessage: vi.fn(), setMicMuted: vi.fn(async () => {}), end: vi.fn(async () => {}) }));
     const getUserMedia = vi.fn();
-    configureLiveMedia({ request: request as never, startFish: startFish as never, startGemini: startGemini as never, startElevenLabs: startElevenLabs as never, getUserMedia: getUserMedia as never, createPeer: vi.fn() as never });
+    configureLiveMedia({ request: request as never, startGemini: startGemini as never, startElevenLabs: startElevenLabs as never, getUserMedia: getUserMedia as never, createPeer: vi.fn() as never });
     await startLiveCall({ botId: "b1", threadId: "t1", provider: "elevenlabs" });
     const [, init] = request.mock.calls.find(([path]) => path === "/api/live/session")! as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({ botId: "b1", threadId: "t1", client: "web" });
     expect(getUserMedia).not.toHaveBeenCalled();
-    expect(startFish).not.toHaveBeenCalled();
     expect(startGemini).not.toHaveBeenCalled();
     expect(startElevenLabs).toHaveBeenCalledWith(expect.objectContaining({ sessionToken: SESSION }));
     expect(liveMedia()).toMatchObject({ phase: "starting", callId: "c1", provider: "elevenlabs" });

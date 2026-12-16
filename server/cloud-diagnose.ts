@@ -84,7 +84,6 @@ export function createCloudDiagnose(deps: DiagnoseDeps) {
       turns: health.turns,
       failures,
       engines: health.engines,
-      browser: health.browser,
       box: health.box,
       doctor: health.doctor,
     };
@@ -134,7 +133,6 @@ export interface DiagnoseReport {
   turns: Health["turns"];
   failures: Array<{ kind: string; code: string; engine: string | null; count: number; firstAt: number; lastAt: number }>;
   engines: Health["engines"];
-  browser: Health["browser"];
   box: Health["box"];
   doctor: Health["doctor"];
 }

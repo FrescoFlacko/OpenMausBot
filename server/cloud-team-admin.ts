@@ -3,7 +3,7 @@
 // environment value, nor any part of an MCP URL but its host.
 import type { ConnectorServiceState } from "./composio.ts";
 import type { ProviderSnapshot } from "./contracts.ts";
-import type { VaultProviderFailure } from "./onepassword.ts";
+import type { VaultProviderFailure } from "./vault-failure.ts";
 
 export const CLOUD_TEAM_ADMIN_PATH = "/api/cloud/team/admin";
 

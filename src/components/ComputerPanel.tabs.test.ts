@@ -26,7 +26,6 @@ vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
 vi.mock("./AndroidDevicePanel", () => ({ AndroidDevicePanel: () => null, useAndroidUsbDevices: () => ({ devices: fixture.android ? [{ serial: "p1" }] : [] }) }));
-vi.mock("./BrowserPanel", () => ({ BrowserPanel: ({ page }: { page?: unknown }) => { fixture.page = page; return null; } }));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
 vi.mock("./bot-settings/RoutinesSection", () => ({ RoutinesSection: () => null }));
 vi.mock("./data/DataPanel", () => ({ DataPanel: () => createElement("div", { "data-testid": "data-panel" }) }));
@@ -40,7 +39,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 
 const { ComputerPanel } = await import("./ComputerPanel");
-const { requestPanelPage } = await import("@/lib/page-open");
 const { BotEditorStore, initialState } = await import("@/state/store");
 
 const engine = (instanceId: string) => ({
@@ -138,28 +136,14 @@ describe("Computer panel tab", () => {
     expect(selected()).toBe("Screen");
   });
 
-  it("shows the Browser tab with a published page's Open, and hands the page to the browser to open", async () => {
-    fixture.browser = true;
-    await open(makeBot());
-    expect(selected()).toBe("Screen");
-    const PAGE = "https://abcdefghijklmnopqrstuvwxyz.mausbot.page/";
-    flushSync(() => requestPanelPage("scout", PAGE));
-    await settle();
-    expect(selected()).toBe("Browser");
-    expect(fixture.page).toMatchObject({ botId: "scout", url: PAGE });
-    flushSync(() => tab("Data").click());
-    flushSync(() => requestPanelPage("another-bot", PAGE));
-    await settle();
-    expect(selected()).toBe("Data");
-  });
 
   it("marks the selected trigger and only that one", async () => {
     await open(makeBot());
-    expect(tabs().map((candidate) => candidate.getAttribute("aria-selected"))).toEqual(["true", "false", "false", "false"]);
+    expect(tabs().map((candidate) => candidate.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
 
     flushSync(() => tab("Data").click());
     await settle();
-    expect(tabs().map((candidate) => candidate.getAttribute("aria-selected"))).toEqual(["false", "false", "false", "true"]);
+    expect(tabs().map((candidate) => candidate.getAttribute("aria-selected"))).toEqual(["false", "false", "true"]);
   });
 
   it("keeps one Tab stop and moves it with the arrow, Home and End keys", async () => {
@@ -208,7 +192,7 @@ describe("Computer panel tab", () => {
   it("moves over an Android tab that appeared", async () => {
     fixture.android = true;
     await open(makeBot());
-    expect(tabLabels()).toEqual(["Screen", "Routines", "Phone", "Browser", "Data"]);
+    expect(tabLabels()).toEqual(["Screen", "Routines", "Phone", "Data"]);
     press("Routines", "ArrowRight");
     await settle();
     expect(selected()).toBe("Phone");
@@ -227,17 +211,17 @@ describe("Computer panel tab", () => {
     expect(selected()).toBe("Screen");
   });
 
-  it("has no tab row in Simple mode, and links the Screen to Browser and Files", async () => {
+  it("has no tab row in Simple mode, and links the Screen to Files", async () => {
     fixture.advanced = false;
     await open(makeBot());
     expect(tabs()).toEqual([]);
     expect([...document.querySelectorAll<HTMLElement>("[data-computer-panel-link]")].map((link) => link.dataset.computerPanelLink))
-      .toEqual(["browser", "files"]);
+      .toEqual(["files"]);
   });
 
   it("points every selected trigger at its panel and the panel back", async () => {
     await open(makeBot());
-    for (const label of ["Screen", "Routines", "Browser", "Data"]) {
+    for (const label of ["Screen", "Routines", "Data"]) {
       flushSync(() => tab(label).click());
       await settle();
       const trigger = tab(label);
@@ -249,7 +233,7 @@ describe("Computer panel tab", () => {
 
   it("puts every selected panel in the tab sequence", async () => {
     await open(makeBot());
-    for (const label of ["Screen", "Routines", "Browser", "Data"]) {
+    for (const label of ["Screen", "Routines", "Data"]) {
       flushSync(() => tab(label).click());
       await settle();
       const panel = document.getElementById(tab(label).getAttribute("aria-controls")!);

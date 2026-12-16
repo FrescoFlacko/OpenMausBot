@@ -51,7 +51,7 @@ async function serve(store: Store): Promise<string> {
   const visible = new VisibleSet(store.bots, store.groups, SEES_EVERYTHING);
   const deps = {
     store, viewerFor: () => ({}), visibleTo: () => visible, workspaceAccess: () => null,
-    desktopMutationToken: () => undefined, companionMutationToken: () => undefined, cliOwnerToken: () => undefined,
+    desktopMutationToken: () => undefined, cliOwnerToken: () => undefined,
     messageFileRootsForThread: () => [workspace()],
   } as unknown as ThreadRouteDeps;
   const routes = [createThreadRoutes(deps)];

@@ -14,7 +14,6 @@ vi.mock("@/state/store", async () => {
 const openExternalLink = vi.fn(async (_url: string) => {});
 vi.mock("@/lib/app-links", () => ({ openExternalLink: (url: string) => openExternalLink(url) }));
 import { StoreContext } from "@/state/store";
-import { usePanelPage, type PanelPage } from "@/lib/page-open";
 import { PublishedPageCard } from "./PublishedPageCard";
 
 const URL = "https://abcdefghijklmnopqrstuvwxyz.mausbot.page/";
@@ -28,10 +27,9 @@ const app = (over: Record<string, unknown> = {}) => ({
 
 function render(message: Message, state = app()) {
   const container = document.createElement("div"), root = createRoot(container);
-  const panel: PanelPage[] = [];
-  function Panel() { usePanelPage("pepper", (asked) => panel.push(asked)); return null; }
+  const panel: unknown[] = [];
   flushSync(() => root.render(createElement(StoreContext.Provider, { value: { state, dispatch } as never },
-    createElement(PublishedPageCard, { message }), createElement(Panel))));
+    createElement(PublishedPageCard, { message }))));
   return { container, root, panel };
 }
 const desktop = (bridge: Record<string, unknown> = {}) => { (window as { ogb?: unknown }).ogb = { platform: "darwin", ...bridge }; };
@@ -67,18 +65,6 @@ describe("a published page's card", () => {
     } finally { root.unmount(); }
   });
 
-  it("in the desktop app, Open and the link show the page in the bot's browser panel, and never send anything", () => {
-    desktop();
-    const { container, root, panel } = render(live);
-    try {
-      buttons(container)[1]!.click();
-      container.querySelector("a")!.click();
-      expect(panel.map(({ botId, url }) => [botId, url])).toEqual([["pepper", URL], ["pepper", URL]]);
-      expect(dispatch.mock.calls).toEqual([[{ type: "toggleComputer", open: true }], [{ type: "toggleComputer", open: true }]]);
-      expect(openExternalLink).not.toHaveBeenCalled();
-      expect(api).not.toHaveBeenCalled();
-    } finally { root.unmount(); }
-  });
 
   it("in the desktop app without a browser panel to show it, opens the system browser", () => {
     for (const [state, bridge] of [

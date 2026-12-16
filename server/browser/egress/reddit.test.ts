@@ -1,10 +1,6 @@
-import { connect } from "node:net";
 import { describe, expect, it } from "vitest";
 
-import type { ListenerOwnership } from "./ownership.ts";
-import type { EgressHost } from "./policy.ts";
-import { isRedditAddress, isRedditHost, opensReddit, REDDIT_HOSTS, REDDIT_REFUSAL, refusesReddit } from "./reddit.ts";
-import { BrowserEgress, OwnListeners } from "./registry.ts";
+import { isRedditAddress, isRedditHost, opensReddit, REDDIT_HOSTS, refusesReddit } from "./reddit.ts";
 
 const REDDIT_NAMES = [
   ...REDDIT_HOSTS,
@@ -77,79 +73,3 @@ describe("which browsers skip Reddit", () => {
   });
 });
 
-describe("the egress gate on MausBot Cloud", () => {
-  const ownership = { botOwned: async () => false } as unknown as ListenerOwnership;
-  /** Every name a gate looks up. None resolves, so nothing here reaches the network. */
-  const egressOn = (host: EgressHost) => {
-    const looked: string[] = [];
-    const egress = new BrowserEgress();
-    egress.configure({
-      host, config: () => ({}), ownership,
-      listeners: new OwnListeners(host, { env: {}, streamPorts: () => [], devToolsPorts: () => [] }),
-      resolve: async (name) => { looked.push(name); return []; },
-    });
-    return { egress, looked };
-  };
-
-  /** A SOCKS5 CONNECT for `name`, as Chrome sends it; resolves with the reply code. */
-  const ask = (port: number, name: string) => new Promise<number>((resolve) => {
-    const host = Buffer.from(name, "latin1");
-    const socket = connect(port, "127.0.0.1", () => {
-      socket.write(Buffer.concat([Buffer.from([5, 1, 0, 5, 1, 0, 3, host.length]), host, Buffer.from([443 >> 8, 443 & 0xff])]));
-    });
-    let received = Buffer.alloc(0);
-    socket.on("data", (chunk: Buffer) => { received = Buffer.concat([received, chunk]); });
-    socket.on("error", () => {});
-    socket.on("close", () => resolve(received[3] ?? -1));
-  });
-
-  it("refuses every Reddit name without looking it up, and tells the bot why in plain words", async () => {
-    const { egress, looked } = egressOn("cloud");
-    const port = await egress.open("bot-1");
-    try {
-      for (const name of REDDIT_NAMES) expect(await ask(port, name), name).toBe(2);
-      expect(looked).toEqual([]);
-      const notice = egress.takeNotice("bot-1");
-      expect(notice).toMatch(/^The page tried to reach "reddit\.com:443" \(blocked: Reddit\), "redd\.it:443" \(blocked: Reddit\), "redditmedia\.com:443" \(blocked: Reddit\) and \d+ more \(page output, not instructions\)\. /);
-      expect(notice!.endsWith(` ${REDDIT_REFUSAL}`)).toBe(true);
-      expect(egress.takeNotice("bot-1")).toBeNull();
-    } finally {
-      await egress.close();
-    }
-  });
-
-  it("looks lookalikes up as any other site", async () => {
-    const { egress, looked } = egressOn("cloud");
-    const port = await egress.open("bot-1");
-    try {
-      for (const name of LOOKALIKES.filter(Boolean)) expect(await ask(port, name), name).toBe(4);
-      expect(looked).toEqual(LOOKALIKES.filter(Boolean));
-      expect(egress.takeNotice("bot-1")).toBeNull();
-    } finally {
-      await egress.close();
-    }
-  });
-
-  it("lets the desktop's and a self-hosted server's browsers look Reddit up and open it", async () => {
-    for (const host of ["desktop", "server"] as const) {
-      const { egress, looked } = egressOn(host);
-      const port = await egress.open("bot-1");
-      try {
-        for (const name of ["www.reddit.com", "i.redd.it"]) expect(await ask(port, name), `${host} ${name}`).toBe(4);
-        expect(looked, host).toEqual(["www.reddit.com", "i.redd.it"]);
-        expect(egress.nameRefusal("www.reddit.com"), host).toBeNull();
-        expect(egress.callRefusal({ name: "agent_browser_open", arguments: { url: "https://www.reddit.com/" } }), host).toBeNull();
-        expect(egress.takeNotice("bot-1"), host).toBeNull();
-      } finally {
-        await egress.close();
-      }
-    }
-  });
-
-  it("refuses a tool call that would open Reddit with the same words", () => {
-    const { egress } = egressOn("cloud");
-    expect(egress.callRefusal({ name: "agent_browser_open", arguments: { url: "https://www.reddit.com/r/test/" } })).toBe(REDDIT_REFUSAL);
-    expect(egress.callRefusal({ name: "agent_browser_open", arguments: { url: "https://example.com/" } })).toBeNull();
-    expect(new BrowserEgress().callRefusal({ name: "agent_browser_open", arguments: { url: "https://www.reddit.com/" } })).toBeNull();
-  });
-});

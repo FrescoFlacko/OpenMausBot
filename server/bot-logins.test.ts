@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { browserMatesOf, loginHeldBackFor } from "../shared/logins.ts";
 import { BotLogins, cardLoginPlace, cardSignInElsewhere, observeSignInPage } from "./bot-logins.ts";
 import { TEAM_READER, VaultStore } from "./vault-store.ts";
-import type { OnePasswordLogins } from "./onepassword.ts";
+import type { BitwardenLogins } from "./host/bitwarden-vault.ts";
 import { FakeLoginPage, LOGIN_FORM } from "./testing/fake-login-page.ts";
 
 let page: FakeLoginPage | null = null;
@@ -56,10 +56,9 @@ describe("a login kept to some bots, and bots that share a browser", () => {
     { id: "payroll", browserProfile: "finance" }, { id: "infra", browserProfile: "finance" }, { id: "notes" }, { id: "audit", browserProfile: null },
     { id: "scout", browserProfile: "guest" }, { id: "visitor", browserProfile: "guest" },
   ];
-  const onePassword = { id: "1password", label: "1Password", fresh: async () => {}, items: () => [], read: async () => ({}), markUsed: () => {} } as unknown as OnePasswordLogins;
   const world = () => {
     const store = new VaultStore({ dataDir: mkdtempSync(join(tmpdir(), "omb-bot-logins-")) });
-    const logins = new BotLogins(store, onePassword, () => bots);
+    const logins = new BotLogins(store, () => bots);
     const place = { site: "capacity.example", hosts: ["capacity.example"], exactHost: false };
     return { store, logins, place };
   };
@@ -126,7 +125,7 @@ describe("the secrets a bot may use", () => {
     };
     const store = new VaultStore({ dataDir: mkdtempSync(join(tmpdir(), "omb-bot-logins-")) });
     store.saveSecret({ name: "Stripe key", value: "sk_fake-saved", source: "card", bots: ["notes"], refOnly: true });
-    const logins = new BotLogins(store, provider as unknown as OnePasswordLogins, () => [], (value) => held.push(value));
+    const logins = new BotLogins(store, () => [], (value) => held.push(value), provider as unknown as BitwardenLogins);
     store.saveSecret({ name: "Ada's key", value: "sk_fake-ada-own", source: "card", bots: ["notes"], person: "p_ada0000000000000000000" });
     expect(logins.secretNamesFor("notes", TEAM_READER)).toEqual([{ name: "Stripe key", refOnly: true }, { name: "Deploy key" }, { name: "Deploy key user" }]);
     expect(logins.secretNamesFor("notes", { person: "p_ben0000000000000000000", team: true }), "never another member's own").toEqual([{ name: "Stripe key", refOnly: true }, { name: "Deploy key" }, { name: "Deploy key user" }]);
@@ -141,9 +140,5 @@ describe("the secrets a bot may use", () => {
     expect(reads).toEqual(["fake:1/user"]);
     expect(held).toEqual(["value-of-fake:1-user"]);
     expect(logins.secretsPrompt("payroll", TEAM_READER), "a manager with no references").not.toContain("://");
-    const onePassword = { ...provider, id: "1password", resolve: () => null };
-    expect(new BotLogins(store, onePassword as unknown as OnePasswordLogins).secretsPrompt("payroll", TEAM_READER), "a bot that may use the manager's secrets").toContain("op://vault/item/field");
-    const none = new BotLogins(store, { ...onePassword, items: () => [] } as unknown as OnePasswordLogins);
-    expect(none.secretsPrompt("notes", TEAM_READER), "nothing from the manager for this bot").not.toContain("op://");
   });
 });

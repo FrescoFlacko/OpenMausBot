@@ -2,10 +2,9 @@ import { createHash } from "node:crypto";
 
 import { browserMatesOf, loginPageCheck, loginPlace, loginSite, loginUsableBy, type LoginBots, type LoginPlace, type LoginSummary } from "../shared/logins.ts";
 import type { LinkedSecret } from "../shared/vault.ts";
-import type { FillCandidate } from "./login-fill.ts";
+import type { FillCandidate } from "./login-candidate.ts";
 import { receiveLoginHandoff, type ConnectionHandoffAnswer, type ConnectionHandoffWhat, type LoginHandoffResult } from "./login-handoff.ts";
 import type { VaultReader, VaultStore } from "./vault-store.ts";
-import type { OnePasswordLogins } from "./onepassword.ts";
 import type { LoginRouteDeps } from "./routes/logins.ts";
 import { savedSecretsPrompt } from "./system-prompt.ts";
 import { findLinkedSecret, linkedCandidates, linkedSecretNames, linkedSecrets, linkedSites, readLinkedSecret, type LinkedSecretUse, type VaultProvider } from "./vault/providers.ts";
@@ -59,7 +58,6 @@ export function cardLoginPlace(cardHost: string, observed: ObservedPage | null, 
  * would be signed in as well. */
 export class BotLogins {
   readonly store: VaultStore;
-  readonly onePassword: OnePasswordLogins;
   readonly bitwarden: BitwardenLogins | null;
   readonly bitwardenSecrets: BitwardenSecrets | null;
   readonly providers: readonly VaultProvider[];
@@ -69,13 +67,12 @@ export class BotLogins {
   /** Secrets a reference named, which the list may not show by name: `linkedById` finds them again by the id they got. */
   private readonly referenced = new Map<string, LinkedSecretUse>();
 
-  constructor(store: VaultStore, onePassword: OnePasswordLogins, bots: () => ReadonlyArray<{ id: string; browserProfile?: string | null }> = () => [],
+  constructor(store: VaultStore, bots: () => ReadonlyArray<{ id: string; browserProfile?: string | null }> = () => [],
     hold: (value: string, bots: LoginBots) => void = () => {}, bitwarden: BitwardenLogins | null = null, bitwardenSecrets: BitwardenSecrets | null = null) {
     this.store = store;
-    this.onePassword = onePassword;
     this.bitwarden = bitwarden;
     this.bitwardenSecrets = bitwardenSecrets;
-    this.providers = [onePassword, ...(bitwarden ? [bitwarden] : []), ...(bitwardenSecrets ? [bitwardenSecrets] : [])];
+    this.providers = [...(bitwarden ? [bitwarden] : []), ...(bitwardenSecrets ? [bitwardenSecrets] : [])];
     this.bots = bots;
     this.hold = hold;
   }
@@ -88,7 +85,7 @@ export class BotLogins {
 
   /** The desktop main process's private ask for one login, for Send to My Cloud, or for a connection a move carries. */
   receiveHandoff(message: unknown, post: (reply: LoginHandoffResult) => boolean, connections?: (what: ConnectionHandoffWhat) => Promise<ConnectionHandoffAnswer>): boolean {
-    return receiveLoginHandoff(message, this.store, post, () => this.onePassword.status().error, connections);
+    return receiveLoginHandoff(message, this.store, post, connections);
   }
 
   /** Where each login the bot may use fills, with its username. */
@@ -173,11 +170,6 @@ export class BotLogins {
     return null;
   }
 
-  /** The settings, plus whether a 1Password token is held: what a credential card's "configured" check reads. */
-  credentialConfig<T extends object>(config: T): T & { onePassword: { connected: boolean } } {
-    return { ...config, onePassword: { connected: Boolean(this.store.onePasswordToken()) } };
-  }
-
   routes(botExists: (id: string) => boolean): LoginRouteDeps {
     return {
       list: () => this.store.list(),
@@ -185,42 +177,6 @@ export class BotLogins {
       update: (id, patch) => this.store.update(id, patch),
       remove: (id) => this.store.remove(id),
       botExists,
-      onePassword: {
-        status: () => this.onePassword.status(),
-        list: () => { void this.onePassword.fresh(); return this.onePassword.list(); },
-        connect: async (token) => {
-          const status = await this.onePassword.refresh(token);
-          this.store.setOnePasswordToken(token);
-          return status;
-        },
-        reach: (token) => this.onePassword.reach(token),
-        refresh: () => this.onePassword.refresh(),
-        disconnect: () => {
-          this.store.setOnePasswordToken(null);
-          this.onePassword.clear();
-          return this.onePassword.status();
-        },
-        grant: (vaultId, bots) => {
-          if (!this.onePassword.hasVault(vaultId)) return null;
-          this.store.setOnePasswordGrant(vaultId, bots);
-          return this.onePassword.status();
-        },
-        grantItem: async (item, bots) => {
-          // Handing an item back to its vault's choice is kept even while 1Password cannot be read.
-          if (bots !== null) {
-            const read = await this.onePassword.readsItem(item);
-            if (read !== true) return read;
-          }
-          this.store.setOnePasswordItemGrant(item, bots);
-          return true;
-        },
-        // Kept whole, even for an item not loaded here yet: it then opens no wider than the computer that chose it.
-        setItemGrants: (grants, keep) => {
-          const had = Object.keys(this.store.onePasswordItemGrants()).length + Object.keys(this.store.onePasswordGrants()).length;
-          this.store.setOnePasswordItemGrants(keep ? { ...this.store.onePasswordItemGrants(), ...grants } : grants);
-          return had;
-        },
-      },
       bitwarden: this.bitwarden ? bitwardenRoutes(this.store, this.bitwarden) : undefined,
       bitwardenSecrets: this.bitwardenSecrets ? bitwardenSecretsRoutes(this.store, this.bitwardenSecrets) : undefined,
     };

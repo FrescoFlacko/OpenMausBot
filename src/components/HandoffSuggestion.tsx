@@ -13,8 +13,6 @@ import { t } from "@/lib/i18n";
 import { mcpSignInLink } from "@/lib/mcp-sign-in";
 import { answerSignIn } from "@/lib/sign-in";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { browserScope } from "@/lib/team-browser";
-import { cookieImportAvailable } from "./browser/cookie-import";
 import { api } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { ASK_DARK_PRIMARY, ASK_QUIET_BUTTON } from "./AskCard";
@@ -64,21 +62,6 @@ export function useSuggestedApp(site: string, botId: string): { card: ToolkitCar
 
 /** Whether the desktop app offers to bring the person's own sign-in for this site into the bot's browser (never for
  * Google, never into a temporary browser); the scope the import names. */
-export function useSignInImport(botId: string, threadId: string, site: string): { site: string; threadId: string | null } | null {
-  const ready = useStoreSelector((state) => cookieImportAvailable(state.config) && state.bots.find((bot) => bot.id === botId)?.browserProfile !== "guest");
-  const scope = useStoreSelector((state) => browserScope(state.config?.team, threadId).threadId ?? null);
-  const [offered, setOffered] = useState<string | null>(null);
-  useEffect(() => {
-    setOffered(null);
-    const bridge = window.ogb?.browserCookies;
-    if (!ready || !site || !bridge) return;
-    let live = true;
-    void bridge.offer({ botId, threadId: scope, site }).then((answer) => { if (live && answer.offered) setOffered(site); }, () => undefined);
-    return () => { live = false; };
-  }, [ready, site, botId, scope]);
-  return offered && offered === site ? { site, threadId: scope } : null;
-}
-
 /**
  * Under a sign-in the bot asked for, when the site is an app it could use directly: Connect starts that app's own
  * connection, gives it to the bot, and answers the request as done so the bot goes on through the app.

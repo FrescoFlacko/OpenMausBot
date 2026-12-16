@@ -4,9 +4,8 @@ import { z } from "zod";
 
 import { PHONE_ACTIVITY_ROUTE, PHONE_PRESENCE_ROUTE, PHONE_PUSH_ROUTE, type PhonePresence } from "../../shared/phone-push.ts";
 import { activityRegistrationSchema, type PhoneActivity } from "../phone-activity.ts";
-import { registrationSchema, type PhonePush } from "../phone-push.ts";
+import { phoneKey, registrationSchema, type PhonePush } from "../phone-push.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { phoneKey } from "./phones.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 const SELF_ONLY = "Only a paired phone can register for alerts, and only for itself.";

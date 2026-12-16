@@ -1,4 +1,4 @@
-// Starts the per-bot memory cap (bot-memory-cap.ts) with this server's process list, bots, browsers and room.
+// Starts the per-bot memory cap with this server's process list, bots and room.
 import { readFileSync } from "node:fs";
 
 import { startBotMemoryCap, type BotMemoryWatchdog, type CapPressure } from "../bot-memory-cap.ts";
@@ -27,9 +27,9 @@ export function capPressure(memory: Pick<EngineMemory, "enabled" | "roomFactor">
   return { room: Math.min(1, Math.max(0.1, (free - floor) / (host.totalBytes / 2))), short, freeBytes: free };
 }
 
-export function startBotMemoryCapHost(deps: { owners: () => readonly FootprintOwner[]; botName: (botId: string) => string | undefined; closeBrowsers: (threadIds: readonly string[]) => Promise<void> }): BotMemoryWatchdog | null {
+export function startBotMemoryCapHost(deps: { owners: () => readonly FootprintOwner[]; botName: (botId: string) => string | undefined }): BotMemoryWatchdog | null {
   return startBotMemoryCap({
     gate: gateHost(), turns: () => engineMemory.most(), owners: deps.owners, botName: (botId) => deps.botName(botId) ?? "This bot",
-    closeBrowsers: deps.closeBrowsers, list: () => linuxProcessList().rows, startOf, pressure: () => capPressure(),
+    list: () => linuxProcessList().rows, startOf, pressure: () => capPressure(),
   });
 }

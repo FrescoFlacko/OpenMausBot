@@ -1,5 +1,5 @@
 // Three threads of one bot, each with a turn held open by a gate only the test releases, as a desktop, personal Cloud and Team Cloud server.
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -9,7 +9,6 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { cloudPairingSignature, cloudRequestSignature } from "./cloud-home.ts";
-import { BROWSER_HANDED_OVER, browserBusyText } from "./host/browser-seats.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { isTitleCall } from "./testing/title-call.ts";
@@ -237,69 +236,6 @@ describe.each(roles)("one bot's threads on a %s server", (role) => {
 });
 
 /** An agent-browser stand-in answering MCP: no Chrome, no page. */
-function inertBrowser(dir: string) {
-  const browser = join(dir, "agent-browser");
-  writeFileSync(browser, [
-    "#!/usr/bin/env node",
-    'import { createInterface } from "node:readline";',
-    'if (process.argv[2] === "mcp") {',
-    '  createInterface({ input: process.stdin }).on("line", (line) => {',
-    '    const message = JSON.parse(line); if (message.id === undefined) return;',
-    '    const result = message.method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "inert-browser", version: "1" } }',
-    '      : message.method === "tools/list" ? { tools: [{ name: "agent_browser_snapshot", inputSchema: { type: "object" } }] }',
-    '      : { content: [{ type: "text", text: "inert browser action" }] };',
-    '    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");',
-    '  });',
-    '} else { if (process.argv[2] === "session") console.log(JSON.stringify({ success: true, data: { sessions: [] } })); process.exit(0); }',
-  ].join("\n"), { mode: 0o755 });
-  return browser;
-}
-const browse = (f: Fixture, threadId: string) => internal(f, "/api/internal/browser/mcp", f.servers(threadId).browser.env.OMB_MCP_TOKEN_BROWSER, {
-  method: "tools/call", params: { name: "agent_browser_snapshot", arguments: {} },
-});
-
-// The stand-in is a script with a shebang, which Windows cannot run as a program.
-describe.skipIf(process.platform === "win32").each(["desktop", "home"] as const)("two threads wanting one bot's browser on a %s server", (role) => {
-  let f: Fixture;
-  afterEach(async () => { await f?.stop(); });
-  const running = async (env: Record<string, string>) => {
-    f = new Fixture(role);
-    f.extraEnv = { OMB_AGENT_BROWSER_PATH: inertBrowser(f.home), OMB_COMPUTER_CALL_WAIT_MS: "500", ...env };
-    await f.start();
-    const { botId, threads } = await botWithThreads(f, CLAUDE, 2);
-    await send(f, botId, threads[0]!, "First job");
-    await send(f, botId, threads[1]!, "Second job");
-    await expect.poll(() => f.claudeTurnsStarted(), { timeout: 20_000, interval: 50 }).toBe(2);
-    return { botId, threads };
-  };
-
-  it("wait in plain sight while both keep working, and the second gets it when the first finishes", async () => {
-    const { botId, threads } = await running({});
-    expect((await browse(f, threads[0]!)).body.result.isError).toBeFalsy();
-    const waiting = await browse(f, threads[1]!);
-    expect(waiting.status, "the second thread's call is answered, not refused").toBe(200);
-    expect(waiting.body.result).toEqual({ isError: true, content: [{ type: "text", text: browserBusyText(500) }] });
-    expect((await rows(f, threads[1]!)).find((name) => name.startsWith("Waiting for the browser")), "the person sees why").toContain("Scout is using it");
-    expect((await busyThreads(f, botId)).sort(), "both threads run at once").toEqual([...threads].sort());
-    f.finish(threads[0]!);
-    await expect.poll(async () => (await browse(f, threads[1]!)).body.result.isError, { timeout: 20_000, interval: 100 }).toBeFalsy();
-    await expect.poll(() => rows(f, threads[1]!), { timeout: 10_000, interval: 50 }).toContain("The browser is free. Continuing.");
-    f.release();
-    await expect.poll(async () => (await botRow(f, botId)).busy, { timeout: 20_000, interval: 100 }).toBe(false);
-  }, 90_000);
-
-  it("hand the browser over once its holder has stopped using it, and the holder does not act on a page it did not open", async () => {
-    const { botId, threads } = await running({ OMB_BROWSER_IDLE_HANDOVER_MS: "200", OMB_COMPUTER_CALL_WAIT_MS: "5000" });
-    expect((await browse(f, threads[0]!)).body.result.isError).toBeFalsy();
-    expect((await browse(f, threads[1]!)).body.result.isError, "taken from a holder that went quiet, with both turns still running").toBeFalsy();
-    expect((await busyThreads(f, botId)).sort()).toEqual([...threads].sort());
-    expect((await browse(f, threads[0]!)).body.result.content[0].text).toBe(BROWSER_HANDED_OVER);
-    expect((await browse(f, threads[0]!)).body.result.isError).toBeFalsy();
-    f.release();
-    await expect.poll(async () => (await botRow(f, botId)).busy, { timeout: 20_000, interval: 100 }).toBe(false);
-  }, 90_000);
-});
-
 // One relay stands in for the Admin's Boat proxy; a picture stands in for the desktop.
 const FRAME = Buffer.from("/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==", "base64");
 describe.each(["desktop", "team"] as const)("two threads of a bot on the team's shared computer on a %s server", (role) => {
@@ -557,54 +493,5 @@ describe("a Starter Cloud", () => {
     await whenStarted(threads[2]!);
     f.finish(threads[0]!);
     await whenStarted(threads[1]!);
-  }, 90_000);
-});
-
-// The Cloud's browser sandbox, behind a stand-in of the Admin's relay that counts its starts: a call that waits for
-// another thread's browser and is refused must never have spent one.
-describe.skipIf(process.platform === "win32")("a refused browser call on a personal Cloud with the browser sandbox", () => {
-  let f: Fixture;
-  const servers: Server[] = [];
-  afterEach(async () => {
-    await f?.stop();
-    for (const server of servers.splice(0)) { server.closeAllConnections(); server.close(); }
-  });
-
-  it("is refused by its seat before the sandbox is asked anything, so it spends no start", async () => {
-    const legacyName = `ogb-browser-${createHash("sha256").update("browser").digest("hex").slice(0, 6)}`;
-    const box = { id: "bx_23456789", name: legacyName, state: "archived" };
-    let resumes = 0, probes = 0;
-    const relay = createServer((req, res) => {
-      const path = new URL(req.url ?? "/", "http://relay.test").pathname.replace(/^\/relay\/api\/box\/v1/, "");
-      req.resume();
-      req.on("end", () => {
-        const answer = (status: number, payload: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(payload)); };
-        if (path === "/browser-sandbox") { probes += 1; return answer(200, { ok: true, type: "browser.sandbox", available: true, boxId: box.id, chromes: 2 }); }
-        if (path === "/boxes" && req.method === "GET") return answer(200, { ok: true, boxes: [box], pageInfo: { nextCursor: null } });
-        if (path === `/boxes/${box.id}` && req.method === "GET") return answer(200, { ok: true, box });
-        if (path === `/boxes/${box.id}/resume`) { resumes += 1; box.state = "ready"; return answer(200, { ok: true }); }
-        // Chrome does not come up: the call opens the home's browser, and the sandbox is stopped again.
-        if (path === `/boxes/${box.id}/browser`) { box.state = "archived"; return answer(200, { ok: true, chrome: false, policy: true, home: "/home/user" }); }
-        return answer(404, { ok: false, code: "not_found", message: "Not found" });
-      });
-    });
-    servers.push(relay);
-    await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
-    const relayBase = `http://127.0.0.1:${(relay.address() as AddressInfo).port}`;
-    f = new Fixture("home");
-    f.extraEnv = { OMB_AGENT_BROWSER_PATH: inertBrowser(f.home), OMB_COMPUTER_CALL_WAIT_MS: "500", OMB_CLOUD_BOAT_URL: `${relayBase}/relay/api/box/v1`, OMB_CLOUD_BOAT_TOKEN: "box_omb_fixture" };
-    await f.start();
-    const { botId, threads } = await botWithThreads(f, CLAUDE, 2);
-    await send(f, botId, threads[0]!, "First job");
-    await send(f, botId, threads[1]!, "Second job");
-    await expect.poll(() => f.claudeTurnsStarted(), { timeout: 20_000, interval: 50 }).toBe(2);
-    expect((await browse(f, threads[0]!)).body.result.isError, "the first thread browses, in the home after the sandbox failed it").toBeFalsy();
-    expect(resumes).toBe(1);
-    const waiting = await browse(f, threads[1]!);
-    expect(waiting.body.result).toEqual({ isError: true, content: [{ type: "text", text: browserBusyText(500) }] });
-    expect(resumes, "the refused call woke nothing").toBe(1);
-    expect(probes).toBe(1);
-    f.release();
-    await expect.poll(async () => (await botRow(f, botId)).busy, { timeout: 20_000, interval: 100 }).toBe(false);
   }, 90_000);
 });

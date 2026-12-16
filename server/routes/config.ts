@@ -8,21 +8,12 @@ import { BOAT_SIGN_IN_MARK } from "../../shared/boat-sign-in.ts";
 import { boatSignIn } from "../boat-sign-in-use.ts";
 import { boatCreateRecoverySnapshot, retireDeletedBoatCreate } from "../boat-create-idempotency.ts";
 import { boatDeletionSnapshot } from "../boat-delete-journal.ts";
-import { browserEngineStatus, browserSessionId } from "../browser-engine.ts";
-import { browserEngineKind } from "../browser/config.ts";
-import type { BrowserCleanupCoordinator, BrowserCleanupRequest } from "../browser-lifecycle-cleanup.ts";
-import { finalizeBrowserCleanupMutation, requireBrowserCleanupAcknowledged } from "../browser-lifecycle-cleanup.ts";
-import type { BrowserLive } from "../browser-live.ts";
-import type { BrowserRuntime } from "../browser-runtime.ts";
 import { boatAccountResourceChangeError, vpsAliasLeftBehindNotice, vpsAliasResourceChangeError } from "../cloud-backend.ts";
 import * as composio from "../composio.ts";
 import { PERSONAL_KEY_SHARED_REFUSAL, composioKeyKindRefusal, personalKeyPatch, userForSavedKey } from "../composio-users.ts";
 import { isPersonalKey, keyFormatRefusal } from "../composio-project.ts";
 import { personalKeysHeld } from "../composio-session.ts";
 import {
-  browserProfilePartitionTarget,
-  browserProfileReplacementConflict,
-  builtInBrowserEnabled,
   changedInstanceIds,
   engineLaunches,
   isValidSshAlias,
@@ -35,7 +26,7 @@ import {
   type AppConfig,
 } from "../config.ts";
 import type { InstanceConfigMap, ModelSelection } from "../contracts.ts";
-import { fromPairedDevice, type RequestAuth } from "../request-auth.ts";
+import { type RequestAuth } from "../request-auth.ts";
 import { parseConfigPatchForPerson } from "../decider/config-errors.ts";
 import { teamPersonalHint } from "../../shared/cloud-hints.ts";
 import { DECIDER_KEY_ERROR, deciderIncludedHere, deciderPatchKey, deciderSavePatch, deciderBorrowedKey, type Decider } from "../decider/index.ts";
@@ -43,7 +34,7 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
 import { forgetKey } from "../key-rejections.ts";
 import type { ComputerIdleTimer } from "../computer-idle.ts";
-import { isPhoneKeyPatch, PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
+import { PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { SharedComputerControl } from "../shared-computer-control.ts";
 import type { SharedComputers } from "../shared-computers.ts";
@@ -53,9 +44,8 @@ import * as tts from "../tts/index.ts";
 import { DEFAULT_DEEPSEEK_VOICE } from "../../shared/deepseek-voice.ts";
 import * as vps from "../vps-computer.ts";
 import { vpsHostLimitProblem } from "../vps-host-limits.ts";
-import { refusalBody, userError, userErrorFields } from "../user-errors.ts";
+import { refusalBody, userError } from "../user-errors.ts";
 import type { ServerErrorBody } from "../../shared/server-text.ts";
-import type { Postiz } from "../postiz/service.ts";
 import { patchMayChangeEngineStatus } from "./config-engine-effect.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -75,20 +65,11 @@ export interface ConfigRouteDeps {
   cfg: AppConfig;
   registry: Pick<ProviderRegistry, "get" | "forgetSnapshots">;
   sessions: Pick<SessionRegistry, "revalidateEmailSessions">;
-  browserCleanup: Pick<BrowserCleanupCoordinator, "hasPendingProfile" | "prepare" | "abort" | "commit" | "ensure">;
-  browserLive: Pick<BrowserLive, "closeAll" | "closeForSession">;
-  browserRuntime: Pick<BrowserRuntime, "heldBy">;
-  usedBrowserSessions: Pick<Map<string, { command: string; env: Record<string, string> }>, "get" | "delete">;
-  closeBrowser(session: string, spec: { command: string; env: Record<string, string> }): Promise<boolean>;
-  /** After browserEngine.engine changed: closes the viewers and the browsers the other engine ran. */
-  browserEngineSwitched(): void;
   decider: Pick<Decider, "testKey">;
   sharedComputers: Pick<SharedComputers, "close">;
   sharedComputerControl: Pick<SharedComputerControl, "close">;
   hostedModels: boolean;
   cloudHome: boolean;
-  /** A Team Cloud shares one browser egress policy across every member. */
-  cloudTeam?: boolean;
   /** Security: a Team Cloud, or any server more than one person signs in to, never takes over another Composio user, since
    * every member's bots would then get that person's apps. */
   composioProjectShared: () => boolean;
@@ -112,7 +93,6 @@ export interface ConfigRouteDeps {
   perBotLocalVmCountForModeChange(): Promise<number | null>;
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
-  browserSessionSpec(binaryPath: string, session: string, profile: string | undefined): { command: string; env: Record<string, string> };
   configStatus(): ConfigStatus;
   /** A page read the server's settings: it is open, for the daily check-in. */
   opened?(): void;
@@ -132,18 +112,6 @@ export interface ConfigRouteDeps {
   reloadProviders(before: Record<string, unknown>): Promise<void>;
   broadcast(payload: Record<string, unknown>): void;
   drainQueuedSends(): void;
-  /** Postiz: a key is checked at its address before it is saved, and the `postiz` server follows the saved key. */
-  postiz?: Pick<Postiz, "configCheck" | "configSaved">;
-}
-
-/** True when `body` is exactly `{ profile: { avatarUrl: string } }`: the owner's own photo, the one setting besides keys a paired phone may change. */
-function isPhoneProfilePhotoPatch(body: unknown): boolean {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
-  const keys = Object.keys(body);
-  if (keys.length !== 1 || keys[0] !== "profile") return false;
-  const profile = (body as { profile: unknown }).profile;
-  return typeof profile === "object" && profile !== null && !Array.isArray(profile)
-    && Object.keys(profile).length === 1 && typeof (profile as { avatarUrl?: unknown }).avatarUrl === "string";
 }
 
 /** The label that lists only this installation's VPS computers, or null when its ID can't be read. */
@@ -153,12 +121,12 @@ function vpsEnvironmentFilter(): string | null {
 
 export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
   const {
-    store, cfg, registry, sessions, browserCleanup, browserLive, browserRuntime, usedBrowserSessions, decider,
-    closeBrowser, browserEngineSwitched, sharedComputers, sharedComputerControl, hostedModels, cloudHome: CLOUD_HOME, composioProjectShared, lendingEnabled, providerConfigs,
+    store, cfg, registry, sessions, decider,
+    sharedComputers, sharedComputerControl, hostedModels, cloudHome: CLOUD_HOME, composioProjectShared, lendingEnabled, providerConfigs,
     vpsIdleMs, vpsIdles, localVmIdleMs, localVmIdles, localVmActiveThreads, localVmLifecycleBusy, localVmImageBusy, localVmModeChangeBusy, localVmModeChanging,
     providerConfigBusy, computerProviderConfigTransitions, managedBoatOwners, providerOperationConflict,
-    perBotLocalVmCountForModeChange, checkedModelSelection, policyModelRefusal, browserSessionSpec, configStatus,
-    configForAccess, resyncOpenCodeProviderKeys, revokeEngineCapabilities, reloadProviders, broadcast, drainQueuedSends, ownProfile, ownHints, postiz,
+    perBotLocalVmCountForModeChange, checkedModelSelection, policyModelRefusal, configStatus,
+    configForAccess, resyncOpenCodeProviderKeys, revokeEngineCapabilities, reloadProviders, broadcast, drainQueuedSends, ownProfile, ownHints,
   } = deps;
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     // API keys are never echoed back: booleans only.
@@ -168,14 +136,10 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
     }
     if ((method === "PUT" || method === "PATCH") && path === "/api/config") {
       const body = await readBody(req);
-      const pairedDevice = fromPairedDevice(req, auth);
-      if (pairedDevice && !isPhoneKeyPatch(body) && !isPhoneProfilePhotoPatch(body)) {
-        return json(res, 403, { error: "From a phone, only API keys and your profile photo can be changed. Change other settings on your computer." });
-      }
       if (hostedModels && ["instances", "anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "opencodeGo"].some(key => Object.hasOwn(body, key))) return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
       const patch = parseConfigPatchForPerson(body);
-      if (deps.cloudTeam && patch.browserEngine?.egress?.proxy !== undefined && !(auth.kind === "session" && auth.session.teamRole === "owner")) {
-        return json(res, 403, { error: "Only the Team Cloud owner can configure the browser proxy." });
+      if (patch.browserProfiles !== undefined || patch.browserEngine !== undefined || patch.features?.browser !== undefined) {
+        return json(res, 400, { error: "This server has no built-in browser." });
       }
       if (patch.threadTitles?.model) {
         const checked = checkedModelSelection(patch.threadTitles.model, undefined, true);
@@ -272,61 +236,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         providerConfigBusy.set(true);
         const overHost = await vpsHostLimitProblem(cfg, patch).finally(() => providerConfigBusy.set(false));
         if (overHost) return json(res, 400, overHost);
-      }
-      if (patch.browserProfiles !== undefined && body.expectedBrowserProfiles !== undefined) {
-        const current = (cfg.browserProfiles ?? []).map(({ id, name, browser }) => ({ id, name, ...(browser ? { browser } : {}) }));
-        if (JSON.stringify(body.expectedBrowserProfiles) !== JSON.stringify(current)) {
-          return json(res, 409, { error: "Browser profiles changed in another window. Review the refreshed list and try again." });
-        }
-      }
-      const disablingBuiltInBrowser = patch.features?.browser === false && builtInBrowserEnabled(cfg);
-      const switchingBrowserEngine = patch.browserEngine?.engine !== undefined && patch.browserEngine.engine !== browserEngineKind(cfg);
-      const removedBrowserProfileIds = patch.browserProfiles === undefined
-        ? []
-        : (cfg.browserProfiles ?? [])
-            .map((profile) => profile.id)
-            .filter((id) => !patch.browserProfiles!.some((profile) => profile.id === id));
-      const browserChoiceChanged = (patch.browserProfiles ?? []).filter((profile) => {
-        const current = cfg.browserProfiles?.find((candidate) => candidate.id === profile.id);
-        return current !== undefined && (current.browser ?? null) !== (profile.browser ?? null);
-      }).map((profile) => profile.id);
-      const profileControlConflict = () => removedBrowserProfileIds.some((id) => {
-        const target = browserProfilePartitionTarget(cfg, id);
-        return target && browserRuntime.heldBy(browserSessionId("", target.partitionId));
-      });
-      if (profileControlConflict()) return json(res, 409, { error: "Release browser control before deleting its profile." });
-      if (browserChoiceChanged.some((id) => {
-        const target = browserProfilePartitionTarget(cfg, id);
-        return target && browserRuntime.heldBy(browserSessionId("", target.partitionId));
-      })) return json(res, 409, { error: "Release browser control before changing its browser." });
-      if (patch.browserProfiles !== undefined) {
-        const currentProfiles = new Map((cfg.browserProfiles ?? []).map((profile) => [profile.id, profile]));
-        const nextProfiles = patch.browserProfiles.map((profile) => {
-          const partitionId = currentProfiles.get(profile.id)?.partitionId;
-          return partitionId ? { ...profile, partitionId } : profile;
-        });
-        const routingConflict = browserProfileReplacementConflict(cfg.browserProfiles ?? [], nextProfiles);
-        if (routingConflict) return json(res, 409, { error: routingConflict });
-        const currentIds = new Set((cfg.browserProfiles ?? []).map((profile) => profile.id));
-        const pendingReuse = patch.browserProfiles.find(
-          (profile) => !currentIds.has(profile.id) && browserCleanup.hasPendingProfile(profile.id),
-        );
-        if (pendingReuse) {
-          return json(res, 409, {
-            error: `the previous “${pendingReuse.name}” browser session is still being erased — wait before reusing it`,
-          });
-        }
-      }
-      if (patch.browserProfiles !== undefined) {
-        const retained = new Set(patch.browserProfiles.map((profile) => profile.id));
-        const activeReference = store.bots.find(
-          (bot) => bot.busy && bot.browserProfile && bot.browserProfile !== "guest" && !retained.has(bot.browserProfile),
-        );
-        if (activeReference) {
-          return json(res, 409, {
-            error: `stop ${activeReference.name}'s turn before removing its browser profile`,
-          });
-        }
       }
       if (patch.box?.token !== undefined) patch.box.token = patch.box.token.trim();
       if (patch.box?.token === BOAT_SIGN_IN_MARK) return json(res, 400, { error: "That doesn't look like a Boat API key: they start with boat_.", code: "key_rejected" });
@@ -498,8 +407,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           patch.composio = { ...patch.composio, apiKey: "", sessionId: "", personal: {} };
         }
       }
-      const postizRefusal = await postiz?.configCheck(patch);
-      if (postizRefusal) return json(res, postizRefusal.status, { error: postizRefusal.error, code: postizRefusal.code, ...userErrorFields(postizRefusal) });
       const newBoatToken = patch.box?.token;
       if (newBoatToken?.trim()) {
         const check = await boat.verifyToken(newBoatToken);
@@ -598,22 +505,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           return json(res, 400, { ...userError(DECIDER_KEY_ERROR[deciderKey.provider]), code: "decider_rejected" });
         }
       }
-      if (patch.browserProfiles !== undefined) {
-        // Revalidated: the awaits above let a turn claim a profile. No awaits from here through the save.
-        const retained = new Set(patch.browserProfiles.map((profile) => profile.id));
-        const activeReference = store.bots.find(
-          (bot) => bot.busy && bot.browserProfile && bot.browserProfile !== "guest" && !retained.has(bot.browserProfile),
-        );
-        if (activeReference) {
-          return json(res, 409, {
-            error: `stop ${activeReference.name}'s turn before removing its browser profile`,
-          });
-        }
-        const switching = store.bots.find((bot) => bot.busy && bot.browserProfile && browserChoiceChanged.includes(bot.browserProfile));
-        if (switching) return json(res, 409, { error: `stop ${switching.name}'s turn before changing its browser` });
-      }
-      const browsing = switchingBrowserEngine ? store.bots.find((bot) => bot.busy && bot.browser !== false) : undefined;
-      if (browsing) return json(res, 409, { error: `stop ${browsing.name}'s turn before switching the browser` });
       // Observed again after the awaits: catches an operation that already held a claim.
       for (const provider of transitioningProviders) {
         const conflict = providerOperationConflict(provider);
@@ -625,33 +516,10 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         if (!merged.ok) return json(res, 400, { error: merged.error });
         patch.opencodeGo = { ...patch.opencodeGo, providerKeys: merged.keys };
       }
-      const browserCleanupRequests: BrowserCleanupRequest[] = [];
-      if (profileControlConflict()) return json(res, 409, { error: "Release browser control before deleting its profile." });
-      try {
-        for (const profileId of removedBrowserProfileIds) {
-          const target = browserProfilePartitionTarget(cfg, profileId);
-          if (!target) throw new Error(`browser profile cleanup target “${profileId}” is unavailable`);
-          browserCleanupRequests.push(
-            browserCleanup.prepare("profile", target.profileId, target.partitionId),
-          );
-        }
-      } catch (error) {
-        for (const request of browserCleanupRequests) browserCleanup.abort(request);
-        throw error;
-      }
       const resetKeys = PROVIDER_KEY_KINDS.flatMap((kind) => {
         const next = patch[kind]?.key;
         return next === undefined ? [] : [cfg[kind]?.key, next];
       });
-      const engineForSwitch = browserEngineStatus();
-      const browsersToClose = browserChoiceChanged.flatMap((id) => {
-        const target = browserProfilePartitionTarget(cfg, id);
-        if (!target) return [];
-        const session = browserSessionId("", target.partitionId);
-        const spec = usedBrowserSessions.get(session) ?? (engineForSwitch.kind === "ready" ? browserSessionSpec(engineForSwitch.binaryPath, session, id) : null);
-        return spec ? [{ session, spec }] : [];
-      });
-      let configWriteCommitted = false;
       // Ready before the save: once it commits, nothing that fails later may lose what the old server may still hold.
       const vpsNotice = vpsLeftOn
         ? vpsAliasLeftBehindNotice(nextVpsAlias ? "Saved" : "Removed", vpsLeftOn, vpsEnvironmentFilter(), `label=${vps.VPS_MANAGED_LABEL}=1`)
@@ -659,70 +527,55 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       const enginesBefore = engineLaunches(providerConfigs());
       const localVmModeChanged = changingLocalVmMode ? localVmModeChanging() : null;
       // Only the desktop's own save has put the key in the encrypted store; a phone's must land in config.json.
-      const externalSecretStorage = !pairedDevice && url.searchParams.get("secretStorage") === "external";
-      try {
-        // Every check on the rest of the patch has passed, so the profile goes first. A failure after it leaves the
-        // profile saved and the settings beside it unsaved: a member's own two fields, never a setting of this server's.
-        saveOwnProfile?.();
-        if (patch.live) patch.live = liveSavePatch(cfg.live, patch.live);
-        // Before the provider commit, so a failed write never leaves a foreign voice id to speak.
-        if (changingVoiceProvider) store.clearVoiceSelections();
-        if (externalSecretStorage) {
-          // Supplied credentials are already in the OS-encrypted store: tombstone them so no older plaintext survives the merge.
-          const persisted = structuredClone(patch);
-          if (persisted.openai?.key !== undefined) persisted.openai.key = "";
-          if (persisted.anthropic?.key !== undefined) persisted.anthropic.key = "";
-          if (persisted.openrouter?.key !== undefined) persisted.openrouter.key = "";
-          if (persisted.mistral?.key !== undefined) persisted.mistral.key = "";
-          if (persisted.minimax?.key !== undefined) persisted.minimax.key = "";
-          if (persisted.cerebras?.key !== undefined) persisted.cerebras.key = "";
-          if (persisted.groq?.key !== undefined) persisted.groq.key = "";
-          if (persisted.greenference?.key !== undefined) persisted.greenference.key = "";
-          if (persisted.modelgo?.key !== undefined) persisted.modelgo.key = "";
-          if (persisted.meta?.key !== undefined) persisted.meta.key = "";
-          if (persisted.deepseek?.key !== undefined) persisted.deepseek.key = "";
-          if (persisted.openaiCompat?.key !== undefined) persisted.openaiCompat.key = "";
-          if (persisted.xai?.key !== undefined) persisted.xai.key = "";
-          if (persisted.composio?.apiKey !== undefined) persisted.composio.apiKey = "";
-          if (persisted.box?.token !== undefined) persisted.box.token = "";
-          if (persisted.opencodeGo?.apiKey !== undefined) persisted.opencodeGo.apiKey = "";
-          if (persisted.tts?.key !== undefined) persisted.tts.key = "";
-          if (persisted.tts?.fishKey !== undefined) persisted.tts.fishKey = "";
-          if (persisted.tts?.geminiKey !== undefined) persisted.tts.geminiKey = "";
-          if (persisted.tts?.cartesiaKey !== undefined) persisted.tts.cartesiaKey = "";
-          if (persisted.decider?.key !== undefined) persisted.decider.key = "";
-          if (persisted.decider?.openrouterKey !== undefined) persisted.decider.openrouterKey = "";
-          if (persisted.decider?.workersAiToken !== undefined) persisted.decider.workersAiToken = "";
-          if (persisted.decider?.customKey !== undefined) persisted.decider.customKey = "";
-          if (persisted.imageGen?.key !== undefined) persisted.imageGen.key = "";
-          if (persisted.imageGen?.customApiKey !== undefined) persisted.imageGen.customApiKey = "";
-          if (persisted.imageGen?.geminiKey !== undefined) persisted.imageGen.geminiKey = "";
-          if (persisted.live?.key !== undefined) persisted.live.key = "";
-          if (persisted.treg?.key !== undefined) persisted.treg.key = "";
-          if (persisted.postiz?.key !== undefined) persisted.postiz.key = "";
-          saveConfig(persisted);
-          configWriteCommitted = true;
-          savedVpsNotice = vpsNotice;
-          syncCredentialEnv(patch);
-          Object.assign(cfg, loadConfig());
-        } else {
-          saveConfig(patch);
-          configWriteCommitted = true;
-          savedVpsNotice = vpsNotice;
-          // loadConfig prefers env over the file for credentials, so the env must follow the save.
-          syncCredentialEnv(patch);
-          Object.assign(cfg, loadConfig());
-        }
-      } catch (error) {
-        if (configWriteCommitted) {
-          for (const request of browserCleanupRequests) {
-            const committed = browserCleanup.commit(request);
-            void browserCleanup.ensure(committed);
-          }
-        } else {
-          for (const request of browserCleanupRequests) browserCleanup.abort(request);
-        }
-        throw error;
+      const externalSecretStorage = url.searchParams.get("secretStorage") === "external";
+      // Every check on the rest of the patch has passed, so the profile goes first. A failure after it leaves the
+      // profile saved and the settings beside it unsaved: a member's own two fields, never a setting of this server's.
+      saveOwnProfile?.();
+      if (patch.live) patch.live = liveSavePatch(cfg.live, patch.live);
+      // Before the provider commit, so a failed write never leaves a foreign voice id to speak.
+      if (changingVoiceProvider) store.clearVoiceSelections();
+      if (externalSecretStorage) {
+        // Supplied credentials are already in the OS-encrypted store: tombstone them so no older plaintext survives the merge.
+        const persisted = structuredClone(patch);
+        if (persisted.openai?.key !== undefined) persisted.openai.key = "";
+        if (persisted.anthropic?.key !== undefined) persisted.anthropic.key = "";
+        if (persisted.openrouter?.key !== undefined) persisted.openrouter.key = "";
+        if (persisted.mistral?.key !== undefined) persisted.mistral.key = "";
+        if (persisted.minimax?.key !== undefined) persisted.minimax.key = "";
+        if (persisted.cerebras?.key !== undefined) persisted.cerebras.key = "";
+        if (persisted.groq?.key !== undefined) persisted.groq.key = "";
+        if (persisted.greenference?.key !== undefined) persisted.greenference.key = "";
+        if (persisted.modelgo?.key !== undefined) persisted.modelgo.key = "";
+        if (persisted.meta?.key !== undefined) persisted.meta.key = "";
+        if (persisted.deepseek?.key !== undefined) persisted.deepseek.key = "";
+        if (persisted.openaiCompat?.key !== undefined) persisted.openaiCompat.key = "";
+        if (persisted.xai?.key !== undefined) persisted.xai.key = "";
+        if (persisted.composio?.apiKey !== undefined) persisted.composio.apiKey = "";
+        if (persisted.box?.token !== undefined) persisted.box.token = "";
+        if (persisted.opencodeGo?.apiKey !== undefined) persisted.opencodeGo.apiKey = "";
+        if (persisted.tts?.key !== undefined) persisted.tts.key = "";
+        if (persisted.tts?.fishKey !== undefined) persisted.tts.fishKey = "";
+        if (persisted.tts?.geminiKey !== undefined) persisted.tts.geminiKey = "";
+        if (persisted.tts?.cartesiaKey !== undefined) persisted.tts.cartesiaKey = "";
+        if (persisted.decider?.key !== undefined) persisted.decider.key = "";
+        if (persisted.decider?.openrouterKey !== undefined) persisted.decider.openrouterKey = "";
+        if (persisted.decider?.workersAiToken !== undefined) persisted.decider.workersAiToken = "";
+        if (persisted.decider?.customKey !== undefined) persisted.decider.customKey = "";
+        if (persisted.imageGen?.key !== undefined) persisted.imageGen.key = "";
+        if (persisted.imageGen?.customApiKey !== undefined) persisted.imageGen.customApiKey = "";
+        if (persisted.imageGen?.geminiKey !== undefined) persisted.imageGen.geminiKey = "";
+        if (persisted.live?.key !== undefined) persisted.live.key = "";
+        if (persisted.treg?.key !== undefined) persisted.treg.key = "";
+        saveConfig(persisted);
+        savedVpsNotice = vpsNotice;
+        syncCredentialEnv(patch);
+        Object.assign(cfg, loadConfig());
+      } else {
+        saveConfig(patch);
+        savedVpsNotice = vpsNotice;
+        // loadConfig prefers env over the file for credentials, so the env must follow the save.
+        syncCredentialEnv(patch);
+        Object.assign(cfg, loadConfig());
       }
       if (patch.box?.token) {
         // The key was set last, so it is the one used from now on. Never awaited: the packaged app saves this key and the
@@ -734,7 +587,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       // null took the key out of the file; Object.assign above cannot take it out of the running config.
       for (const key of ["teammateSkills", "maxTurnToolCalls"] as const) if (patch[key] === null) delete cfg[key];
       localVmModeChanged?.();
-      postiz?.configSaved(patch);
       // A saved key reaches an engine through the environment its status read uses, often with no reload.
       if (patchMayChangeEngineStatus(patch)) registry.forgetSnapshots();
       if (changingVpsAlias) {
@@ -748,7 +600,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       if (patch.localVm?.idleTimeoutMinutes !== undefined) {
         for (const idle of localVmIdles.values()) idle.setIdleMs(localVmIdleMs());
       }
-      let browserReferenceCleanupError: unknown = null;
       if (patch.signIn !== undefined) {
         sessions.revalidateEmailSessions();
         resyncOpenCodeProviderKeys();
@@ -757,70 +608,25 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         sharedComputers.close();
         sharedComputerControl.close();
       }
-      if (disablingBuiltInBrowser) browserLive.closeAll();
-      if (switchingBrowserEngine) browserEngineSwitched();
-      for (const request of browserCleanupRequests) {
-        if (request.kind === "profile") browserLive.closeForSession(browserSessionId("", request.partitionId));
-      }
-      for (const { session, spec } of browsersToClose) {
-        browserLive.closeForSession(session);
-        usedBrowserSessions.delete(session);
-        void closeBrowser(session, spec).then((closed) => {
-          if (!closed) console.warn(`browser ${session}: could not close it after its browser changed; the next turn may still use the old one`);
-        });
-      }
-      if (patch.browserProfiles !== undefined) {
-        const retained = new Set(patch.browserProfiles.map((profile) => profile.id));
-        try {
-          for (const bot of store.bots) {
-            if (bot.browserProfile && bot.browserProfile !== "guest" && !retained.has(bot.browserProfile)) {
-              store.patchBot(bot.id, { browserProfile: undefined });
-            }
-          }
-        } catch (error) {
-          // Config is already durable: this failure must not skip revocation and reload below.
-          browserReferenceCleanupError = error;
-        }
-      }
       const changedEngines = new Set(changedInstanceIds(enginesBefore, engineLaunches(providerConfigs())));
       // Revoked before any await: a changed engine's old children are invalid at once.
       revokeEngineCapabilities(changedEngines);
-      // Commit failures wait until every mandatory effect has run: no journal failure may leave a bearer or stale engines active.
-      const finalized = await finalizeBrowserCleanupMutation({
-        requests: browserCleanupRequests,
-        referenceError: browserReferenceCleanupError,
-        commit: (request) => browserCleanup.commit(request),
-        ensure: (request) => browserCleanup.ensure(request),
-        mandatory: async () => {
-          let mandatoryError: unknown = null;
-          if (disablingBuiltInBrowser) {
-            try {
-            } catch (error) {
-              mandatoryError = error;
-            }
-          }
-          if (changedEngines.size > 0) {
-            try {
-              await reloadProviders(enginesBefore);
-            } catch (error) {
-              if (!mandatoryError) mandatoryError = error;
-            }
-          }
-          const status = configStatus();
-          broadcast({ kind: "config", ...status });
-          if (patch.threads !== undefined) {
-            drainQueuedSends();
-          }
-          if (mandatoryError) throw mandatoryError;
-          return status;
-        },
-      });
-      // Asserted after every mandatory post-commit effect, so the runtime matches the config even on a 503.
-      requireBrowserCleanupAcknowledged(
-        finalized.acknowledgements.every(Boolean),
-        removedBrowserProfileIds.length === 1 ? "The browser profile" : "The browser profiles",
-      );
-      return json(res, 200, { ...(configForAccess(finalized.value, auth) as object), ...(savedVpsNotice ? { notice: savedVpsNotice } : {}) });
+      // A failed reload is reported only after the saved config is broadcast.
+      let mandatoryError: unknown = null;
+      if (changedEngines.size > 0) {
+        try {
+          await reloadProviders(enginesBefore);
+        } catch (error) {
+          mandatoryError = error;
+        }
+      }
+      const status = configStatus();
+      broadcast({ kind: "config", ...status });
+      if (patch.threads !== undefined) {
+        drainQueuedSends();
+      }
+      if (mandatoryError) throw mandatoryError;
+      return json(res, 200, { ...(configForAccess(status, auth) as object), ...(savedVpsNotice ? { notice: savedVpsNotice } : {}) });
       } catch (error) {
         if (!savedVpsNotice) throw error;
         // The alias change is already saved, so this reply is the only place left to say what the old server may still hold.

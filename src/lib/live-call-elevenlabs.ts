@@ -3,7 +3,7 @@
 // Fish Audio call. The agent allows this conversation to set its prompt, so the call's instructions go in the first message.
 import type { LiveElevenLabsSession } from "../../shared/wire";
 import { browserGeminiAudio, type GeminiAudio } from "./live-call-gemini-audio";
-import type { FishAgentSession, FishSessionOptions, FishSessionStarter } from "./live-call-fish";
+import type { FishAgentSession, FishSessionOptions, FishSessionStarter } from "./live-call-relay";
 import { decodeBase64, encodeBase64, type GeminiSocket } from "./live-call-gemini";
 
 /** The agent is set up to answer with 16 kHz PCM; the first message names the format. */

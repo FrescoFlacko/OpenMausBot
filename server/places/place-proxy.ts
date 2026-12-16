@@ -291,7 +291,7 @@ export function createPlaceProxy({ fetch: fetchImpl = globalThis.fetch as Fetch,
 
   /** The app's own window, from this server's own page: the only caller anything here answers. */
   const ownWindow = ({ req, auth }: Pick<RouteContext, "req" | "auth">): boolean =>
-    auth.kind === "loopback" && auth.trust !== "service" && auth.companionDevice === undefined && ownerToken !== null
+    auth.kind === "loopback" && auth.trust !== "service" && ownerToken !== null
       && sameToken(req.headers[OWNER_HEADER], ownerToken) && fromOwnPage(req);
 
   const refuse = (res: ServerResponse, json: RouteContext["json"], status: number, key: UserErrorKey, code: string, place?: PlaceKey) => {

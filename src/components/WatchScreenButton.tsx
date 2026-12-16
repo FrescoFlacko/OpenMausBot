@@ -15,7 +15,7 @@ export function useWatchScreen(botId: string, messages: readonly Message[], live
   const computerOpen = useStoreSelector((state) => state.computerOpen);
   const dispatch = useStoreDispatch();
   const screen = computerOpen ? null : liveScreenPlace(messages, liveTools, place);
-  const watch = (event: MouseEvent<HTMLElement>) => { writeComputerPanelView(botId, screen === "browser" ? "browser" : "computer"); rememberComputerPanelOpen({ botId, opener: event.currentTarget, tabs: event.detail === 0, browser: screen === "browser" }); dispatch({ type: "toggleComputer", open: true }); };
+  const watch = (event: MouseEvent<HTMLElement>) => { writeComputerPanelView(botId, "computer"); rememberComputerPanelOpen({ botId, opener: event.currentTarget, tabs: event.detail === 0 }); dispatch({ type: "toggleComputer", open: true }); };
   return { screen, watch };
 }
 

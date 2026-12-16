@@ -2,8 +2,7 @@
 // own MausBot with its chats and notes, their private chats with every bot (messages, notifications, the files only
 // those chats used, and the files they uploaded and never sent), the routines that live in those chats, their memory
 // layers, their
-// engine home (its transcripts), their "About you", their own connections and saved secrets, their own browsers, and every session and
-// phone of theirs. Nothing of it is handed to an admin. A routine they wrote for a shared place keeps running, as the
+// engine home (its transcripts), their "About you", their own connections and saved secrets, and every session of theirs. Nothing of it is handed to an admin. A routine they wrote for a shared place keeps running, as the
 // routine of whoever looks after its bot now (the Admins when nobody does), and admin activity says it was handed over.
 // They come off every bot's sharing and "Looked after by" (what they looked after falls to the Admins), so joining again
 // restores nothing, and one admin activity row says who left, in counts. The Admin tells this machine with a signed
@@ -19,7 +18,7 @@ import { basename, join } from "node:path";
 import { defaultBotPerson, type DefaultBotFields } from "../../shared/default-bot.ts";
 import type { AdminActionRow } from "../admin-activity.ts";
 import type { AttachmentReferences } from "../attachment-references.ts";
-import { memberAudience, type Audience } from "../audience.ts";
+import { memberAudience } from "../audience.ts";
 import { forgetDefaultBot } from "../default-bot.ts";
 import { audienceHome } from "../engine-homes/layout.ts";
 import { forgetBotMemoryJournal, journalFile } from "../memory-journal.ts";
@@ -66,7 +65,6 @@ export interface TeamMemberLeftDeps {
   references: Pick<AttachmentReferences, "removeUnreferenced">;
   /** Removes these stored uploads, by name (attachments.ts deleteAttachments). */
   deleteAttachments(names: readonly string[]): void;
-  eraseBrowsers(audience: Audience): Promise<boolean>;
   /** Their own connections, keys and MCP sign-ins (team-connections.ts). */
   forgetConnections(person: string): void | Promise<void>;
   /** The secrets they typed into cards in their own chats (vault-store.ts). */
@@ -86,7 +84,7 @@ export interface TeamMemberLeftDeps {
   record(row: Omit<AdminActionRow, "at" | "actor">): void;
 }
 
-export type TeamMemberLeftResult = { chats: number; layers: number; sessions: number; files: number; browsers: boolean; bots: number; botsKept: number; routines: number; routinesHandedOver: number; botsHandedBack: number };
+export type TeamMemberLeftResult = { chats: number; layers: number; sessions: number; files: number; bots: number; botsKept: number; routines: number; routinesHandedOver: number; botsHandedBack: number };
 
 export function createTeamMemberLeft(deps: TeamMemberLeftDeps): (email: string) => Promise<TeamMemberLeftResult> {
   const workspaces = join(deps.dataDir, "workspaces");
@@ -165,9 +163,8 @@ export function createTeamMemberLeft(deps: TeamMemberLeftDeps): (email: string) 
     rmSync(audienceHome(deps.dataDir, memberAudience(person)), { recursive: true, force: true });
     await Promise.resolve(deps.forgetConnections(person)).catch((error: unknown) => { console.warn(`[team] a leaving member's connections were not all removed: ${error instanceof Error ? error.message : String(error)}`); });
     try { deps.forgetSecrets(person); } catch (error) { console.warn(`[team] a leaving member's saved secrets were not removed: ${error instanceof Error ? error.message : String(error)}`); }
-    const browsers = await deps.eraseBrowsers(memberAudience(person)).catch(() => false);
     // Counts of shared things only: nothing here says what was theirs alone.
     deps.record({ category: "people", action: "member.left", target: { kind: "person", name: address }, after: { botsHandedBack, routinesHandedOver: written.length } });
-    return { chats, layers, sessions, files: removed, browsers, bots, botsKept, routines: ownRoutines.length, routinesHandedOver: written.length, botsHandedBack };
+    return { chats, layers, sessions, files: removed, bots, botsKept, routines: ownRoutines.length, routinesHandedOver: written.length, botsHandedBack };
   };
 }

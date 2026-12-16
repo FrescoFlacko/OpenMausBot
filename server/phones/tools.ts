@@ -1,8 +1,5 @@
-// The phone tools the `device` MCP server lists: small flat inputs validated against their advertised schema.
-import type { ValidateFunction } from "ajv";
-
-import { PHONE_TOOL_NAMES, type PhonePlatform, type PhoneToolName } from "../../shared/phone-apps.ts";
-import { compileToolSchema, schemaProblems } from "../mcp-schema-validator.ts";
+// The phone tools' catalog, as a session's tool budget sizes it.
+import { PHONE_TOOL_NAMES, type PhoneToolName } from "../../shared/phone-apps.ts";
 
 const ID = { type: "string", minLength: 1, maxLength: 256, description: "An id from an earlier result." };
 const TEXT = (maxLength: number, description?: string) => ({ type: "string", maxLength, ...(description ? { description } : {}) });
@@ -56,31 +53,3 @@ const tools: PhoneTool[] = [
 
 /** Catalog in PHONE_TOOL_NAMES order. */
 export const PHONE_TOOLS: ReadonlyArray<PhoneTool> = PHONE_TOOL_NAMES.map((name) => tools.find((t) => t.name === name)!);
-
-let validators: Map<string, ValidateFunction> | undefined;
-
-export function phoneToolCallProblem(name: unknown, args: unknown): string | null {
-  validators ??= new Map(PHONE_TOOLS.map((entry) => [entry.name, compileToolSchema(entry.inputSchema as Record<string, unknown>, { allErrors: true })]));
-  const validate = typeof name === "string" ? validators.get(name) : undefined;
-  if (!validate) return `Unknown phone tool. Use one of ${PHONE_TOOL_NAMES.join(", ")}.`;
-  if (!args || typeof args !== "object" || Array.isArray(args) || !validate(args)) {
-    return `Tool arguments do not match the advertised input schema: ${schemaProblems(validate.errors).join("; ") || "use its required fields and types"}.`;
-  }
-  return null;
-}
-
-export interface PhoneToolResult {
-  content: Array<{ type: "text"; text: string }>;
-  structuredContent?: Record<string, unknown>;
-  isError?: boolean;
-}
-
-export function phoneErrorResult(message: string, extra: Record<string, unknown> = {}): PhoneToolResult {
-  return { content: [{ type: "text", text: message }], structuredContent: { error: message, ...extra }, isError: true };
-}
-
-export function phoneOkResult(result: unknown, phone: { name: string; platform: PhonePlatform }): PhoneToolResult {
-  // The phone last, so no key in the phone's answer can relabel where it ran.
-  const body = result && typeof result === "object" && !Array.isArray(result) ? { ...(result as object), phone } : { phone, result };
-  return { content: [{ type: "text", text: JSON.stringify(body) }], structuredContent: body as Record<string, unknown> };
-}

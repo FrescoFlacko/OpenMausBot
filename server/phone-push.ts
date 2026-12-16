@@ -35,6 +35,7 @@ import {
   type PushKind,
 } from "../shared/phone-push.ts";
 import { writeFileAtomic } from "./atomic.ts";
+import type { RequestAuth } from "./request-auth.ts";
 import { cloudHomePushAccess, cloudHomePushRequest, type CloudHomePushAccess } from "./phone-push-admin.ts";
 import { routinePushLine } from "./routine-push-line.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "./server-lines.ts";
@@ -46,7 +47,11 @@ export const PHONE_PUSH_CREDENTIAL_ENV = "OMB_PUSH_CREDENTIAL";
 export const PHONE_PUSH_DESKTOP_MESSAGE = "openmausbot:phone-push-access";
 
 const INSTALLATION_CREDENTIAL = /^omb_install_[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/;
-/** As routes/phones.ts `phoneKey` mints them. */
+/** A signed-in phone's key for its push registrations, from its bearer session. */
+export function phoneKey(auth: RequestAuth): string | null {
+  return auth.kind === "session" && !auth.session.cookieOnly ? `session:${auth.session.id}` : null;
+}
+
 export const PUSH_DEVICE_KEY = /^(companion|session):[\w-]{1,128}$/;
 export const MAX_PUSH_DEVICES = 50;
 

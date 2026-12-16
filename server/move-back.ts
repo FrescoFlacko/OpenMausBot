@@ -59,12 +59,11 @@ export function arrivalsFile(dataDir: string) {
 export type Arrivals = ReturnType<typeof arrivalsFile>;
 
 /** The app's own main process on this computer, asking its own server: the desktop's capability (request-auth.ts), from
- * no browser page and no paired phone, on a server the desktop runs and nobody else signs in to. Security: this is the
+ * no browser page, on a server the desktop runs and nobody else signs in to. Security: this is the
  * only caller besides My Cloud's owner that may write a move into a server; a renderer, a bot's shell, the network and a
  * shared or hosted workspace never are. */
 export function desktopMainMover(auth: RequestAuth, place: { desktopManaged: boolean; managed: boolean }): boolean {
-  return place.desktopManaged && !place.managed && auth.kind === "loopback" && auth.desktopMain === true && auth.trust !== "service"
-    && auth.companionDevice === undefined;
+  return place.desktopManaged && !place.managed && auth.kind === "loopback" && auth.desktopMain === true && auth.trust !== "service";
 }
 
 /** The person on their own computer, as a move into it names them: nothing they wrote is stamped with it (`here`). */

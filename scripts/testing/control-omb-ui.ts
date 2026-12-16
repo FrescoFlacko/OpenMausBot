@@ -1,5 +1,5 @@
 // `control-omb ui`: drives the real renderer headlessly against the fake-engine
-// fixture through the agent-browser binary the harness pins. It touches
+// fixture through the agent-browser binary installed on this machine. It touches
 // control-omb.ts's bindings only inside functions, so the import cycle is
 // harmless whichever loads first.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -15,12 +15,7 @@ import {
   runControlOmb,
   type VerificationServer,
 } from "../control-omb.ts";
-import {
-  closeBrowserSession,
-  ensureChrome,
-  installAgentBrowserBinary,
-  resolveAgentBrowserBinary,
-} from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "./agent-browser.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { credentialStoreFlags } from "../../server/browser/egress/gate.ts";
 
@@ -164,21 +159,16 @@ export function installedChrome(toolsDir = UI_TOOLS_DIR, platform: NodeJS.Platfo
   return null;
 }
 
-/** OMB_AGENT_BROWSER_PATH, then the tools directory, then PATH; otherwise the
- * pinned download, verified by size and SHA-256. Chrome follows the same rule
- * with AGENT_BROWSER_EXECUTABLE_PATH. Both land once under UI_TOOLS_DIR. */
+/** OMB_AGENT_BROWSER_PATH, then PATH. Chrome comes from AGENT_BROWSER_EXECUTABLE_PATH, else `agent-browser install`
+ * downloads Chrome for Testing once under UI_TOOLS_DIR. */
 export async function ensureUiBrowser(
   parentEnv: NodeJS.ProcessEnv = process.env,
   log: (line: string) => void = () => {},
   toolsDir = UI_TOOLS_DIR,
 ): Promise<{ binary: string; chrome: string | null }> {
   mkdirSync(toolsDir, { recursive: true, mode: 0o700 });
-  let binary = resolveAgentBrowserBinary({ dataDir: toolsDir, env: parentEnv });
-  if (!binary) {
-    const started = Date.now();
-    binary = await installAgentBrowserBinary({ dataDir: toolsDir, log });
-    log(`agent-browser installed at ${binary} in ${Date.now() - started}ms`);
-  }
+  const binary = resolveAgentBrowserBinary({ env: parentEnv });
+  if (!binary) throw new ControlOmbError("agent-browser was not found", "install it (npm install -g agent-browser) or set OMB_AGENT_BROWSER_PATH");
   const explicit = parentEnv.AGENT_BROWSER_EXECUTABLE_PATH?.trim();
   if (explicit) {
     if (!existsSync(explicit)) throw new ControlOmbError(`AGENT_BROWSER_EXECUTABLE_PATH does not exist: ${explicit}`, "unset it to use the Chrome agent-browser installs");
@@ -187,7 +177,7 @@ export async function ensureUiBrowser(
   let chrome = installedChrome(toolsDir);
   if (!chrome) {
     const started = Date.now();
-    await ensureChrome(binary, { env: sessionEnv({ home: toolsDir, session: "omb-ui-install", chrome: null }, parentEnv), log });
+    await agentBrowser(binary, sessionEnv({ home: toolsDir, session: "omb-ui-install", chrome: null }, parentEnv), ["install"], 600_000);
     log(`Chrome ready in ${Date.now() - started}ms`);
     chrome = installedChrome(toolsDir);
     if (!chrome) log("no Chrome for Testing under the tools directory; the session will use the browser agent-browser finds itself");
@@ -513,11 +503,7 @@ export async function launchUi(
     process.off("SIGINT", requestStop);
     process.off("SIGTERM", requestStop);
     if (opened) {
-      // closeBrowserSession waits until the daemon is really gone; a plain
-      // `close` only acknowledges. Both are scoped to this fixture's HOME.
-      if (!await closeBrowserSession(opened.binary, opened.env)) {
-        await agentBrowser(opened.binary, opened.env, ["close"], 15_000).catch(() => {});
-      }
+      await agentBrowser(opened.binary, opened.env, ["close"], 15_000).catch(() => {});
     }
     await preview?.close();
     await fixture?.close();

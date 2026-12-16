@@ -307,7 +307,6 @@ describe("what a hold on the shared desktop reaches", () => {
     { row: "an Auto bot in pool mode", f: { mode: "pool" }, thread: undefined, key: "ada", armed: false },
     { row: "a cloud bot", f: { bots: [{ id: "ada", computer: "cloud" }] }, thread: undefined, key: "ada", armed: false },
     { row: "an Auto bot without a VPS, from the desktop", f: {}, auth: desktop, thread: undefined, key: DESK, armed: false },
-    { row: "an Auto bot without a VPS, from a companion device", f: {}, auth: { ...desktop, companionDevice: "phone-1" }, thread: undefined, key: DESK, armed: true },
   ] as Array<{ row: string; f: Fixture; auth?: RequestAuth; thread?: string; key: string; armed: boolean }>)("a take of $row holds its key, lapsing only when a phone took a Local VM", ({ f, auth, thread, key, armed }) => {
     vi.useFakeTimers();
     try {

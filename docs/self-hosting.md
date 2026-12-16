@@ -424,7 +424,7 @@ Runs fully on a server:
   Watching it live from the app is the next step (docs/plans/browser-engine.md).
   It reaches the public internet and the dev servers a bot starts itself,
   not this server's network or other services unless `browserEngine.egress.allow`
-  lists them ([what a bot's browser can reach](browser-packaging.md#what-a-bots-browser-can-reach)).
+  lists them.
 
 Desktop-only for now (needs the Mac/Linux app):
 
@@ -1547,9 +1547,7 @@ window, with fullscreen available when the browser supports it. Hosted Cloud
 keeps its provider-issued viewer in its own window or tab.
 
 These controls are in the web app. The native phone apps have their own
-computer viewers; use a paired browser for interactive Local VM or VPS access.
-For the proxy boundary and offline regression checks, see the
-[viewer verification recipe](verification/desktop-viewer.md).
+computer viewers.
 
 ## Using it from your phone
 

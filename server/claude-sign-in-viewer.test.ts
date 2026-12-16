@@ -24,22 +24,11 @@ describe("how a viewer signs Claude in", () => {
     expect(claudeSignInFor({ kind: "loopback", scopes: ["admin", "client"] }, { OMB_CLAUDE_SIGN_IN: "terminal" }, false), "it never widens").toBe("in-app");
   });
 
-  it("is in-app for every other viewer", () => {
-    const viewers: RequestAuth[] = [
-      { kind: "loopback", scopes: ["admin", "client"] },
-      { kind: "loopback", scopes: ["admin", "client"], desktopMain: true },
-      { kind: "loopback", scopes: ["admin", "client"], desktopViewer: true, companionDevice: "phone-1" },
-      { kind: "loopback", scopes: ["client"], trust: "service", desktopViewer: true },
-      { kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id: "s1" } as never },
-    ];
-    for (const auth of viewers) expect(claudeSignInFor(auth, {}, false), JSON.stringify(auth)).toBe("in-app");
-  });
 
-  it("never offers the terminal to a proxied, remote or phone request", () => {
+  it("never offers the terminal to a proxied or remote request", () => {
     expect(claudeSignInForRequest(local(), desktop, {}, false)).toBe("terminal");
     expect(claudeSignInForRequest(local({ "x-forwarded-for": "203.0.113.9" }), desktop, {}, false)).toBe("in-app");
     expect(claudeSignInForRequest(local({}, "192.168.1.20"), desktop, {}, false)).toBe("in-app");
-    expect(claudeSignInForRequest(local({ "x-openmausbot-companion": "1" }), desktop, {}, false)).toBe("in-app");
   });
 });
 
@@ -64,19 +53,7 @@ describe("the request's mark of a person at this computer", () => {
   it("is set for a development server's own browser, never for its other callers", () => {
     expect(resolve(page, { trustLocalBrowser: true })).toMatchObject({ desktopViewer: true });
     expect(resolve({}, { trustLocalBrowser: true })).not.toHaveProperty("desktopViewer");
-    expect(resolve({ ...page, "x-openmausbot-companion": "1" }, { trustLocalBrowser: true })).not.toHaveProperty("desktopViewer");
+    expect(resolve({ ...page, "x-openmausbot-companion": "1" }, { trustLocalBrowser: true })).toBeNull();
   });
 
-  it("is never set without the capability, for a phone, a session or a shared server's caller", () => {
-    expect(resolve({}, { loopbackMutationToken: "owner-token" })).not.toHaveProperty("desktopViewer");
-    expect(resolve({ "x-openmausbot-desktop-owner": "wrong" }, { loopbackMutationToken: "owner-token" })).not.toHaveProperty("desktopViewer");
-    expect(resolve({})).not.toHaveProperty("desktopViewer");
-    expect(resolve({}, { loopbackTrust: "service" })).toBeNull();
-    const phone = resolve({ "x-openmausbot-companion-auth": "relay", "x-openmausbot-companion": "1", "x-openmausbot-companion-device": "phone-1" },
-      { loopbackMutationToken: "owner-token", companionMutationToken: "relay" });
-    expect(phone).toMatchObject({ companionDevice: "phone-1" });
-    expect(phone).not.toHaveProperty("desktopViewer");
-    const admin = sessions.issue({ label: "Laptop", scopes: ["admin", "client"] });
-    expect(resolve({ authorization: `Bearer ${admin.token}`, "x-openmausbot-desktop-owner": "owner-token" }, { loopbackMutationToken: "owner-token" })?.kind).toBe("session");
-  });
 });

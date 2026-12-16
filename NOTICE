@@ -59,9 +59,6 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-The secure phone credential transport uses @hpke/core and @hpke/common from
-hpke-js, Copyright 2023-2024 Ajitomi Daisuke, used under the MIT License.
-
 Script Skill Burgers (server/skill-burger/script/) run in psychoscript,
 Copyright (c) 2026 Anomaly, used under the MIT License
 (third_party/psychoscript/psychoscript-LICENSE.txt), which parses programs with
@@ -118,10 +115,6 @@ under the MIT License (third_party/minimock/LICENSE). Its icon paths are from
 Lucide, https://lucide.dev, Copyright Lucide Contributors, used under the ISC
 License; the template carries both notices, so every copy of it keeps them.
 
-The browser desktop viewer bundles the unmodified noVNC 1.7.0 library,
-Copyright the noVNC authors, under MPL-2.0 and its accompanying licenses.
-Attribution, license terms and the corresponding source location are in
-public/novnc-NOTICE.txt (novnc-NOTICE.txt in the built UI).
 The iOS companion app bundles a prebuilt WebRTC library for Live calls
 (stasel/WebRTC), built from the WebRTC project, Copyright (c) 2011, The WebRTC
 project authors, used under the BSD 3-Clause License. WebRTC includes

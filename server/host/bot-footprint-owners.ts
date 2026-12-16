@@ -1,5 +1,5 @@
-// The processes the per-bot footprint (perf/bot-footprint.ts) counts from: every engine spawnCli started for a bot
-// (engine-owners.ts) and every running agent-browser daemon (host/browser.ts), each with the bots it serves now.
+// The processes the per-bot footprint counts from: every engine spawnCli started for a bot, plus any other processes
+// `browsers` names, each with the bots it serves now.
 import { engineOwners as allEngineOwners, type EngineOwners } from "../engine-owners.ts";
 import type { FootprintOwner } from "../perf/bot-footprint.ts";
 
@@ -7,7 +7,7 @@ import type { FootprintOwner } from "../perf/bot-footprint.ts";
  * as shared: never one bot's. */
 const UNKNOWN = "?";
 
-export function footprintOwners(deps: { botOf: (threadId: string) => string | null; browsers: () => readonly FootprintOwner[]; engines?: Pick<EngineOwners, "list"> }): () => FootprintOwner[] {
+export function footprintOwners(deps: { botOf: (threadId: string) => string | null; browsers?: () => readonly FootprintOwner[]; engines?: Pick<EngineOwners, "list"> }): () => FootprintOwner[] {
   const engines = deps.engines ?? allEngineOwners;
   return () => [
     ...engines.list().map((engine): FootprintOwner => ({
@@ -19,6 +19,6 @@ export function footprintOwners(deps: { botOf: (threadId: string) => string | nu
         return turnBot && turnBot !== owner ? [owner, turnBot] : [owner];
       }),
     })),
-    ...deps.browsers(),
+    ...(deps.browsers?.() ?? []),
   ];
 }

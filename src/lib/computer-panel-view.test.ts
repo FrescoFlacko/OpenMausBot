@@ -10,9 +10,9 @@ describe("computer panel view persistence", () => {
       setItem: (key: string, value: string) => values.set(key, value),
     };
 
-    writeComputerPanelView("sprout", "browser", storage);
+    writeComputerPanelView("sprout", "data", storage);
 
-    expect(readComputerPanelView("sprout", storage)).toBe("browser");
+    expect(readComputerPanelView("sprout", storage)).toBe("data");
     expect(readComputerPanelView("another-bot", storage)).toBe("computer");
   });
 
@@ -21,7 +21,7 @@ describe("computer panel view persistence", () => {
     expect(readComputerPanelView("sprout", { getItem: () => { throw new Error("blocked"); } })).toBe("computer");
 
     const setItem = vi.fn(() => { throw new Error("blocked"); });
-    expect(() => writeComputerPanelView("sprout", "browser", { setItem })).not.toThrow();
+    expect(() => writeComputerPanelView("sprout", "data", { setItem })).not.toThrow();
   });
 
   it("remembers a bot's routines tab without changing another bot's view", () => {
@@ -52,14 +52,14 @@ describe("computer panel view availability", () => {
   });
 
   it("shows Simple the Android tab, after Computer, only while a device is connected", () => {
-    expect(computerPanelTabs({ advanced: false, androidConnected: true })).toEqual(["computer", "android", "browser", "data", "files"]);
-    expect(computerPanelTabs({ advanced: false, androidConnected: false })).toEqual(["computer", "browser", "data", "files"]);
+    expect(computerPanelTabs({ advanced: false, androidConnected: true })).toEqual(["computer", "android", "data", "files"]);
+    expect(computerPanelTabs({ advanced: false, androidConnected: false })).toEqual(["computer", "data", "files"]);
     expect(resolveComputerPanelView("android", { advanced: false, androidConnected: true })).toBe("android");
     expect(resolveComputerPanelView("android", { advanced: false, androidConnected: false })).toBe("computer");
   });
 
   it("keeps a view whose trigger is on the row", () => {
-    for (const view of ["computer", "browser", "data"] as const) {
+    for (const view of ["computer", "data"] as const) {
       expect(resolveComputerPanelView(view, { advanced: true, androidConnected: true })).toBe(view);
       expect(resolveComputerPanelView(view, { advanced: false, androidConnected: false })).toBe(view);
     }

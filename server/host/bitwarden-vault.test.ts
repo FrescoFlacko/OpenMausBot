@@ -189,8 +189,8 @@ describe("Bitwarden through its command line tool", () => {
     fake.state.unreachable = true;
     expect((await vault.refresh()).error).toMatch(/^Could not reach the Bitwarden server at vault\.bitwarden\.com\./u);
     expect(vault.failure()).toBe("cant-connect");
-    expect(teamVaultReport({ secrets: [], bots: [], onePassword: { connected: false }, bitwarden: { status: vault.status(), failure: vault.failure() } }).providers)
-      .toEqual([{ kind: "1password", connected: false, label: "" }, { kind: "bitwarden", connected: true, label: "vault.bitwarden.com", lastError: "cant-connect" }]);
+    expect(teamVaultReport({ secrets: [], bots: [], bitwarden: { status: vault.status(), failure: vault.failure() } }).providers)
+      .toEqual([{ kind: "bitwarden", connected: true, label: "vault.bitwarden.com", lastError: "cant-connect" }]);
   });
 
   it("offers a regular-expression login only on a URL the pattern matches", async () => {

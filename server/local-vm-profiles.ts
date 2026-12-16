@@ -7,7 +7,7 @@ import { lstat, mkdir, open, readdir, readlink, rename, rm, rmdir, type FileHand
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { shellQuote } from "./browser/chrome/wrapper.ts";
+import { shellQuote } from "./github/git-env.ts";
 import type { ContainerComputerStatus, LocalVmTarget } from "./container-computer.ts";
 import { augmentedPath, resolveCliSpawn } from "./env-path.ts";
 

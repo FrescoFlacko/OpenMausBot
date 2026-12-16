@@ -17,7 +17,6 @@ const MBX = "mbx_" + "A".repeat(22), OTHER = "mbx_" + "B".repeat(22);
 const MAIN: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], desktopMain: true, desktopViewer: true };
 const WINDOW: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], desktopViewer: true };
 const LOOPBACK: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
-const PHONE: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" };
 const sessionAuth = (via: "bearer" | "cookie", installation?: string): RequestAuth => ({
   kind: "session", via, scopes: ["admin", "client"],
   session: { id: "s-own", label: "MausBot (Chrome)", scopes: ["admin", "client"], createdAt: 0, lastSeenAt: 0, expiresAt: 1e15, tokenHash: "x".repeat(64), ...(installation ? { installation } : {}) } as SessionRecord,
@@ -184,15 +183,15 @@ describe("MausBot's sign-in through the desktop app: collect", () => {
 });
 
 describe("MausBot's sign-in through the desktop app: who answers", () => {
-  it("lets only Electron main allow; the window may list and deny; no session, plain loopback or phone may do either", async () => {
+  it("lets only Electron main allow; the window may list and deny; no session or plain loopback may do either", async () => {
     const { ask, call, as } = await listen();
     const started = await ask();
     const allow = () => call("POST", `/api/auth/extension-login/${started.body.id}/allow`, { grants: [], failed: [] });
-    for (const auth of [WINDOW, LOOPBACK, PHONE, sessionAuth("bearer"), sessionAuth("cookie")]) {
+    for (const auth of [WINDOW, LOOPBACK, sessionAuth("bearer"), sessionAuth("cookie")]) {
       as(auth);
       expect(await allow()).toMatchObject({ status: 403, body: { code: "extension_login_desktop_only" } });
     }
-    for (const auth of [LOOPBACK, PHONE, sessionAuth("bearer"), sessionAuth("cookie")]) {
+    for (const auth of [LOOPBACK, sessionAuth("bearer"), sessionAuth("cookie")]) {
       as(auth);
       expect(await call("GET", "/api/auth/extension-login")).toMatchObject({ status: 403, body: { code: "extension_login_desktop_only" } });
       expect(await call("POST", `/api/auth/extension-login/${started.body.id}/deny`, {})).toMatchObject({ status: 403 });
@@ -221,7 +220,7 @@ describe("MausBot's sign-in through the desktop app: the typed code", () => {
   it("lets only main check it, denies the request after too many wrong codes, and never opens a session for a wrong one", async () => {
     const { ask, call, as, sessions } = await listen();
     const started = await ask();
-    for (const auth of [WINDOW, LOOPBACK, PHONE, sessionAuth("bearer", MBX)]) {
+    for (const auth of [WINDOW, LOOPBACK, sessionAuth("bearer", MBX)]) {
       as(auth);
       expect(await call("POST", `/api/auth/extension-login/${started.body.id}/confirm`, { code: started.body.code }), JSON.stringify(auth)).toMatchObject({ status: 403 });
     }

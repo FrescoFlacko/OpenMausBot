@@ -27,7 +27,6 @@ export interface TeamBoardDeps {
   sender(auth: RequestAuth): ResolvedSender | undefined;
   /** Notes who opened a thread, as a person's own new thread does. */
   opened(auth: RequestAuth, threadId: string): void;
-  roomRefusal(groupId: string): string | null;
   broadcast(payload: Record<string, unknown>): void;
   /** The bot may start a room turn in this thread now: not hidden, held, paused or busy anywhere. */
   botFree(botId: string, groupId: string, threadId: string): boolean;
@@ -142,7 +141,6 @@ export function createTeamBoard(deps: TeamBoardDeps) {
       return room ? { dm: room.dm === true, memberIds: room.memberIds } : null;
     },
     botName: (botId) => store.bot(botId)?.name,
-    roomRefusal: deps.roomRefusal,
     openThread: (auth, groupId, title, text) => {
       const task = store.createGroupTask(groupId, title, false);
       if (!task) throw new Error(`could not open a thread in room ${groupId}`);

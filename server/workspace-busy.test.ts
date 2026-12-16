@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { busyReasonsSeenBy, workspaceBusyReasons, type WorkspaceBusyProbe } from "./workspace-busy.ts";
 
 const QUIET: WorkspaceBusyProbe = {
-  providerFleetReloading: false, providerSignIn: false, browserEngineInstall: false,
+  providerFleetReloading: false, providerSignIn: false,
   routinesTicking: false, calendarCallsTicking: false, botWaitsTicking: false, checkBacksTicking: false, teamBoardTicking: false,
   localVmImageBusy: false, localVmProvisionBusy: false, localVmModeChangeBusy: false,
   localVmLifecycleBusy: 0, boatLifecycleBusy: 0, computerPreviews: 0, orphanBoatLifecycleBusy: 0, computerProviderConfigTransitions: 0,
@@ -13,7 +13,7 @@ const QUIET: WorkspaceBusyProbe = {
 
 /** The gate's quiet check as it was written before it was told why (server/index.ts), over the same conditions. */
 function idleBefore(probe: WorkspaceBusyProbe): boolean {
-  return !probe.providerFleetReloading && !probe.providerSignIn && !probe.browserEngineInstall &&
+  return !probe.providerFleetReloading && !probe.providerSignIn &&
     !probe.routinesTicking && !probe.calendarCallsTicking && !probe.botWaitsTicking && !probe.checkBacksTicking && !probe.teamBoardTicking &&
     !probe.localVmImageBusy && !probe.localVmProvisionBusy && !probe.localVmModeChangeBusy &&
     !probe.localVmLifecycleBusy && !probe.boatLifecycleBusy && !probe.computerPreviews && !probe.orphanBoatLifecycleBusy &&
@@ -24,7 +24,7 @@ function idleBefore(probe: WorkspaceBusyProbe): boolean {
 
 /** Each condition the check tests, alone, with what it is told as. */
 const CONDITIONS: Array<[string, WorkspaceBusyProbe, unknown[]]> = [
-  ...(["providerFleetReloading", "browserEngineInstall", "routinesTicking", "calendarCallsTicking", "botWaitsTicking", "checkBacksTicking",
+  ...(["providerFleetReloading", "routinesTicking", "calendarCallsTicking", "botWaitsTicking", "checkBacksTicking",
     "teamBoardTicking", "localVmImageBusy", "localVmProvisionBusy", "localVmModeChangeBusy"] as const)
     .map((key): [string, WorkspaceBusyProbe, unknown[]] => [key, { ...QUIET, [key]: true }, [{ kind: "background" }]]),
   ...(["localVmLifecycleBusy", "boatLifecycleBusy", "computerPreviews", "orphanBoatLifecycleBusy", "computerProviderConfigTransitions"] as const)
@@ -68,7 +68,7 @@ describe("workspaceBusyReasons", () => {
   });
 
   it("lists each bot and group by id, background work once", () => {
-    const probe: WorkspaceBusyProbe = { ...QUIET, routinesTicking: true, browserEngineInstall: true,
+    const probe: WorkspaceBusyProbe = { ...QUIET, routinesTicking: true,
       bots: [{ id: "a", activeTurn: true, waitingOnPerson: false, automation: true, computerHeld: false }, { id: "b", activeTurn: false, waitingOnPerson: false, automation: false, computerHeld: true }],
       groups: [{ id: "g1", working: true }, { id: "g2", working: false }] };
     expect(workspaceBusyReasons(probe)).toEqual([

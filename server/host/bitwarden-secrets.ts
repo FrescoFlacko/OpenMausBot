@@ -5,7 +5,7 @@
 import type { BitwardenSecretsCredentials, BitwardenSecretsStatus, LoginPlace } from "../../shared/logins.ts";
 import { loginSite, normalizeLoginHost } from "../../shared/logins.ts";
 import type { LinkedSecret } from "../../shared/vault.ts";
-import type { VaultProviderFailure } from "../onepassword.ts";
+import type { VaultProviderFailure } from "../vault-failure.ts";
 import { parseTotpKey } from "../totp.ts";
 import type { LinkedItem, LinkedValue, VaultProvider } from "../vault/providers.ts";
 import { parseAccessToken, SecretsApiError, SecretsManagerClient, type SecretsFetch, type SecretValue } from "./bitwarden-secrets-api.ts";

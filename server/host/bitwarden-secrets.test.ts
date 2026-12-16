@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotLogins } from "../bot-logins.ts";
 import { json, readBody } from "../harness/http.ts";
-import type { OnePasswordLogins } from "../onepassword.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
 import { createLoginRoutes, LOGIN_ERRORS, parseBitwardenSecretsCredentials } from "../routes/logins.ts";
 import { dispatchRoutes } from "../routes/table.ts";
@@ -333,9 +332,7 @@ describe("Settings → Vault → Bitwarden Secrets Manager", () => {
     const store = new VaultStore({ dataDir: dir });
     const fake = fakeBws({ secrets: SECRETS });
     const secrets = new BitwardenSecrets({ credentials: () => store.bitwardenSecretsCredentials(), fetch: fake.fetch });
-    const onePassword = { id: "1password", label: "1Password", fresh: async () => {}, items: () => [], read: async () => ({}), markUsed: () => {},
-      list: () => [], status: () => ({ connected: false }) } as unknown as OnePasswordLogins;
-    const logins = new BotLogins(store, onePassword, () => [], () => {}, null, secrets);
+    const logins = new BotLogins(store, () => [], () => {}, null, secrets);
     const deps = logins.routes((id) => id === "pepper");
     const routes = [createLoginRoutes(deps), createVaultRoutes({ logins: deps, secrets: store, linked: () => logins.linkedSecrets(), reader: () => (team ? TEAM_READER : { person: "m1", team: false }) })];
     const server = createServer(async (req, res) => {

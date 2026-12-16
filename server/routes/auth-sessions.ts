@@ -1,4 +1,3 @@
-import type { PhoneRelay } from "../phone-relay.ts";
 import { clearSessionCookie } from "../request-auth.ts";
 import type { SessionRecord, SessionRegistry } from "../sessions.ts";
 import { createPairingCode } from "./pairing-code.ts";
@@ -12,13 +11,11 @@ export interface AuthSessionRouteDeps {
   cookieName: string;
   publicUrl(): string | null;
   serverName(): string;
-  relay(): Pick<PhoneRelay, "invite" | "status"> | null;
-  phoneSecretsReady(): boolean;
   sessionPersonName(session: SessionRecord): string;
 }
 
 export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandler {
-  const { sessions, cookieName, publicUrl, serverName, relay, phoneSecretsReady, sessionPersonName } = deps;
+  const { sessions, cookieName, publicUrl, serverName, sessionPersonName } = deps;
   return async ({ req, res, path, method, auth, json }) => {
     if (method === "POST" && path === "/api/auth/stream-ticket") {
       if (auth.kind === "loopback") return json(res, 200, { ticket: null, reason: "loopback needs no ticket" });
@@ -30,14 +27,12 @@ export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandle
       return json(res, 200, { ok: true });
     }
     if (method === "POST" && path === "/api/auth/pairing") {
-      return createPairingCode(req, res, auth, { sessions, publicUrl, relay, phoneSecretsReady, serverName });
+      return createPairingCode(req, res, auth, { sessions, publicUrl, serverName });
     }
     if (method === "GET" && path === "/api/auth/pairing") {
-      const activeRelay = relay();
       return json(res, 200, {
         pairings: sessions.openPairings(),
         publicUrl: publicUrl(),
-        ...(activeRelay ? { relay: activeRelay.status() } : {}),
       });
     }
     let m = path.match(/^\/api\/auth\/pairing\/([\w-]+)$/);

@@ -3,11 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import {
-  currentUser, launchdPlist, sentinelCommand, sentinelLaunchdPlist, sentinelServicePlan, sentinelSystemdService, sentinelSystemdTimer,
-  servicePlan, shippedSentinelCli, systemdUnit, unstableInstallWarning,
-} from "./service-unit.ts";
-import { defaultSentinelOut, outRefusal } from "./sentinel/paths.ts";
+import { currentUser, launchdPlist, servicePlan, systemdUnit, unstableInstallWarning } from "./service-unit.ts";
 import { cliCommand } from "./cli-invocation.ts";
 
 export interface ServiceInstallInput {
@@ -19,15 +15,9 @@ export interface ServiceInstallInput {
   tailscale?: boolean;
   publicUrl?: string;
   lan?: boolean;
-  relay?: boolean;
   label?: string;
-  sentinel?: boolean;
-  /** Defaults to the platform's Sentinel folder. */
-  sentinelOut?: string;
   env?: NodeJS.ProcessEnv;
   exists?: (path: string) => boolean;
-  /** Whether a bundled CLI knows the sentinel command. */
-  hasSentinel?: (script: string) => boolean;
   script: string;
   node: string;
   /** Under npx: installs `openmausbot@version` into `prefix` and resolves whether npm succeeded. */
@@ -44,14 +34,13 @@ export interface ServiceIo {
 
 /** The same `serve` flags the person gave, so the service reaches people the way `serve` did. Not a terminal, `serve`
  * prints no pairing code into the service log. */
-export function serviceServeArgs(input: Pick<ServiceInstallInput, "port" | "dataDir" | "domain" | "tunnel" | "tailscale" | "publicUrl" | "lan" | "relay" | "label">): string[] {
+export function serviceServeArgs(input: Pick<ServiceInstallInput, "port" | "dataDir" | "domain" | "tunnel" | "tailscale" | "publicUrl" | "lan" | "label">): string[] {
   const args = ["--port", String(input.port), "--data-dir", input.dataDir];
   if (input.domain) args.push("--domain", input.domain);
   else if (input.tunnel) args.push("--tunnel");
   else if (input.tailscale) args.push("--tailscale");
   if (input.publicUrl && !input.domain && !input.tunnel) args.push("--public-url", input.publicUrl);
   if (input.lan) args.push("--lan");
-  if (input.relay && !input.tunnel) args.push("--relay");
   if (input.label) args.push("--label", input.label);
   return args;
 }
@@ -59,7 +48,6 @@ export function serviceServeArgs(input: Pick<ServiceInstallInput, "port" | "data
 export function runServiceCommand(input: ServiceInstallInput, io: ServiceIo): number {
   const platform = input.platform ?? process.platform;
   const home = input.home ?? homedir();
-  if (input.sentinel) return runSentinelService(input, platform, home, io);
   const plan = servicePlan(platform, input.dataDir, home);
   if (!plan) {
     io.error("services are written for Linux (systemd) and macOS (launchd); on Windows, use Task Scheduler to run `openmausbot serve` at startup");
@@ -123,70 +111,4 @@ function installWithNpm(prefix: string, version: string): boolean {
   mkdirSync(prefix, { recursive: true, mode: 0o700 });
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   return spawnSync(npm, ["install", "--prefix", prefix, `openmausbot@${version}`, "--no-audit", "--no-fund"], { stdio: "inherit", windowsHide: true }).status === 0;
-}
-
-function bundleHasSentinel(script: string): boolean {
-  try {
-    return readFileSync(script, "utf8").includes("--check-install");
-  } catch {
-    return false;
-  }
-}
-
-function runSentinelService(input: ServiceInstallInput, platform: NodeJS.Platform, home: string, io: ServiceIo): number {
-  const out = input.sentinelOut ?? defaultSentinelOut(input.dataDir, platform, home, input.env ?? process.env);
-  const plan = sentinelServicePlan(platform, out, home);
-  if (!plan) {
-    // printed for the person to run, never executed: /TR takes the whole
-    // command line as one argument, with its own quotes escaped
-    const command = sentinelCommand({ ...input, out }).map((arg) => `\\"${arg}\\"`).join(" ");
-    io.error("services are written for Linux (systemd) and macOS (launchd); on Windows, use Task Scheduler to run Sentinel every two minutes:");
-    io.error(`  schtasks /Create /SC MINUTE /MO 2 /TN "OpenMausBot Sentinel" /TR "${command}"`);
-    return 1;
-  }
-  if (input.action === "uninstall") {
-    io.log("to stop and remove the Sentinel schedule:");
-    for (const line of plan.deactivate) io.log(`  ${line}`);
-    return 0;
-  }
-  const refusal = outRefusal(out, input.dataDir);
-  if (refusal) {
-    io.error(refusal);
-    return 1;
-  }
-  const shipped = shippedSentinelCli(platform, home, input.exists ?? existsSync, input.hasSentinel ?? bundleHasSentinel);
-  if (!shipped) {
-    const warning = unstableInstallWarning(input.script);
-    if (warning) {
-      io.error(warning);
-      return 1;
-    }
-  }
-  const spec = shipped
-    ? { ...shipped, electronRunAsNode: true, dataDir: input.dataDir, home, out }
-    : { node: input.node, script: input.script, dataDir: input.dataDir, home, out };
-  io.log(shipped ? `runs the desktop app's own CLI: ${shipped.script}` : `runs ${input.script} with ${input.node}; if either moves (a new checkout, a Node upgrade), run this again`);
-  let rendered: Record<string, string>;
-  try {
-    rendered = platform === "darwin"
-      ? { [plan.files[0]!.name]: sentinelLaunchdPlist(spec) }
-      : { [plan.files[0]!.name]: sentinelSystemdService(spec), [plan.files[1]!.name]: sentinelSystemdTimer() };
-  } catch (error) {
-    io.error(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
-  // launchd opens the log itself and will not create its folder
-  mkdirSync(out, { recursive: true, mode: 0o700 });
-  for (const file of plan.files) {
-    writeFileSync(join(out, file.name), rendered[file.name]!, { mode: 0o644 });
-    io.log(`wrote ${join(out, file.name)}`);
-  }
-  io.log("");
-  io.log("to install it (a read-only health scan every two minutes, at login and after):");
-  for (const line of plan.activate) io.log(`  ${line}`);
-  io.log("");
-  io.log(`issues: ${join(out, "issues.jsonl")}`);
-  io.log(`logs: ${platform === "darwin" ? join(out, "sentinel.log") : "journalctl --user -u openmausbot-sentinel"}`);
-  io.log("after an app update or a Node upgrade, check the schedule still points at both: openmausbot sentinel --check-install");
-  return 0;
 }

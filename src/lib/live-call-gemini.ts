@@ -4,7 +4,7 @@
 import type { LiveGeminiSession } from "../../shared/wire";
 import { t } from "./i18n";
 import { browserGeminiAudio, type GeminiAudio } from "./live-call-gemini-audio";
-import { FISH_UPDATE_PREFIX, type FishAgentSession, type FishSessionOptions, type FishSessionStarter } from "./live-call-fish";
+import { FISH_UPDATE_PREFIX, type FishAgentSession, type FishSessionOptions, type FishSessionStarter } from "./live-call-relay";
 
 const MIC_MIME = "audio/pcm;rate=16000";
 /** Gemini ends each connection after about 10 minutes; the call goes on over a new one, this many times at most. */
