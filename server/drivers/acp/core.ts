@@ -222,7 +222,8 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
   /** Mutate the child env once the turn model is known; catalog refresh and snapshot see only `transformEnv`. */
   applyTurnEnv?(
     env: Record<string, string | undefined>,
-    ctx: { model?: string; requestedModel?: string; fullAuto: boolean; botId?: string; cwd: string; toolScope?: SendTurnInput["toolScope"]; threadId: string; mcpServers: AcpMcpServer[]; noEngineImages?: true },
+    ctx: { model?: string; requestedModel?: string; fullAuto: boolean; botId?: string; cwd: string; toolScope?: SendTurnInput["toolScope"]; threadId: string; mcpServers: AcpMcpServer[]; noEngineImages?: true;
+      shellHandoff?: NonNullable<SendTurnInput["integrations"]>["shellHandoff"] },
   ): void;
   /** The authenticate methodId from initialize's authMethods; null skips authenticate. */
   pickAuthMethod(authMethods: Array<{ id?: string }>, env: Record<string, string | undefined>): string | null;
@@ -875,6 +876,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         support.applyTurnEnv?.(env, {
           model: resolvedModel, requestedModel: turn.model, fullAuto: turnConfig.fullAuto === true, botId: turn.botId, cwd, toolScope: turn.toolScope,
           threadId, mcpServers, ...(turn.noEngineImages ? { noEngineImages: true } : {}),
+          ...(turn.integrations?.shellHandoff ? { shellHandoff: turn.integrations.shellHandoff } : {}),
         });
         let cliTurn =
           resolvedModel !== undefined && resolvedModel !== turn.model
@@ -1465,6 +1467,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         ...(startupModelRefresh ? { startupModelRefresh } : {}),
         ...(support.browserSignIn && browserSignIn ? acpBrowserAuthInstanceSurface(browserSignIn, support.browserSignIn) : {}),
         snapshot,
+        enginePids: () => [...new Set([...sessions.values()].flatMap(({ child, closing, dead }) => child.exitCode === null && !closing && !dead && child.pid !== undefined ? [child.pid] : []))],
         adapter: {
           provider: DRIVER_KIND,
           capabilities: acpCapabilities(support),

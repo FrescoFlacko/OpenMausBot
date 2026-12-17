@@ -7,7 +7,7 @@ import { REPLY_HABITS_PROMPT } from "./reply-habits.ts";
 import { setupSystemPrompt } from "./setup-mode.ts";
 import { memoryRulesPrompt, workspaceDir } from "./workspace.ts";
 import {
-  AGENTS_TOOL_BRIDGE_PROMPT, CREDENTIAL_PROMPT, PROFILE_PROMPT, TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, botPersona, buildSystemPrompt, type PromptPart,
+  AGENTS_TOOL_BRIDGE_PROMPT, CREDENTIAL_PROMPT, PROFILE_PROMPT, SHELL_HANDOFF_PROMPT, TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, botPersona, buildSystemPrompt, type PromptPart,
 } from "./system-prompt.ts";
 
 const BOT = { id: "bot-budget", name: "Kiwi" };
@@ -31,6 +31,7 @@ async function measured(): Promise<Record<string, number>> {
   return {
     "reply-habits": bytes(REPLY_HABITS_PROMPT),
     "tool-bridge": bytes(AGENTS_TOOL_BRIDGE_PROMPT),
+    "shell-handoff": bytes(SHELL_HANDOFF_PROMPT),
     "chief-of-staff": bytes(chief),
     // The bot's own memory paths vary with the data folder, so they count as empty strings here.
     "memory-rules": bytes(memoryRulesPrompt(BOT.id, { managedWrites: true }).replaceAll(JSON.stringify(workspaceDir(BOT.id)).slice(0, -1), "\"")),
@@ -49,6 +50,8 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   // +281 on purpose: finish every step or test they listed before replying; the length guide is for that one report.
   "reply-habits": 2745,
   "tool-bridge": 593,
+  // +365 on purpose: a Copilot bot without OpenMausBot's MCP servers reaches its teammates through omb-handoff in its shell.
+  "shell-handoff": 365,
   "chief-of-staff": 4856,
   // +290 on purpose: how to do one kind of task (format, required fields, corrections) goes in that task's skill, not MEMORY.md.
   "memory-rules": 2338,

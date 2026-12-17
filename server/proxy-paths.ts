@@ -23,5 +23,8 @@ export const SPAWNED_PROXIES = {
   phone: resolveProxy("drivers/phone-proxy"),
 } as const;
 
+/** The command a bot's own shell runs to reach its teammates (`node "$OMB_HANDOFF_BIN" --help`). */
+export const HANDOFF_CLI = join(SERVER_ROOT, "..", "scripts", "omb-handoff.mjs");
+
 // in the packaged app process.execPath is Electron — run the proxy as node
 export const AGENTS_NODE_FLAG = { ELECTRON_RUN_AS_NODE: "1" };

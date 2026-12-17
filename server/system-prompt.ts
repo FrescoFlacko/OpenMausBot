@@ -59,6 +59,16 @@ export function teamRosterPart(roster: string): PromptPart {
   return { id: ROSTER_SECTION, label: "Team roster", text: roster ? `\n${roster}` : "" };
 }
 
+/** For an engine with no OpenMausBot MCP tools: its own shell reaches the teammates through scripts/omb-handoff.mjs. */
+export const SHELL_HANDOFF_PROMPT =
+  "\n\nTeammates: you have no teammate tools, but your shell does. Run `node \"$OMB_HANDOFF_BIN\" list-bots` to see who you can reach." +
+  "\nTo hand work or a question to one, run `node \"$OMB_HANDOFF_BIN\" handoff <name or id> \"<message>\"`, say so in your reply and end your turn: their answer resumes you." +
+  "\nHand off only what a teammate's role covers, once per teammate per task.";
+
+export function shellHandoffPart(available: boolean): PromptPart {
+  return { id: "shell-handoff", label: "Teammates from the shell", text: available ? SHELL_HANDOFF_PROMPT : "" };
+}
+
 /** One standing rule for a bridged turn, so every tool name the prompt, a description or a result gives
  * stays reachable. It names no tools, so it is the same for every turn, and it holds only if the bridge
  * tools are listed: a selection saved after the prompt is built mounts the agents server unbridged. */

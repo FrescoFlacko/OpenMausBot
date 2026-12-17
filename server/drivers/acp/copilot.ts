@@ -11,11 +11,12 @@ import { join, resolve } from "node:path";
 
 import type { DriverCreateInput, ModelCatalog, ProviderAdapter, ProviderErrorCode, ProviderInstance, RuntimeEventListener } from "../../contracts.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpConfig, type AcpSupport } from "./core.ts";
-import { COPILOT_CATALOG_HOME, COPILOT_DEFAULT_BOT, copilotBotHome, copilotHome, copilotHomeLinks, prepareCopilotHome } from "./copilot-home.ts";
+import { COPILOT_CATALOG_HOME, COPILOT_DEFAULT_BOT, copilotBotHomePath, copilotHome, copilotHomeLinks, prepareCopilotHome } from "./copilot-home.ts";
 import { AcpDiscoveryRpcError, discoverAcpModels, DISCOVERY_CLIENT_NAME, type AcpDiscoveryOptions } from "./custom-model-catalog.ts";
 import { offeredModels } from "./config-options.ts";
 import { mcpBannerFilter } from "./mcp-banner.ts";
 import { writeFileAtomicIfChanged } from "../../atomic.ts";
+import { HANDOFF_CLI } from "../../proxy-paths.ts";
 
 const AUTO = "auto";
 const MODELS: ModelCatalog = { default: AUTO, options: [{ id: AUTO, label: "Auto" }] };
@@ -48,7 +49,7 @@ export function copilotModelLabel(model: { id: string; label: string }, sessionN
   return typeof usage === "string" && /^\d+(?:\.\d+)?x$/.test(usage) ? `${model.label} · ${usage}` : model.label;
 }
 
-export { copilotHome, removeCopilotBotHome } from "./copilot-home.ts";
+export { copilotBotHomePath, copilotHome, removeCopilotBotHome } from "./copilot-home.ts";
 
 /** A workspace.yaml scalar: plain as Copilot CLI 1.0.105 writes it, or quoted. */
 function yamlScalar(value: string): string {
@@ -201,6 +202,14 @@ export function copilotServerNames(names: readonly string[]): string[] {
 export const COPILOT_CUSTOM_MCP_ENV = "OMB_COPILOT_CUSTOM_MCP";
 const optedIn = (value: string | undefined) => /^(?:1|true|yes|on)$/i.test(value?.trim() ?? "");
 
+/** What `scripts/omb-handoff.mjs` reads from the shell Copilot CLI runs it in. */
+export function handoffEnv(handoff: { url: string; token: string }, botId: string | undefined, threadId: string): Record<string, string> {
+  return {
+    OMB_HARNESS_URL: handoff.url, OMB_COMMS_TOKEN: handoff.token, OMB_BOT_ID: botId ?? "", OMB_THREAD_ID: threadId,
+    OMB_HANDOFF_BIN: HANDOFF_CLI,
+  };
+}
+
 interface CopilotSupportOptions {
   /** The bot whose COPILOT_HOME the CLI runs in. */
   botKey: string;
@@ -236,7 +245,7 @@ function copilotSupport({ botKey, mcpDirectory, sharedModels }: CopilotSupportOp
       if (own.has("COPILOT_HOME")) return;
       const host = copilotHome(env);
       deleteEnv(env, "COPILOT_HOME");
-      env.COPILOT_HOME = prepareCopilotHome(copilotBotHome(botKey), host);
+      env.COPILOT_HOME = prepareCopilotHome(copilotBotHomePath(botKey), host);
     },
     resolveModels: sharedModels ? () => sharedModels() : (env, config) => resolveCopilotModels(env, config),
     // Every fleet has this instance, and any `copilot` on PATH (VS Code's shim included) would otherwise be started
@@ -259,19 +268,19 @@ function copilotSupport({ botKey, mcpDirectory, sharedModels }: CopilotSupportOp
     accountErrorText: code => code === "invalid_credentials" ? undefined : { key: "chat.notice.copilotAccountRefused" },
     buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
     leadingText: () => mcpBannerFilter((line) => console.warn(`copilot: dropped an MCP warning from the reply: ${line}`)),
-    ...(mcpDirectory ? {
-      applyTurnEnv(env, { botId, threadId, mcpServers }) {
-        const path = join(mcpDirectory, `${createHash("sha256").update(`${botId ?? ""}\0${threadId}`).digest("hex")}.json`);
-        const names = copilotServerNames(mcpServers.map((server) => server.name));
-        const servers = Object.fromEntries(mcpServers.map((server, index) => [names[index], "command" in server
-          ? { type: "local", command: server.command, args: server.args,
-            env: Object.fromEntries(server.env.map(({ name, value }) => [name, value])), tools: ["*"] }
-          : { type: server.type, url: server.url,
-            headers: Object.fromEntries(server.headers.map(({ name, value }) => [name, value])), tools: ["*"] }]));
-        writeFileAtomicIfChanged(path, JSON.stringify({ mcpServers: servers }), { mode: 0o600, durable: false });
-        env.OMB_COPILOT_MCP_CONFIG = path;
-      },
-    } satisfies Pick<AcpSupport, "applyTurnEnv"> : {}),
+    applyTurnEnv(env, { botId, threadId, mcpServers, shellHandoff }) {
+      if (shellHandoff) Object.assign(env, handoffEnv(shellHandoff, botId, threadId));
+      if (!mcpDirectory) return;
+      const path = join(mcpDirectory, `${createHash("sha256").update(`${botId ?? ""}\0${threadId}`).digest("hex")}.json`);
+      const names = copilotServerNames(mcpServers.map((server) => server.name));
+      const servers = Object.fromEntries(mcpServers.map((server, index) => [names[index], "command" in server
+        ? { type: "local", command: server.command, args: server.args,
+          env: Object.fromEntries(server.env.map(({ name, value }) => [name, value])), tools: ["*"] }
+        : { type: server.type, url: server.url,
+          headers: Object.fromEntries(server.headers.map(({ name, value }) => [name, value])), tools: ["*"] }]));
+      writeFileAtomicIfChanged(path, JSON.stringify({ mcpServers: servers }), { mode: 0o600, durable: false });
+      env.OMB_COPILOT_MCP_CONFIG = path;
+    },
     resolveCommand(env, config) {
       const home = env.COPILOT_HOME;
       const rw = home ? [home, ...copilotHomeLinks(home)] : [];
@@ -345,7 +354,7 @@ async function createCopilotInstance(input: DriverCreateInput<AcpConfig>): Promi
 
   const adapter: ProviderAdapter = {
     provider: catalog.adapter.provider,
-    capabilities: ownMcp ? catalog.adapter.capabilities : { ...catalog.adapter.capabilities, ...WITHOUT_OWN_MCP },
+    capabilities: ownMcp ? catalog.adapter.capabilities : { ...catalog.adapter.capabilities, ...WITHOUT_OWN_MCP, shellHandoff: true },
     sendTurn: async (turn) => {
       if (disposed) throw new Error(SHUTTING_DOWN);
       const botKey = turn.botId ?? COPILOT_DEFAULT_BOT;
@@ -388,6 +397,10 @@ async function createCopilotInstance(input: DriverCreateInput<AcpConfig>): Promi
         await Promise.all([...bots.values()].map((inner) => inner.refreshModels?.()));
       },
     } : {}),
+    botProcess: (botId: string) => {
+      const pid = bots.get(botId)?.enginePids?.()[0];
+      return { running: pid !== undefined, pid: pid ?? null };
+    },
     forgetBot: async (botId: string) => {
       if (botId === COPILOT_CATALOG_HOME) return;
       const pending = starting.get(botId);

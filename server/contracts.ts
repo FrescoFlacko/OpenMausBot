@@ -202,6 +202,9 @@ export interface SendTurnInput {
     };
     /** Loopback URL and turn-scoped bearer for the engine's hook helper; hooks observe and inject context, never decide state. */
     hooks?: { url: string; token: string };
+    /** Loopback URL and bearer for `scripts/omb-handoff.mjs`, which the engine's own shell runs to list teammates and hand
+     * them work without any MCP server. Security: the bearer reaches only the peer routes (list, hand off, assignment status). */
+    shellHandoff?: { url: string; token: string };
     /** Peer-agent MCP proxy (list_bots / coordinate_bots); the harness owns turns, permissions and recursion limits. */
     agents?: { command: string; args: string[]; env: Record<string, string> };
     /** Physical Android phone tools over authorized USB debugging. */
@@ -312,6 +315,8 @@ export interface ProviderAdapter {
     nativeCompaction?: boolean;
     /** sendTurn can register the harness's hook helper with the engine (integrations.hooks). */
     hooks?: boolean;
+    /** sendTurn puts integrations.shellHandoff in the engine's environment (OMB_HANDOFF_BIN and the OMB_* it reads). */
+    shellHandoff?: boolean;
     /** "confined": sendTurn honours `guestConfined`; absent, a guest turn is refused. */
     guestTurns?: "confined";
     /** "meter": `contextTokens` / `contextWindow` are the engine's own report, shown on the context meter but never used to time compaction. */
@@ -699,6 +704,10 @@ export interface ProviderInstance {
   reviewPermission?(prompt: string, signal?: AbortSignal): Promise<string>;
   /** Stops the processes this instance keeps for one deleted bot, before the bot's engine folders are removed; other bots' keep running. */
   forgetBot?(botId: string): Promise<void>;
+  /** The engine processes this instance keeps alive now, warm ones between turns included. */
+  enginePids?(): number[];
+  /** The engine process one bot's turns run in, for an engine that keeps one per bot. */
+  botProcess?(botId: string): { running: boolean; pid: number | null };
   dispose(): Promise<void>;
 }
 

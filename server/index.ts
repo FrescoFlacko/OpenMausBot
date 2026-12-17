@@ -156,7 +156,7 @@ import { createGoalCards, type LiveGoalRun } from "./host/goal-cards.ts";
 import { createOneOnOneGoals } from "./host/one-on-one-goals.ts";
 
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
-import { removeCopilotBotHome } from "./drivers/acp/copilot-home.ts";
+import { copilotBotHomePath, removeCopilotBotHome } from "./drivers/acp/copilot-home.ts"; import { peerRouteOnly } from "./peer-routes.ts"; import { createBotCopilotRoutes } from "./routes/bot-copilot.ts";
 
 import { attachmentNamesReady, openCardRows, readMessageText, recallMessages, recentMessages, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, logNotification, threadsWithCardsSince, deleteBotMemoryFiles } from "./message-db.ts"; import { forgetBotMemoryJournal, journalFile } from "./memory-journal.ts"; import { closeThreadRows, startThreadRows } from "./registry-dual.ts";
 import { briefCrossingLabel, claimRecallCrossings, recallCrossingLabel } from "./recall-disclosure.ts";
@@ -299,7 +299,7 @@ import { expandSetupTurnText, setupModeActive, setupSystemPrompt } from "./setup
 import { isSkillSwitchAction, type SkillRequestCardData } from "../shared/skill-request.ts"; import { createSkillSwitchHost } from "./host/skill-switch-host.ts"; import { createTeammateSkillsHost } from "./host/teammate-skills-host.ts"; import { teammateLibrarySkill, turnTeammateLibrarySkill } from "./teammate-library-skill.ts"; import { liveTeammateSkillsMode } from "./config-switches-live.ts";
 import { createSkillBatchHost } from "./host/skill-batch-host.ts";
 import { checkSoulDrift } from "./bot-folder.ts";
-import { botPersona, buildSystemPrompt, userProfileSystemPrompt, customMcpPrompt, CREDENTIAL_PROMPT, THREADS_PROMPT, JUST_DO_IT_PROMPT, LEARN_PROMPT, LEARN_RULES_PROMPT, PROFILE_PROMPT, TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, ROOM_CLOSE_PROMPT, ROUTINE_EXECUTION_PROMPT, WEBHOOK_PROMPT, BOT_API_PROMPT, BOT_API_OWNER_PROMPT, AUTOMATION_REPLY_PROMPT, heavyPrompt, teamAvailabilityPart, teamRosterPart } from "./system-prompt.ts";
+import { botPersona, buildSystemPrompt, shellHandoffPart, userProfileSystemPrompt, customMcpPrompt, CREDENTIAL_PROMPT, THREADS_PROMPT, JUST_DO_IT_PROMPT, LEARN_PROMPT, LEARN_RULES_PROMPT, PROFILE_PROMPT, TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, ROOM_CLOSE_PROMPT, ROUTINE_EXECUTION_PROMPT, WEBHOOK_PROMPT, BOT_API_PROMPT, BOT_API_OWNER_PROMPT, AUTOMATION_REPLY_PROMPT, heavyPrompt, teamAvailabilityPart, teamRosterPart } from "./system-prompt.ts";
 import { shellTimeoutHookResult } from "./shell-timeout-hint.ts";
 import { spillToolResult } from "./tool-result-spill.ts";
 
@@ -1151,6 +1151,8 @@ type InternalCapability = {
   roomPosts?: number;
   delegatedThisTurn?: Set<string>;
   externalRuntime?: ExternalRuntimeGrant;
+  /** Minted for the engine's shell (scripts/omb-handoff.mjs): it reaches only the peer routes. */
+  shellHandoff?: true;
 };
 const MAX_ATTACHED_FILES_PER_TURN = 10;
 const MAX_ROOM_POSTS_PER_TURN = 3;
@@ -1166,10 +1168,6 @@ const computerSelectionTurns = new Map<string, ComputerSelection<Message, DataCo
 // Standing bearer tokens for bots running outside this server (external-runtimes.json, mode 600): peer comms on one thread only; missing bindings fail closed.
 const EXTERNAL_RUNTIME_GENERATION = "external-runtime";
 const EXTERNAL_RUNTIMES_FILE = join(DATA_DIR, "external-runtimes.json");
-function externalRuntimeMayCall(method: string, path: string): boolean {
-  if (method === "GET") return path === "/api/internal/agents" || path === "/api/internal/assignment-status";
-  return method === "POST" && path === "/api/internal/coordinate-bots";
-}
 function externalRunId(grant: ExternalRuntimeGrant): string {
   return `external-runtime:${grant.botId}:${grant.threadId}`;
 }
@@ -1348,6 +1346,13 @@ function agentsIntegration(
     (turn) => mintInternalCapability({ botId, threadId, kind: "agents", createdBots: 0, openedThreads: 0, ...turn }), `http://127.0.0.1:${PORT}`) };
 }
 
+function shellHandoffIntegration(botId: string, threadId: string, depth: number, generation: string, roomHandoffId?: string): { url: string; token: string } {
+  const token = mintInternalCapability({
+    botId, threadId, generation, depth, kind: "agents", skillAuthoring: false, createdBots: 0, openedThreads: 0, shellHandoff: true,
+    ...(roomHandoffId ? { roomHandoffId } : {}),
+  });
+  return { url: `http://127.0.0.1:${PORT}`, token };
+}
 
 const hooksEnabled = () => process.env.OMB_HOOKS !== "0";
 function hooksIntegration(botId: string, threadId: string, generation: string): { url: string; token: string } {
@@ -6248,6 +6253,8 @@ async function beginTurn(
       const sectionPeers = personalReach.peers(store.bots, bot, threadId);
       if (agentsMounted) {
         integrations.agents = agentsIntegration(bot.id, threadId, commsDepth, skillAuthoring, dispatchClaimId, opts?.coordination?.id, worksInWorkspace);
+      } else if (instance.adapter.capabilities.shellHandoff === true && sectionPeers.length > 0) {
+        integrations.shellHandoff = shellHandoffIntegration(bot.id, threadId, commsDepth, dispatchClaimId, opts?.coordination?.id);
       }
       if (instance.adapter.capabilities.hooks === true && hooksEnabled()) {
         integrations.hooks = hooksIntegration(bot.id, threadId, dispatchClaimId);
@@ -6313,6 +6320,7 @@ async function beginTurn(
         { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}), mcpServersHost.off(bot)) },
         toolsOffPart(liveBot ?? bot),
         { id: "coordination", label: "Team and who is speaking", text: PROVENANCE_PROMPT + (coordinationPrompt && !apiFenced ? ` ${coordinationPrompt}` : "") }, teamRosterPart(coordinationPrompt && !apiFenced ? teamPrompt.roster : ""),
+        shellHandoffPart(Boolean(integrations.shellHandoff) && !apiFenced),
         { id: "assignment", label: "Teammate task", text: coordinationNode?.parentId ? `\n${[coordinationSystemInstructions(), roomJobs.laneBulletin(coordinationNode)].filter(Boolean).join("\n")}` : "" },
         { id: "outstanding", label: "Outstanding teammate work", text: teammatePrompts.outstanding(threadId) },
         { id: "teammate-questions", label: "Teammates' questions to the person", text: teammatePrompts.questions(liveBot ?? bot, threadId) },
@@ -7439,6 +7447,8 @@ async function runClaimedGroupMemberTurn(
   const skillAuthoring = roomSkills.writes;
   if (instance.adapter.capabilities.agentsMcp === true) {
     integrations.agents = agentsIntegration(bot.id, threadId, hop, skillAuthoring, internalGeneration, orchestration?.roomHandoffId, supportsWorkspaceFiles(instance.driverKind));
+  } else if (instance.adapter.capabilities.shellHandoff === true && personalReach.peers(store.bots, bot, threadId).length > 0) {
+    integrations.shellHandoff = shellHandoffIntegration(bot.id, threadId, hop, internalGeneration, orchestration?.roomHandoffId);
   }
   if (instance.adapter.capabilities.hooks === true && hooksEnabled()) {
     integrations.hooks = hooksIntegration(bot.id, threadId, internalGeneration);
@@ -7667,7 +7677,7 @@ async function runClaimedGroupMemberTurn(
     { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}), mcpServersHost.off(bot)) },
     toolsOffPart(readyBot),
     { id: "recall", label: "Recall", text: integrations.agents && bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "" }, { id: "tool-cues", label: "When to use tools", text: integrations.agents ? toolCues(availableTools(catalogProfileFromEnv(integrations.agents.env))) : "" }, { id: "just-do-it", label: "Full access", text: preparedApprovalMode === "full" && !isUnattended(bot.id, threadId) ? JUST_DO_IT_PROMPT : "" },
-    teamAvailabilityPart(outsideRoom), { id: "room-plan", label: "Room plan", text: group.dm ? "" : roomPlans.prompt(group.id, { tool: Boolean(integrations.agents), handoff: roomPlanHandoff }) },
+    shellHandoffPart(Boolean(integrations.shellHandoff)), teamAvailabilityPart(outsideRoom), { id: "room-plan", label: "Room plan", text: group.dm ? "" : roomPlans.prompt(group.id, { tool: Boolean(integrations.agents), handoff: roomPlanHandoff }) },
     { id: "recent", label: "Recent work", text: recentWorkPrompt(recentLines) },
     { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
     { id: "team-memory", label: "Team memory", text: roomMemoryOpts.enabled ? teamMemory.systemPrompt(bot.section) + (integrations.agents ? TEAM_MEMORY_PROMPT : "") : "" },
@@ -9319,6 +9329,18 @@ ROUTES.push(createBotLifecycleRoutes({
   store, routines: () => routines, interruptAllDirectThreads, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
   groupTurnsForBot, cancelGroupTurnOperations, runningTurnInstance, closeOpenApprovals, deleteBotWithLifecycle, deleteRefusal: (_auth) => null,
 }));
+ROUTES.push(createBotCopilotRoutes({
+  bot: (id) => store.bot(id), levelOf,
+  copilotInstances: () => registry.instances().filter((instance) => instance.driverKind === "copilotAgent"),
+  runsOnCopilot: (bot) => registry.get(bot.modelSelection.instanceId)?.driverKind === "copilotAgent",
+  copilotHome: (bot) => providerConfigs()[bot.modelSelection.instanceId]?.environment?.COPILOT_HOME ?? copilotBotHomePath(bot.id),
+  workspace: (bot) => bot.cwd || workspaceDir(bot.id),
+  busy: botHasActiveTurn,
+  resetSessions: (botId) => {
+    store.patchBot(botId, { resumeCursors: {} });
+    for (const task of store.tasks(botId)) store.patchTask(botId, task.threadId, { resumeCursors: {} });
+  },
+}));
 const quickActions = createQuickActions({ dataDir: DATA_DIR, store, writer: (botId) => sideJobs.text("quick-actions", botId), log: (line) => console.log(line), facts: (botId) => { const bot = store.bots.find((one) => one.id === botId); return bot && !bot.movedTo ? quickActionFacts(bot, { skills: listBotSkills(bot), tasks: store.tasks(bot.id), shared: sharedMembership(), languageCode: personLanguages.forPlace() }) : null; } }); ROUTES.push(createQuickActionsRoutes({ exists: (botId) => Boolean(store.bot(botId)), read: quickActions.read }));
 const skillsRoutes = createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, toggleWorkspaceSkill, stagedSkillListing }); ROUTES.push(createWorkspaceSkillsRoutes({ store, cfg, localAvailable: true }), createSkillsForAllBotsRoutes({ store, host: allBotsSkills }), skillsRoutes);
 
@@ -9773,8 +9795,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       if (!internalSender) {
         return json(res, 401, { error: "unauthorized" });
       }
-      if (internalCapability.generation === EXTERNAL_RUNTIME_GENERATION && !externalRuntimeMayCall(method, path)) {
+      if (internalCapability.generation === EXTERNAL_RUNTIME_GENERATION && !peerRouteOnly(method, path)) {
         return json(res, 403, { error: "an external runtime can only list its peers, hand them work with coordinate_bots and read assignment_status" });
+      }
+      if (internalCapability.shellHandoff && !peerRouteOnly(method, path)) {
+        return json(res, 403, { error: "the hand-off command can only list teammates, hand them work and read assignment status" });
       }
       if (botApiThread(internalCapability.threadId) && botApiRouteRefused(method, path)) return json(res, 403, { error: BOT_API_REFUSAL });
       const requiredCapabilityKind = path === "/api/internal/hook"
