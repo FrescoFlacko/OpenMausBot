@@ -31,10 +31,12 @@ export function copilotHomesRoot(dataDir: string = DATA_DIR): string {
 const SAFE_SEGMENT = /^(?!\.+$)[\w.-]{1,96}$/;
 const segment = (id: string): string => SAFE_SEGMENT.test(id) ? id : createHash("sha256").update(id).digest("hex").slice(0, 32);
 
-/** On a Team Cloud each audience gets its own copy of a bot's home, so a conversation's sessions never reach another's. */
-export function copilotBotHome(botKey: string, dataDir?: string): string {
-  return join(copilotHomesRoot(dataDir), segment(engineHomes.scope() ?? OFF_TEAM_CLOUD), segment(botKey));
+/** The COPILOT_HOME a bot's CLI runs in. On a Team Cloud each audience gets its own copy of a bot's home, so a
+ * conversation's sessions never reach another's; `audience` defaults to the current one. */
+export function copilotBotHomePath(botId: string, audience?: string, dataDir?: string): string {
+  return join(copilotHomesRoot(dataDir), segment(audience ?? engineHomes.scope() ?? OFF_TEAM_CLOUD), segment(botId));
 }
+
 
 function linkTarget(path: string): string | undefined {
   try { return resolve(dirname(path), readlinkSync(path)); } catch { return undefined; }

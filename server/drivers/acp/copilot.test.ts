@@ -10,12 +10,12 @@ import type { ProviderInstance } from "../../contracts.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { BUILT_IN_DRIVERS } from "../builtIn.ts";
-import { SPAWNED_PROXIES } from "../../proxy-paths.ts";
+import { HANDOFF_CLI, SPAWNED_PROXIES } from "../../proxy-paths.ts";
 import { startFakeHttpMcp } from "../../testing/fake-http-mcp-server.ts";
 import {
   classifyCopilotError, CopilotAgentDriver, copilotModelLabel, copilotServerNames, copilotSignedIn, forgetCopilotDiscoverySession, resolveCopilotModels,
 } from "./copilot.ts";
-import { carriedFromHost, copilotHomeLinks, copilotHomesRoot, prepareCopilotHome, removeCopilotBotHome } from "./copilot-home.ts";
+import { carriedFromHost, copilotBotHomePath, copilotHomeLinks, copilotHomesRoot, prepareCopilotHome, removeCopilotBotHome } from "./copilot-home.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
 // The session opens on the first model, as Copilot CLI opens on the person's last terminal pick, not on Auto.
@@ -579,6 +579,51 @@ describe("GitHub Copilot bots, each its own CLI", () => {
     await instance!.forgetBot!("never-ran");
     expect((await turn("coder", "room-9", "back")).pid).not.toBe(coder.pid);
     expect(launches()).toBe(3);
+  });
+
+  it("names the Copilot home each bot's CLI runs in, per audience", async () => {
+    await create();
+    expect((await turn("coder", "room-11")).env.COPILOT_HOME).toBe(copilotBotHomePath("coder"));
+    expect(copilotBotHomePath("coder")).toBe(botHome("coder"));
+    expect(copilotBotHomePath("coder", "team-a")).toBe(join(copilotHomesRoot(), "team-a", "coder"));
+    expect(copilotBotHomePath("../escape")).not.toContain("..");
+  });
+
+  it("reports each bot's own process, and none once it is stopped", async () => {
+    await create();
+    expect(instance!.botProcess!("coder")).toEqual({ running: false, pid: null });
+    const coder = await turn("coder", "room-12");
+    const reviewer = await turn("reviewer", "room-13");
+    expect(instance!.botProcess!("coder")).toEqual({ running: true, pid: coder.pid });
+    expect(instance!.botProcess!("reviewer")).toEqual({ running: true, pid: reviewer.pid });
+    await instance!.forgetBot!("coder");
+    expect(instance!.botProcess!("coder")).toEqual({ running: false, pid: null });
+    expect(instance!.botProcess!("reviewer").pid).toBe(reviewer.pid);
+  });
+
+  it("gives the shell the hand-off command and its turn's bearer without any MCP server, keeping the process warm", async () => {
+    const { instance: plain } = await create();
+    expect(plain.adapter.capabilities.shellHandoff).toBe(true);
+    const shellHandoff = { url: "http://127.0.0.1:8799", token: "bearer-1" };
+    const handOff = async (threadId: string, text: string) => {
+      const { turnId } = await plain.adapter.sendTurn({ threadId, botId: "coder", text, model: "auto", approvalMode: "ask", integrations: { shellHandoff } });
+      expect(await recorder!.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+      return launch();
+    };
+    const first = await handOff("room-14", "hello");
+    expect(first.env).toMatchObject({
+      OMB_HARNESS_URL: "http://127.0.0.1:8799", OMB_COMMS_TOKEN: "bearer-1", OMB_BOT_ID: "coder", OMB_THREAD_ID: "room-14", OMB_HANDOFF_BIN: HANDOFF_CLI,
+    });
+    expect(existsSync(HANDOFF_CLI)).toBe(true);
+    expect(first.argv).not.toContain("--additional-mcp-config");
+    expect((await handOff("room-14", "again")).pid).toBe(first.pid);
+    expect(launches()).toBe(1);
+    const other = await turn("reviewer", "room-15");
+    expect(other.env).not.toHaveProperty("OMB_COMMS_TOKEN");
+    expect(other.env).not.toHaveProperty("OMB_HANDOFF_BIN");
+    await plain.dispose();
+    const { instance: opted } = await create({ OMB_COPILOT_CUSTOM_MCP: "1" });
+    expect(opted.adapter.capabilities.shellHandoff).toBeFalsy();
   });
 
   it("stops and disposes every bot's process, and refuses turns afterwards", async () => {

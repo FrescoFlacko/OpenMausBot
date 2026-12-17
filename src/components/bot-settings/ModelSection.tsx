@@ -15,11 +15,13 @@ import { BackupReasoning } from "../BackupReasoning";
 import { backupNote } from "@/lib/engine-rail";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { MAX_CONCURRENT_BOT_THREADS } from "../../../shared/bot-threads";
+import { CopilotInstanceCard } from "./CopilotInstanceCard";
 
 export function ModelSection({ bot }: { bot: Bot }) {
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances }), sameFields), dispatch = useStoreDispatch();
   const { draft } = useBotEditor();
-  const modelVariants = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.modelVariants;
+  const engine = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
+  const modelVariants = engine?.capabilities?.modelVariants;
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-xl bg-card p-4">
@@ -71,6 +73,7 @@ export function ModelSection({ bot }: { bot: Bot }) {
         <ThreadLimitRow bot={bot} settings={state.config.threads.maxConcurrentPerBot}
           onChange={(maxThreads) => dispatch({ type: "updateBot", botId: bot.id, patch: { maxThreads } })} />
       )}
+      {!draft && !isPlaceId(bot.id) && engine?.driverKind === "copilotAgent" && <CopilotInstanceCard bot={bot} />}
     </div>
   );
 }
