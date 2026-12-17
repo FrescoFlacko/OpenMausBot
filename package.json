@@ -26,6 +26,8 @@
     "lint": "oxlint --deny-warnings .",
     "check:contrast": "node scripts/check-skin-contrast.mjs",
     "check:layers": "node scripts/check-layer-imports.mjs",
+    "check:lean": "node scripts/check-lean-guardrails.mjs",
+    "upstream:check": "node scripts/upstream-check.mjs",
     "i18n:check": "node scripts/generate-locale.mjs --check",
     "dev": "vite",
     "omb": "node --experimental-strip-types server/openmausbot.ts",

@@ -3,7 +3,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, copilot-only-lean]
   pull_request:
 
 concurrency:
@@ -30,11 +30,13 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm check:layers
+      - run: pnpm check:lean
       - run: pnpm i18n:check
       - run: pnpm build
       - name: Copilot and Routines tests
         run: >-
           pnpm vitest run
+          electron/shell.test.mjs
           server/drivers/acp/copilot.test.ts
           server/drivers/acp/mcp-banner.test.ts
           server/copilot-engine.e2e.test.ts
