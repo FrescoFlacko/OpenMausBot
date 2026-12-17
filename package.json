@@ -15,6 +15,7 @@
   "license": "Apache-2.0",
   "desktopName": "com.openmausbot.app.desktop",
   "type": "module",
+  "main": "electron/main.mjs",
   "engines": {
     "node": ">=24"
   },
@@ -30,6 +31,9 @@
     "omb": "node --experimental-strip-types server/openmausbot.ts",
     "pair": "node --experimental-strip-types server/openmausbot.ts pair",
     "dev:server": "node --experimental-strip-types server/dev-server.ts",
+    "desktop": "pnpm build && electron .",
+    "desktop:start": "electron .",
+    "dev:desktop": "electron . --dev",
     "mcp": "node --experimental-strip-types scripts/mcp-server.ts",
     "control:omb": "node --experimental-strip-types scripts/control-omb.ts",
     "shots": "node --experimental-strip-types scripts/shots.ts",
@@ -88,6 +92,7 @@
     "@types/ws": "8.18.2",
     "@typescript/typescript6": "^6.0.2",
     "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^45.8.0",
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
     "oxlint": "1.80.0",
