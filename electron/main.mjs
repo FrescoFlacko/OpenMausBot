@@ -2,57 +2,77 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from "electron";
-import { devUrl, navigationTarget, serverCommand, serverEnv, serverPorts, waitForServer } from "./shell.mjs";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, screen, session, shell } from "electron";
+import {
+  clampWindowState, devUrl, menuTemplate, navigationTarget, notificationNote, permissionAllowed, readWindowState,
+  serverCommand, serverEnv, serverPorts, SPLASH_BACKGROUND, SPLASH_QUIT_URL, SPLASH_RETRY_URL, splashUrl,
+  waitForServer, WINDOW_SIZE, writeWindowState,
+} from "./shell.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DEV = process.argv.includes("--dev");
 const PARTITION = "persist:openmausbot";
 const ICON = join(ROOT, "public", "app-icon-512.png");
-const LOADING_PAGE = `data:text/html;charset=utf-8,${encodeURIComponent(
-  "<!doctype html><title>OpenMausBot</title><meta name=color-scheme content='light dark'>" +
-  "<body style='margin:0;height:100vh;display:grid;place-items:center;font:14px system-ui;opacity:.6'>Starting OpenMausBot…</body>",
-)}`;
 
 // The legacy packaged app's userData folder is "OpenMausBot"; macOS and Windows would match "openmausbot" to it
 // case-insensitively, sharing its single-instance lock and sessions.
 app.setPath("userData", join(app.getPath("appData"), "OpenMausBot Shell"));
+const WINDOW_STATE_FILE = join(app.getPath("userData"), "window-state.json");
 
 let appOrigin = null;
 let mainWindow = null;
 let server = null;
+let stopping = Promise.resolve();
 let serverTail = "";
 let quitting = false;
 let failed = false;
+let attempt = 0;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  });
+  app.on("second-instance", bringToFront);
   app.whenReady().then(start).catch(fail);
 }
 
-async function start() {
+function start() {
   if (process.platform === "darwin") app.dock?.setIcon(ICON);
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
-    { role: "fileMenu" }, { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
-  ]));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(process.platform)));
   guardSession(session.fromPartition(PARTITION));
   registerBridge();
   mainWindow = createWindow();
-  const url = DEV ? devUrl(process.env) : await startServer();
-  appOrigin = new URL(url).origin;
-  await mainWindow?.loadURL(url);
+  void launch();
+}
+
+async function launch() {
+  const current = ++attempt;
+  failed = false;
+  serverTail = "";
+  void mainWindow?.loadURL(splashUrl()).catch(() => undefined);
+  try {
+    await stopping;
+    const url = DEV ? devUrl(process.env) : await startServer();
+    if (current !== attempt) return;
+    appOrigin = new URL(url).origin;
+    await mainWindow?.loadURL(url);
+  } catch (error) {
+    if (current === attempt) fail(error);
+  }
 }
 
 function createWindow() {
+  const { maximized, ...bounds } = clampWindowState(
+    readWindowState(WINDOW_STATE_FILE),
+    screen.getAllDisplays().map((display) => display.workArea),
+    screen.getPrimaryDisplay().workArea,
+  );
   const window = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 600, title: "OpenMausBot", icon: ICON,
+    ...bounds,
+    minWidth: WINDOW_SIZE.minWidth,
+    minHeight: WINDOW_SIZE.minHeight,
+    title: "OpenMausBot",
+    icon: ICON,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? SPLASH_BACKGROUND.dark : SPLASH_BACKGROUND.light,
     webPreferences: {
       partition: PARTITION,
       preload: join(ROOT, "electron", "preload.cjs"),
@@ -62,9 +82,33 @@ function createWindow() {
       webSecurity: true,
     },
   });
+  if (maximized) window.maximize();
+  rememberBounds(window);
   window.on("closed", () => { if (mainWindow === window) mainWindow = null; });
-  void window.loadURL(LOADING_PAGE);
   return window;
+}
+
+function rememberBounds(window) {
+  let timer = null;
+  const save = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (!window.isDestroyed()) writeWindowState(WINDOW_STATE_FILE, { ...window.getNormalBounds(), maximized: window.isMaximized() });
+  };
+  const saveSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(save, 400);
+  };
+  for (const name of ["resize", "move", "maximize", "unmaximize"]) window.on(name, saveSoon);
+  window.on("close", save);
+}
+
+function bringToFront() {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  if (process.platform === "darwin") app.focus({ steal: true });
 }
 
 const fromApp = (url) => navigationTarget(url ?? "", appOrigin) === "app";
@@ -72,6 +116,14 @@ const fromApp = (url) => navigationTarget(url ?? "", appOrigin) === "app";
 function openOutside(url) {
   if (navigationTarget(url, appOrigin) !== "external") return Promise.resolve(false);
   return shell.openExternal(url).then(() => true, () => false);
+}
+
+/** The error page's Retry and Quit links act only while it is showing. */
+function splashAction(url) {
+  if (!failed || (url !== SPLASH_RETRY_URL && url !== SPLASH_QUIT_URL)) return false;
+  if (url === SPLASH_RETRY_URL) void launch();
+  else app.quit();
+  return true;
 }
 
 app.on("web-contents-created", (_event, contents) => {
@@ -84,15 +136,36 @@ app.on("web-contents-created", (_event, contents) => {
     contents.on(name, (event) => {
       if (fromApp(event.url)) return;
       event.preventDefault();
-      void openOutside(event.url);
+      if (!splashAction(event.url)) void openOutside(event.url);
     });
   }
   contents.on("will-attach-webview", (event) => event.preventDefault());
 });
 
 function guardSession(windowSession) {
-  windowSession.setPermissionRequestHandler((_contents, _permission, decide, details) => decide(fromApp(details.requestingUrl)));
-  windowSession.setPermissionCheckHandler((_contents, _permission, origin) => fromApp(origin));
+  windowSession.setPermissionRequestHandler((_contents, permission, decide, details) =>
+    decide(permissionAllowed(permission, details.requestingUrl, appOrigin)));
+  windowSession.setPermissionCheckHandler((_contents, permission, origin) => permissionAllowed(permission, origin, appOrigin));
+}
+
+/** Notifications main shows, held until they close: Electron drops a collected one's click. */
+const shownNotifications = new Map();
+
+function showNotification(sender, input) {
+  const note = notificationNote(input);
+  if (!note || !Notification.isSupported()) return false;
+  if (note.tag) for (const [other, tag] of shownNotifications) if (tag === note.tag) other.close();
+  const notification = new Notification({ title: note.title, body: note.body, silent: note.silent, icon: ICON });
+  shownNotifications.set(notification, note.tag);
+  const forget = () => shownNotifications.delete(notification);
+  notification.once("close", forget);
+  notification.once("click", () => {
+    forget();
+    bringToFront();
+    if (note.target && !sender.isDestroyed() && fromApp(sender.getURL())) sender.send("omb:notification-open", note.target);
+  });
+  notification.show();
+  return true;
 }
 
 /** The window.ogb bridge answers only the app's own page, never the loading page or anything it navigated to. */
@@ -105,6 +178,7 @@ function registerBridge() {
     return canceled ? null : (filePaths[0] ?? null);
   });
   ipcMain.handle("omb:open-external", (event, url) => (fromApp(event.senderFrame?.url) && typeof url === "string" ? openOutside(url) : false));
+  ipcMain.handle("omb:notify", (event, note) => fromApp(event.senderFrame?.url) && showNotification(event.sender, note));
 }
 
 async function startServer() {
@@ -126,8 +200,9 @@ async function startServer() {
       serverTail = (serverTail + chunk).slice(-4_000);
     });
   }
-  child.once("error", (error) => fail(error));
+  child.once("error", (error) => { if (server === child) fail(error); });
   child.once("exit", (code, signal) => {
+    if (server !== child) return;
     server = null;
     if (!quitting) fail(new Error(`The OpenMausBot server stopped (${signal ?? `exit code ${code}`}).`));
   });
@@ -139,15 +214,26 @@ async function startServer() {
 function fail(error) {
   if (failed || quitting) return;
   failed = true;
-  const hint = DEV ? "\n\nIs `pnpm dev` (Vite) running, with `pnpm dev:server` beside it?" : "";
+  const hint = DEV ? " Is `pnpm dev` (Vite) running, with `pnpm dev:server` beside it?" : "";
   const message = `${error?.message ?? error}${hint}`;
   console.error(`OpenMausBot could not start: ${message}`);
+  if (server) {
+    const child = server;
+    server = null;
+    stopping = stopServer(child);
+  }
+  if (mainWindow) {
+    void mainWindow.loadURL(splashUrl({ error: message, detail: serverTail.trim() })).catch(() => undefined);
+    bringToFront();
+    return;
+  }
   dialog.showErrorBox("OpenMausBot could not start", `${message}${serverTail ? `\n\n${serverTail.trim()}` : ""}`);
   app.quit();
 }
 
 function stopServer(child) {
   return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) return resolve();
     child.once("exit", () => resolve());
     if (process.platform === "win32") {
       spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }).once("error", () => child.kill());
