@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { overSeats, readLicenceState, type LicenceState } from "@/lib/licence-state";
 import { SettingsLook } from "./SettingsPrimitives";
 import { LICENCE_PASTE_COMMAND, LicenceCard, LicenceRows, SeatLimitBanner } from "./LicenceCard";
@@ -20,7 +19,6 @@ const fetches: string[] = [];
 let answer: unknown = STATE;
 
 beforeEach(() => {
-  setLocale("en");
   fetches.length = 0;
   answer = STATE;
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {

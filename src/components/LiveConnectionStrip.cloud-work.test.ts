@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/session-ended", () => ({ noteRefusedRequest: () => {} }));
 
 import { endCloudWork, noteCloudUnanswered } from "@/lib/cloud-work";
-import { setLocale } from "@/lib/i18n";
 import { LiveConnectionStrip, RECONNECTING_AFTER_MS } from "./LiveConnectionStrip";
 
 // The Cloud's own page asks the window what has its Cloud down only once its live stream has been down long enough to say so,
@@ -19,7 +18,6 @@ const asks = vi.fn(async () => ({ kind: "update", since: Date.now() - 40_000, un
 
 beforeEach(() => {
   vi.useFakeTimers();
-  setLocale("en");
   asks.mockClear();
   Object.assign(window, { ogb: { home: { operation: asks } } });
   host = document.createElement("div");

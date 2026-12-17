@@ -1,8 +1,6 @@
 import { createElement, type ComponentProps, type MemoExoticComponent, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale, t } from "@/lib/i18n";
-import { titleSaysMain } from "./SidebarRowMarkers";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { archivedAside, formatUpdatedAt, mainThreadFirst, nextSnoozeExpiry, orderedSidebarThreads, orderedThreadList, partitionHelperThreads, SidebarThreadRow, sidebarArchivedThreads, stampClock, threadRowActions, threadByline, threadOpenerLabel, threadUpdatedLabel, visibleSidebarThreads } from "./SidebarThreadRow";
 
 type ThreadRowProps = ComponentProps<typeof SidebarThreadRow>;
@@ -48,7 +46,6 @@ beforeEach(() => {
   rowHooks.begin(true);
   interfaceMode.advanced = true;
 });
-afterEach(() => setLocale("en"));
 
 describe("archived chats leave the open list", () => {
   it("keeps the chat on screen, the bot's main chat, and a pinned chat in place", () => {
@@ -187,25 +184,8 @@ describe("the main thread's mark", () => {
     expect(word(mark({ threadId: "main", title: "Main" }, { panel: true }))).toBe("");
     expect(word(mark({ threadId: "main", title: "Plans" }))).toBe("Main");
   });
-  it("drops the word in a language whose default title and mark word differ", () => {
-    for (const locale of ["de", "zh", "id"]) {
-      setLocale(locale);
-      expect(word(mark({ threadId: "main", title: "Main" }, { locale }))).toBe("");
-    }
-  });
   it("keeps the word when a message preview stands in for an untitled thread", () => {
     expect(word(mark({ threadId: "main", title: "New thread" }, { preview: "Main" }))).not.toBe("");
-  });
-});
-
-describe("titleSaysMain", () => {
-  it("matches the stored default, both of a language's words and a person's own Main, ignoring case and spaces", () => {
-    expect(titleSaysMain("Main")).toBe(true);
-    expect(titleSaysMain("  MAIN ")).toBe(true);
-    expect(titleSaysMain("Plans")).toBe(false);
-    setLocale("zh");
-    expect(titleSaysMain(t("task.mainThread"))).toBe(true);
-    expect(titleSaysMain(t("sidebar.threads.main"))).toBe(true);
   });
 });
 
@@ -309,7 +289,6 @@ describe("threads a bot closed", () => {
 
 describe("formatUpdatedAt", () => {
   it("uses the app and browser locale and runtime timezone, and skips a missing stamp", () => {
-    setLocale("en");
     vi.stubGlobal("navigator", { language: "en-GB" });
     try {
       const at = Date.UTC(2026, 0, 15, 0, 30);
@@ -387,12 +366,6 @@ describe("threadUpdatedLabel", () => {
       ownerId: "b", current: false, onSelect: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), locale: "en",
     }));
     expect(markup).toContain(`>${formatUpdatedAt(at)}<`);
-  });
-
-  it("translates through the locale catalog", () => {
-    setLocale("pt-br");
-    expect(threadUpdatedLabel(now - 5 * 60_000, now)).toBe("há 5 min");
-    expect(threadUpdatedLabel(now - 26 * 3_600_000, now)).toBe("ontem");
   });
 });
 

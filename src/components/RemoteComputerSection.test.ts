@@ -1,12 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { isServerPairingLink, RemoteComputerSection } from "./RemoteComputerSection";
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  setLocale("en");
 });
 
 describe("self-hosted server pairing links", () => {
@@ -44,7 +42,6 @@ describe("self-hosted server pairing links", () => {
 describe("remote connection Settings", () => {
   const render = (ogb?: unknown) => {
     vi.stubGlobal("window", { ogb });
-    setLocale("en");
     return renderToStaticMarkup(createElement(RemoteComputerSection));
   };
   const environments = { addFromLink: vi.fn() };
@@ -101,7 +98,6 @@ describe("remote connection Settings", () => {
 describe("the desktop companion client, ending Dec 7", () => {
   const legacy = (ogb: unknown) => {
     vi.stubGlobal("window", { ogb });
-    setLocale("en");
     return renderToStaticMarkup(createElement(RemoteComputerSection, { legacyOnly: true, hideWhenUnavailable: true }));
   };
 

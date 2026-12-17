@@ -21,7 +21,6 @@ import { Transcript } from "./GroupView";
 import { DefaultResponderSelect } from "./RoomHeader";
 import { Select } from "./Select";
 import { RoutedByLine } from "./RoomQueueList";
-import { loadLocale, setLocale } from "@/lib/i18n";
 
 const members = [
   { id: "maya", name: "Maya" },
@@ -57,19 +56,6 @@ describe("room responder selector", () => {
     const markup = renderToStaticMarkup(createElement(DefaultResponderSelect, { group: room({ kind: "auto", fallbackBotId: "theo" }), members }));
     expect(markup).toContain('<option value="auto" selected="">Auto</option>');
     expect(markup).toContain("The decision model is off, so plain messages go to Theo");
-  });
-
-  it("uses the neutral wording in the Chinese selector with Workers AI", async () => {
-    fixture.config = { ...jev(true), decider: { ...jev(true).decider, provider: "workersai" } } as ConfigStatus;
-    await loadLocale("zh");
-    try {
-      const markup = renderToStaticMarkup(createElement(DefaultResponderSelect, { group: room({ kind: "auto" }), members }));
-      expect(markup).toContain('<option value="auto" selected="">自动</option>');
-      expect(markup).toContain("由决策模型挑选谁回复每一条普通消息");
-      expect(markup).not.toContain("Jev");
-    } finally {
-      setLocale("en");
-    }
   });
 
   it("switching a lead room to Auto keeps the lead as its fallback", () => {

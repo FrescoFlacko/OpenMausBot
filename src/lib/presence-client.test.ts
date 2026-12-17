@@ -1,19 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { setLanguageChoice } from "./language-preference";
-import { composerKey, duePing, dueTyping, openTarget, PRESENCE_MIN_INTERVAL_MS, presenceBody, shownLanguage } from "./presence-client";
+import { composerKey, duePing, dueTyping, openTarget, PRESENCE_MIN_INTERVAL_MS, presenceBody } from "./presence-client";
 
 describe("presence client", () => {
-  it("sends the device's zone and the app's language with the desktop source", () => {
-    expect(presenceBody("Asia/Kolkata", "pt-br")).toEqual({ source: "desktop", timeZone: "Asia/Kolkata", language: "pt-br" });
-    expect(presenceBody("", "en")).toEqual({ source: "desktop", language: "en" });
-    expect(presenceBody("UTC", "en", "thread-1")).toEqual({ source: "desktop", timeZone: "UTC", language: "en", threadId: "thread-1" });
-  });
-
-  it("names the pack the app shows: the device's pick, else the server's language", () => {
-    expect(shownLanguage("pt-BR")).toBe("pt-br");
-    setLanguageChoice("es");
-    expect(shownLanguage("pt-br")).toBe("es");
+  it("sends the device's zone and English with the desktop source", () => {
+    expect(presenceBody("Asia/Kolkata")).toEqual({ source: "desktop", timeZone: "Asia/Kolkata", language: "en" });
+    expect(presenceBody("")).toEqual({ source: "desktop", language: "en" });
+    expect(presenceBody("UTC", "thread-1")).toEqual({ source: "desktop", timeZone: "UTC", language: "en", threadId: "thread-1" });
   });
 
   it("pings once a minute at most, and at once the first time", () => {
@@ -23,8 +16,8 @@ describe("presence client", () => {
   });
 
   it("says typing only with the chat it is typed in", () => {
-    expect(presenceBody("UTC", "en", "thread-1", true)).toEqual({ source: "desktop", timeZone: "UTC", language: "en", threadId: "thread-1", typing: true });
-    expect(presenceBody("UTC", "en", undefined, true)).toEqual({ source: "desktop", timeZone: "UTC", language: "en" });
+    expect(presenceBody("UTC", "thread-1", true)).toEqual({ source: "desktop", timeZone: "UTC", language: "en", threadId: "thread-1", typing: true });
+    expect(presenceBody("UTC", undefined, true)).toEqual({ source: "desktop", timeZone: "UTC", language: "en" });
   });
 
   it("knows a key in a chat's composer from any other key or event", () => {

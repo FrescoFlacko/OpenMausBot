@@ -1,6 +1,6 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode, type RefObject } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import type { Routine, RoutineRun } from "../../shared/routines";
 
@@ -22,7 +22,7 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
-const { setLocale, t } = await import("@/lib/i18n");
+const { t } = await import("@/lib/i18n");
 const { EventDetails, EventEditor, PausedList } = await import("./RoutineCalendarPage");
 
 const bot = {
@@ -49,7 +49,6 @@ function render(element: () => ReactNode) {
 
 beforeEach(() => { fixture.calls = []; });
 afterAll(() => vi.unstubAllGlobals());
-afterEach(() => setLocale("en"));
 
 describe.each([
   {
@@ -133,19 +132,5 @@ describe("calendar event editor", () => {
     const overlay = tree.find((node) => String(node.props.className ?? "").includes("fixed inset-0"))!;
     expect(overlay.props.className).toContain("bg-black/65");
     expect(overlay.props.className).not.toMatch(/backdrop-blur|backdrop-filter/);
-  });
-
-  it.each([
-    ["en", "Room no longer exists. Choose another.", "Save"],
-    ["pt-br", "O grupo não existe mais. Escolha outro.", "Salvar"],
-  ])("cannot save a room goal whose room is gone until another room is chosen in %s", (locale, notice, save) => {
-    setLocale(locale);
-    const orphaned: Routine = { ...routine, target: "room-goal", groupId: "gone" };
-    const html = renderToStaticMarkup(createElement(() => EventEditor({
-      seed: { kind: "routine", at: 1, durationMinutes: 30, botIds: [bot.id], routine: orphaned },
-      bots: [bot], onClose: vi.fn(), onSavedCall: vi.fn(),
-    })));
-    expect(html).toContain(notice);
-    expect(html).toMatch(new RegExp(`<button[^>]*\\bdisabled=""[^>]*>(?:(?!<\\/button>).)*${save}<\\/button>`, "s"));
   });
 });

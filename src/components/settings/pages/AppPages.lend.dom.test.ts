@@ -4,7 +4,6 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 
 let advanced = false;
 vi.mock("../settings-shell", () => ({ useSettingsShell: () => ({
@@ -30,7 +29,7 @@ const mount = async (children?: ReactNode) => {
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 };
 
-beforeEach(() => { setLocale("en"); advanced = false; host = document.createElement("div"); document.body.append(host); });
+beforeEach(() => { advanced = false; host = document.createElement("div"); document.body.append(host); });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); });
 
 it("Simple mode shows Your computers on This computer's own page, as Advanced does", async () => {

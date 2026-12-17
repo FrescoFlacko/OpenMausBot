@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { CloudUsage, CloudUsageMeter } from "../../shared/runtime/cloud-home.d.mts";
-import { setLocale } from "@/lib/i18n";
 import {
   CARD_METERS, includedUsePercent, meterAmounts, meterBand, meterPercent, NEAR_LIMIT_PERCENT, nextPlan, resetLine, tightMeters, upgradeConfirmBody, upgradeLabel, upgradePath,
   usageCardView,
@@ -10,9 +9,6 @@ const RESETS = Date.UTC(2026, 10, 1);
 const meter = (kind: CloudUsageMeter["kind"], used: number, max: number, usedUp?: true): CloudUsageMeter => ({ kind, used, max, ...(usedUp ? { usedUp } : {}) });
 const usage = (meters: CloudUsageMeter[], extra: Partial<CloudUsage> = {}): CloudUsage =>
   ({ tier: "pro", resetsAt: RESETS, meters, upgrades: [{ tier: "max", amount: 9900 }], ...extra });
-
-beforeEach(() => setLocale("en"));
-afterEach(() => setLocale("en"));
 
 describe("how full an allowance is", () => {
   it("rounds down so nearly full never reads as full; used up, or over, is full", () => {

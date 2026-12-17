@@ -25,7 +25,6 @@ vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true }));
 
 const { Sidebar } = await import("./Sidebar");
 const { BotEditorStore, initialState } = await import("@/state/store");
-const { setLocale } = await import("@/lib/i18n");
 const { resetPlacesTogetherForTest } = await import("@/lib/places-together");
 const { resetPlaceRowsForTest } = await import("@/lib/place-rows");
 
@@ -85,7 +84,6 @@ beforeEach(() => {
   answer = async () => said();
   localStorage.clear();
   hydrated = false;
-  setLocale("en");
   mode.advanced = false;
   host = document.createElement("div");
   document.body.append(host);

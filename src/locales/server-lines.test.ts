@@ -14,7 +14,6 @@ import { fileURLToPath } from "node:url";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vitest";
 
-import de from "./de.json";
 import en from "./en.json";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -545,7 +544,7 @@ describe("lines the server writes for a person", () => {
     const offending = findings
       .filter((finding) => !ALLOWED.some((one) => listed(finding, one.file, one.snippet)) && !pending.some(([file, snippet]) => listed(finding, file, snippet)))
       .map((finding) => `${finding.file}:${finding.line}: ${JSON.stringify(finding.text.slice(0, 140))} (${finding.sink})`);
-    // A line a person reads: add its words under "server." in en.json (and de.json), and write it with serverLine() in
+    // A line a person reads: add its words under "server." in en.json, and write it with serverLine() in
     // the language lineLanguage gives for the person it is for. Text only a model reads: add it to ALLOWED with why.
     expect(offending).toEqual([]);
   });
@@ -559,21 +558,18 @@ describe("lines the server writes for a person", () => {
     expect(stale).toEqual([]);
   });
 
-  it("every server line has German words, and the server uses each one", () => {
+  it("the server uses every server line", () => {
     const keys = Object.keys(en).filter((key) => key.startsWith("server."));
     expect(keys.length).toBeGreaterThan(0);
-    expect(keys.filter((key) => !Object.hasOwn(de, key))).toEqual([]);
     const code = SCANNED.flatMap((top) => [...sources(join(ROOT, top))]).map((path) => readFileSync(path, "utf8")).join("\n");
     expect(keys.filter((key) => !code.includes(`"${key}"`))).toEqual([]);
   });
 
-  it("only server-lines.ts (English) and server-line-packs.ts (the rest) read the language packs on the server", () => {
+  it("only server-lines.ts reads the English catalog on the server", () => {
     const readers = SCANNED.flatMap((top) => [...sources(join(ROOT, top))])
       .filter((path) => /from ["'][./]+\/src\/locales\//.test(readFileSync(path, "utf8")))
       .map((path) => relative(ROOT, path).split("\\").join("/"));
-    expect(readers.sort()).toEqual(["server/server-line-packs.ts", "server/server-lines.ts"]);
-    // The server loads the other languages when it starts; without them every line reads in English.
-    expect(readFileSync(join(ROOT, "server/index.ts"), "utf8")).toMatch(/(?:^|;\s*)import "\.\/server-line-packs\.ts";/m);
+    expect(readers.sort()).toEqual(["server/server-lines.ts"]);
   });
 
   it("tells every module the language of a conversation's person (server/server-lines.ts)", () => {

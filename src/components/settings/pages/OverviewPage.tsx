@@ -1,8 +1,6 @@
 import { t } from "@/lib/i18n";
 import { useStoreSelector } from "@/state/store-select";
-import { useTeamPeople } from "@/state/team-people";
 import { BotSandboxRow } from "../../BotSandboxRow";
-import { TeamPeopleCard } from "../../CloudAccountSettings";
 import { CustomDomainSettings } from "../../CustomDomainSettings";
 import { DefaultBotSidebarRow } from "../../DefaultBotControls";
 import { engineReady } from "../../EngineLibrary";
@@ -16,10 +14,8 @@ import { useSettingsShell } from "../settings-shell";
 
 export function OverviewPage() {
   const { ctx, place, go } = useSettingsShell();
-  const team = useStoreSelector((state) => state.config?.team);
   const sandboxShown = useStoreSelector((state) => Boolean(state.config?.botSandbox));
   const engines = useStoreSelector((state) => state.instances.filter(engineReady).length);
-  const teamOwner = useTeamPeople()?.me?.role === "owner";
   return <>
     {place.kind === "server" && !ctx.client && !window.ogb?.updater && <SettingsGroup label={t("settings.updates.title")} block="version"><SettingsRows><ServerUpdateRow title={versionLine()} />{ctx.admin && <BotSandboxRow />}</SettingsRows></SettingsGroup>}
     {/* Where this app updates itself the Updates group is not shown; an admin still sees the bots' sandbox. */}
@@ -34,9 +30,7 @@ export function OverviewPage() {
     <SettingsGroup label={t("settings.overview.sidebar")} block="sidebar">
       <SettingsRows><PlaceLookRows /><DefaultBotSidebarRow simple /></SettingsRows>
     </SettingsGroup>
-    {ctx.cloud && team && team.cloudPage && <div data-settings-block="people-and-plan"><TeamPeopleCard team={team} admin={ctx.admin} owner={teamOwner} /></div>}
-    {/* Address: a self-hosted server's own web address, Advanced only. A Cloud's address is MausBot's to manage, so it
-        has none here (no administrator or proxy steps for a person who has no server to set up). */}
+    {/* Address: a self-hosted server's own web address, Advanced only. */}
     {place.kind === "server" && !ctx.client && <AdvancedSection anchor="address"><CustomDomainSettings /></AdvancedSection>}
   </>;
 }

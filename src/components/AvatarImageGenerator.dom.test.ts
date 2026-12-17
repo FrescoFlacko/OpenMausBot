@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => ({ config: {} as Record<string, unknown> }));
 vi.mock("@/state/store-select", async (original) => ({
@@ -16,7 +15,6 @@ const GEMINI_KEY_URL = "https://aistudio.google.com/apikey";
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  setLocale("en");
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });

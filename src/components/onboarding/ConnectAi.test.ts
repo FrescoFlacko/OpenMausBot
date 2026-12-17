@@ -3,7 +3,6 @@ import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
 import type { InstanceInfo } from "@/state/store";
 
 const f = vi.hoisted(() => ({
@@ -56,7 +55,6 @@ const otherWays = async () => {
 };
 
 beforeEach(() => {
-  setLocale("en");
   f.check = () => Promise.resolve({ ok: true });
   f.checks = [];
   f.instances = [engine("grokBuild", "grokBuild", "Grok Build", false), engine("claude", "claudeAgent", "Claude", false), engine("codex", "codex", "Codex", false)];

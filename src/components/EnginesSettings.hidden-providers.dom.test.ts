@@ -5,7 +5,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo } from "@/state/store";
-import { setLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { BUILT_IN_INSTANCE_DRIVERS } from "@/lib/built-in-instances";
 
 const server = vi.hoisted(() => ({
@@ -62,7 +62,6 @@ const codex: InstanceInfo = {
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  setLocale("en");
   server.all = [codex, kimi(true)];
   server.hidden = new Set();
   server.calls = [];
@@ -155,7 +154,6 @@ describe("Settings → AI: a provider hidden from its own card", () => {
     expect(rows().filter((id) => id === "kimi")).toEqual(["kimi"]);
     expect(hiddenRows()).toEqual([]);
   });
-
 });
 
 // Drivers whose instances carry no CLI: the server marks them API-key engines.

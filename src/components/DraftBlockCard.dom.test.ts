@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 
 const posted = vi.hoisted(() => [] as Array<{ path: string; body: unknown }>);
@@ -24,7 +23,6 @@ const block: Message = {
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  setLocale("en");
   posted.length = 0;
   composed.length = 0;
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);

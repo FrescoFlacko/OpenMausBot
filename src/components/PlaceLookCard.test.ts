@@ -28,8 +28,6 @@ async function page(start: PlaceLook | null, { answer = saved(start ?? COMPUTER)
   const workspaces = { state: vi.fn(async () => ({ local: own, name: start?.name ?? "This computer" })), look: vi.fn(async () => start), color: vi.fn(async (swatch: string | null) => answer(swatch)), onChanged: vi.fn((callback: () => void) => { heard.add(callback); return () => { heard.delete(callback); }; }) };
   // This computer's own page has its phone link (the place-name source reads it), a Cloud's page does not.
   Object.assign(window, { ogb: { app: { version: "0.1.131", ownPage: own }, workspaces, ...(own ? { companion: {} } : {}) } });
-  const { setLocale } = await import("@/lib/i18n");
-  setLocale("en");
   const { PlaceLookCard } = await import("./PlaceLookCard");
   const { PlaceTint } = await import("./PlaceTint");
   root = createRoot(host);

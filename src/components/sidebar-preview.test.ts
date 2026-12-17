@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Bot, Group, Message } from "@/state/store";
-import { botPreview, groupPreview, lastLine, lastPreviewable, serverCardText, waitingHandoffPreview, waitingPreview } from "./sidebar-preview";
+import { botPreview, groupPreview, lastLine, lastPreviewable, waitingHandoffPreview, waitingPreview } from "./sidebar-preview";
 import { NEEDS_YOU_WINDOW_MS } from "../../shared/today";
-import { setLocale } from "@/lib/i18n";
 import { WAIT_MESSAGES, waitSourceRefusal } from "../../server/routes/waits";
 
 let at = 0;
@@ -119,25 +118,6 @@ describe("sidebar previews", () => {
   it("skips screen frames in a group chat's preview too", () => {
     const group = { id: "g", name: "Room", messages: [message({ text: "Done.", from: { botId: "ada", name: "Ada", color: "green" } }), screen()] } as unknown as Group;
     expect(groupPreview(group, [bot], [], false)).toBe("Ada: Done.");
-  });
-});
-
-describe("a server card in the sidebar", () => {
-  const card = {
-    kind: "widget", text: "**Your brief** · Thursday, October 22",
-    widget: { v: 1, root: { type: "Card", id: "root", title: "Your brief", caption: "Thursday, October 22",
-      i18n: { title: { key: "brief.card.title" }, caption: { key: "brief.card.date", params: { date: { at: Date.UTC(2026, 9, 22, 12), style: "longDate", zone: "UTC" } } } }, children: [] } },
-  } as unknown as Message;
-
-  it("previews in the reader's language, and as written in English or for a bot's card", () => {
-    expect(serverCardText({ ...card, serverCard: true } as Message)).toBeUndefined();
-    setLocale("pt-br");
-    try {
-      expect(serverCardText({ ...card, serverCard: true } as Message)).toBe("**Seu resumo** · quinta-feira, 22 de outubro");
-      expect(serverCardText(card)).toBeUndefined();
-    } finally {
-      setLocale("en");
-    }
   });
 });
 

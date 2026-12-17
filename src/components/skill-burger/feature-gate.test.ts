@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { skillBurgerEnabled, threadTabsEnabled } from "@/lib/feature-flags";
 
 const fixture = vi.hoisted(() => ({ config: {} as Record<string, unknown>, items: [] as Array<{ key: string }> }));
@@ -14,7 +13,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 vi.mock("@/lib/cloud-files", () => ({ useCloudFilesReady: () => false }));
 vi.mock("../SidebarFooterNav", () => ({ useAutomationsNeedYou: () => false }));
-vi.mock("../CloudRoomCard", () => ({ CloudRoomCard: () => null }));
 vi.mock("../CloudUsageMeter", () => ({ CloudUsageCard: () => null }));
 vi.mock("../UpdateIndicator", () => ({ UpdateIndicator: () => null }));
 vi.mock("../SidebarPopoverMenu", () => ({ SidebarPopoverMenu: ({ items }: { items: Array<{ key: string }> }) => { fixture.items = items; return null; } }));
@@ -24,7 +22,6 @@ const { SidebarPhoneBar } = await import("../SidebarPhoneBar");
 beforeEach(() => {
   fixture.config = {};
   fixture.items = [];
-  setLocale("en");
 });
 afterEach(() => vi.unstubAllGlobals());
 

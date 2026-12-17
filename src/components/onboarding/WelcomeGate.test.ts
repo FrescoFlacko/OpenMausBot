@@ -2,7 +2,6 @@ import { createElement, isValidElement, type EffectCallback, type ReactElement, 
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_ONBOARDING, LOCAL_VIEWER, WELCOME_VERSION, type WelcomeViewer } from "@/lib/onboarding";
-import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[] }));
 vi.mock("react", async (original) => ({
@@ -68,7 +67,6 @@ beforeEach(() => {
   vi.stubGlobal("window", {});
   vi.stubGlobal("localStorage", storage());
   vi.stubGlobal("fetch", vi.fn());
-  setLocale("en");
 });
 afterEach(() => {
   vi.unstubAllGlobals();

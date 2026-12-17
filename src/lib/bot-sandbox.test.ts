@@ -1,11 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { botSandboxLines, sandboxInstallCommand } from "./bot-sandbox";
-import { setLocale } from "./i18n";
 
 describe("the bots' sandbox row", () => {
-  beforeEach(() => setLocale("en"));
-
   it("says on, with what it does not separate, the self-check once it ran, and a failed must-pass check as a danger", () => {
     expect(botSandboxLines({ state: "on", reason: null, required: true, checks: null }, "maus.example.com")).toEqual({
       value: "On", tone: "ok",

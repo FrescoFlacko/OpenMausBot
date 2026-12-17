@@ -3,7 +3,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CloudCopyState, CloudSendNotice, CloudSendPageBridge } from "../../shared/runtime/cloud-send.d.mts";
-import { setLocale } from "@/lib/i18n";
 import { CloudSendStrip } from "./CloudSendStrip";
 import { CloudCopySettings } from "./CopyToMyCloud";
 
@@ -24,7 +23,6 @@ const settings = async (state: CloudCopyState) => { page.copyState.mockResolvedV
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  setLocale("en");
   listeners = [];
   window.ogb = { cloudSendPage: page } as never;
   for (const fn of Object.values(page)) fn.mockClear();

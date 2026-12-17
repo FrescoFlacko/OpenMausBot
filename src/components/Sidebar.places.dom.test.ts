@@ -24,7 +24,6 @@ vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true }));
 
 const { Sidebar } = await import("./Sidebar");
 const { BotEditorStore, initialState } = await import("@/state/store");
-const { setLocale } = await import("@/lib/i18n");
 const { resetPlacesTogetherForTest } = await import("@/lib/places-together");
 const { resetPlaceRowsForTest } = await import("@/lib/place-rows");
 const { resetPlaceListForTest } = await import("@/lib/place-list");
@@ -101,7 +100,6 @@ beforeEach(() => {
   dispatch.mockReset();
   for (const fn of Object.values(page)) fn.mockClear();
   localStorage.clear(); sessionStorage.clear();
-  setLocale("en");
   mode.advanced = false;
   host = document.createElement("div");
   document.body.append(host);
@@ -261,12 +259,9 @@ describe("all places", () => {
     expect(page.open).not.toHaveBeenCalled();
   });
 
-  it("offers a place's own menu where its circle has one, and a way to add a place at the end", async () => {
+  it("offers a way to add a place at the end", async () => {
     await shows(said([computer, cloud(), mini()]));
-    expect(q(`[data-place-header="${MINI}"] [data-place-menu-button]`)).not.toBeNull();
-    expect(q('[data-place-header="cloud"] [data-place-menu-button]')).toBeNull();
-    await click(q(`[data-place-header="${MINI}"] [data-place-menu-button]`));
-    expect(q(`[data-place-menu="${MINI}"] [data-rail-menu="mini"]`)).not.toBeNull();
+    expect(q("[data-place-menu-button]")).toBeNull();
     await click(q("[data-place-add]"));
     expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "devices" });
     expect(host.lastElementChild?.querySelector("[data-place-add]")?.textContent).toContain("Add a computer or server");

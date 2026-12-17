@@ -3,8 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { appVersion } from "@/lib/app-links";
-import { setLocale } from "@/lib/i18n";
-import { AboutDialog, aboutVersionLines } from "./AboutDialog";
+import { AboutDialog } from "./AboutDialog";
 
 function about(page: object): string {
   vi.stubGlobal("window", page);
@@ -13,7 +12,6 @@ function about(page: object): string {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  setLocale("en");
 });
 
 describe("About", () => {
@@ -39,18 +37,5 @@ describe("About", () => {
     const html = about({ ogb: { platform: "darwin" }, location: { host: "bots.example.test" } });
     expect(html).toContain(`>Version ${appVersion()} · macOS</p>`);
     expect(html).not.toContain("Connected to");
-  });
-
-  it("names the server as it was saved, in the person's language", () => {
-    const app = { version: "0.1.127", ownPage: false };
-    expect(aboutVersionLines({ app, bundle: "0.1.116", platform: "macOS", server: "Office Mac" })).toEqual([
-      "Version 0.1.127 · macOS",
-      "Connected to Office Mac · version 0.1.116",
-    ]);
-    setLocale("de");
-    expect(aboutVersionLines({ app, bundle: "0.1.116", platform: "macOS", server: "Office Mac" })).toEqual([
-      "Version 0.1.127 · macOS",
-      "Verbunden mit Office Mac · Version 0.1.116",
-    ]);
   });
 });

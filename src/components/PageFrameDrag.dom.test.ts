@@ -9,7 +9,6 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { HomeBridge, HomeView } from "../../shared/runtime/home-window.d.mts";
-import { setLocale } from "@/lib/i18n";
 
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -64,7 +63,6 @@ function homeBridge(view: HomeView): HomeBridge {
 }
 
 beforeEach(() => {
-  setLocale("en");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }));
   Object.assign(window, { ogb: { rail: { drawsFrame: vi.fn(async () => {}), tabs: vi.fn(async () => {}) },
     workspaces: { places: vi.fn(async () => ({ places: [], add: { cloud: false, link: false, address: false }, beside: true, tabs: true })), onChanged: vi.fn(() => () => {}),

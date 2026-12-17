@@ -3,7 +3,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ServerStatus } from "../../shared/runtime/server-status.d.mts";
-import { setLocale } from "@/lib/i18n";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 const { ServerList, updateCommand } = await import("./ServerList");
@@ -30,7 +29,6 @@ const buttonIn = (element: Element, label: string) => [...element.querySelectorA
 const click = async (element: Element | null | undefined) => { expect(element).toBeTruthy(); await act(async () => { (element as HTMLElement).click(); await Promise.resolve(); }); };
 
 beforeEach(() => {
-  setLocale("en");
   vi.clearAllMocks();
   statuses = [
     { id: "vps", state: "connected", since: 0, version: "0.1.140", behind: true, install: "docker" },

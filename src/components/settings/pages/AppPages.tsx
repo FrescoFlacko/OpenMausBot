@@ -8,10 +8,9 @@ import { AboutDialog } from "../../AboutDialog";
 import { DailyCheckinRow, OffTheGridRow, UsageDataRow } from "../../PrivacyRows";
 import { ChatTextSizeRow, ChatWidthRow, FontRow, SidebarToolsLayoutRow, UsageIndicatorRow } from "../../AppearanceSelectRows";
 import {
-  ColorUserBubblesRow, FollowUpRow, LanguageRow, PinnedCirclesRow, ReplayTourRow, SendKeyRow, ShowThreadsRow,
+  ColorUserBubblesRow, FollowUpRow, PinnedCirclesRow, ReplayTourRow, SendKeyRow, ShowThreadsRow,
   ToolCallsRow, UniversalPinsRow, UpdatesRow, AutoUpdatesRow,
 } from "../../AppSettingsRows";
-import { ChromeRailRow } from "../../ChromeRailToggle";
 import { ConnectedWorkspacesSettings } from "../../ConnectedWorkspacesSettings";
 import { LendComputerSwitch } from "../../LendComputerSwitch";
 import { CustomThemesSettings } from "../../CustomThemesSettings";
@@ -53,11 +52,10 @@ export function AppPage() {
         </SettingsRows>
       </SettingsGroup>
     )}
-    {/* Simple keeps language and notifications here, since General is an Advanced page. */}
+    {/* Simple keeps notifications here, since General is an Advanced page. */}
     {!ctx.advanced && (
-      <SettingsGroup label={t("settings.app.languageNotifications")} block="typing">
+      <SettingsGroup label={t("notifications.title")} block="typing">
         <SettingsRows selectWidth={208}>
-          <LanguageRow simple />
           <NotificationRows simple />
         </SettingsRows>
       </SettingsGroup>
@@ -127,7 +125,6 @@ export function GeneralPage() {
   return <>
     <AdvancedPagePart anchor="typing"><SettingsGroup label={t("settings.simple.group.typing")} block="typing">
       <SettingsRows selectWidth={208}>
-        <LanguageRow simple />
         <SendKeyRow simple />
         <FollowUpRow simple />
       </SettingsRows>
@@ -186,7 +183,6 @@ export function AppearancePage() {
     {/* The window's layout controls are Advanced. */}
     <AdvancedSection anchor="appearance"><SettingsGroup label={t("settings.appearance.layout")} block="appearance">
       <SettingsRows>
-        <ChromeRailRow />
         <WindowFrameRow />
         <ShowThreadsRow />
         <SidebarToolsLayoutRow />

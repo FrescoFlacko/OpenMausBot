@@ -3,7 +3,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { AccountsSheet } from "./AccountMenu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,7 +16,7 @@ async function mount(view: { active: { id: string; email: string } | null; accou
   await act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); });
 }
 
-beforeEach(() => { setLocale("en"); host = document.createElement("div"); document.body.append(host); });
+beforeEach(() => { host = document.createElement("div"); document.body.append(host); });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); delete (window as { ogb?: unknown }).ogb; });
 
 it("signed out, the sheet offers Sign in, which opens the email step; it is no empty pill", async () => {

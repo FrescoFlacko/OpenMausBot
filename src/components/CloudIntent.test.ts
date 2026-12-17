@@ -1,7 +1,6 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { EMPTY_ONBOARDING } from "@/lib/onboarding";
 
 const store = vi.hoisted(() => ({ state: {} as any, dispatch: vi.fn() }));
@@ -34,7 +33,6 @@ function render() {
 beforeEach(() => {
   vi.clearAllMocks();
   store.state = { instances: [], bots: [{ id: "b1", threadId: "t1" }], selectedId: "b1", config: { onboarding: { ...EMPTY_ONBOARDING } } };
-  setLocale("en");
 });
 
 it("asks with /setup in front, offers ideas, and says plainly how to skip", () => {

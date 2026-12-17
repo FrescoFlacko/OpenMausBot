@@ -2,7 +2,6 @@
 import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { DeviceNotificationsRow, ReportNotificationsRow } from "./NotificationSettingsRows";
 
 const fixture = vi.hoisted(() => ({ optedIn: true, reports: true, setFinishedNotifications: vi.fn(), setReportNotifications: vi.fn() }));
@@ -28,7 +27,6 @@ beforeEach(() => {
   fixture.optedIn = true;
   fixture.reports = true;
   permission = "granted";
-  setLocale("en");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Notification", { get permission() { return readPermission(); }, requestPermission });
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");

@@ -1,11 +1,8 @@
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { InstanceInfo } from "@/state/store";
 import { SidebarThreadRow } from "./SidebarThreadRow";
-
-setLocale("en");
 
 const claude = {
   instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", snapshot: { state: "available" },

@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { DiagnosticsRow } from "./DiagnosticsRow";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -11,7 +10,6 @@ let root: Root;
 const FOLDER = "C:\\Users\\Ash\\AppData\\Roaming\\OpenMausBot\\logs";
 
 beforeEach(() => {
-  setLocale("en");
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

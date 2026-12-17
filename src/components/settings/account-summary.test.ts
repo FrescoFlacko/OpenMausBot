@@ -2,12 +2,10 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
 import { accountLine, useAccountSummary, type AccountSummary } from "./account-summary";
 
-beforeEach(() => setLocale("en"));
 afterEach(() => vi.unstubAllGlobals());
 
 const line = (summary: Partial<AccountSummary>) =>

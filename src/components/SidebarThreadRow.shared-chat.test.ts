@@ -2,8 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
-import { localizedTaskTitle } from "@/lib/task-title";
 import { SidebarThreadRow } from "./SidebarThreadRow";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,15 +18,6 @@ const openMenu = async () => {
   return [...document.querySelectorAll("[data-thread-overlay] button")].map((button) => button.textContent);
 };
 
-it("shows a team's shared chat by its name, in the person's language", async () => {
-  setLocale("de");
-  expect(localizedTaskTitle("Shared chat")).toBe("Gemeinsamer Chat");
-  setLocale("en");
-  expect(localizedTaskTitle("Shared chat")).toBe("Shared chat");
-  await draw({ threadId: "main", title: "Shared chat", sharedChat: true });
-  expect(host.textContent).toContain("Shared chat");
-});
-
 it("offers no rename on it, by the menu or a double click", async () => {
   await draw({ threadId: "main", title: "Shared chat", sharedChat: true });
   const items = await openMenu();
@@ -44,11 +33,3 @@ it("still renames any other conversation", async () => {
   expect((await openMenu()).join(" ")).toMatch(/rename/i);
 });
 
-it("shows the bot's main thread as Main, in the person's language", async () => {
-  setLocale("de");
-  expect(localizedTaskTitle("Main")).toBe("Haupt-Thread");
-  setLocale("en");
-  await draw({ threadId: "main", title: "Main" });
-  expect(host.textContent).toContain("Main");
-  expect((await openMenu()).join(" ")).toMatch(/rename/i);
-});

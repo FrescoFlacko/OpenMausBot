@@ -5,7 +5,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "@/state/store";
 import { BotContextMenu } from "./Sidebar";
-import { setLocale } from "@/lib/i18n";
 
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
@@ -39,19 +38,14 @@ const response = (threadId: string) => {
 
 beforeEach(() => {
   mode.advanced = true;
-  setLocale("en"); document.documentElement.dataset.reducedMotion = "true";
+  document.documentElement.dataset.reducedMotion = "true";
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   state = { ...initialState, bots: [structuredClone(bot)], selectedId: "another-bot" };
   menu = { botId: bot.id, x: 50, y: 50 }; onClose.mockReset();
 });
-afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); delete window.ogb; setLocale("en"); });
+afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); delete window.ogb; });
 
 describe("bot menu bulk reads", () => {
-  it("remains available with the full thread tree hidden, including Portuguese copy", () => {
-    setLocale("pt-br"); draw();
-    expect(button("Marcar todas as conversas como lidas").disabled).toBe(false);
-  });
-
   it("disables the action when there is no unread conversation", () => {
     state.bots[0]!.tasks!.forEach((task) => { task.unread = false; }); draw();
     expect(button().disabled).toBe(true);

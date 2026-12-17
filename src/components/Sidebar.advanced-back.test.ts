@@ -24,8 +24,8 @@ settleInterfaceMode();
 const { readAdvancedMode, setAdvancedMode } = await import("@/lib/interface-mode");
 const { Sidebar } = await import("./Sidebar");
 const { BotEditorStore, initialState } = await import("@/state/store");
-const { setLocale, t } = await import("@/lib/i18n");
 
+const { t } = await import("@/lib/i18n");
 const thread = (threadId: string, title: string, projectId?: string): Task =>
   ({ threadId, title, createdAt: 1, busy: false, activity: "idle", modelSelection: { instanceId: "test", model: "m" }, approvalMode: "ask", projectId });
 const atlas: Bot = {
@@ -52,7 +52,6 @@ const folder = () => document.querySelector('[data-sidebar-folder-row="taxes"]')
 
 beforeAll(() => {
   vi.stubGlobal("fetch", () => new Promise(() => {}));
-  setLocale("en");
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);

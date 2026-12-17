@@ -3,7 +3,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DepartmentCoordination } from "../../shared/departments";
-import { setLocale } from "@/lib/i18n";
 
 type Meta = { members: Record<string, never[]>; coordination: DepartmentCoordination; ruleFloor?: "chiefs" | "closed" };
 let state: { departmentMeta: Meta; sections: string[]; bots: Array<{ id: string; section?: string }> };
@@ -47,7 +46,6 @@ async function open(coordination: DepartmentCoordination, ruleFloor?: "chiefs" |
 }
 
 beforeEach(() => {
-  setLocale("en");
   admin = true;
   save.mockReset().mockImplementation(async (coordination: DepartmentCoordination) => ({ coordination, departmentMeta: { members: {}, coordination } }));
   dispatch.mockClear();

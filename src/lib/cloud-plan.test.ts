@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { CloudAccountState, CloudPlanSnapshot } from "../../shared/runtime/cloud-account.d.mts";
 import type { CloudCredit, CloudOffer, CloudOfferPlan, CloudTeam, CloudTrial } from "../../shared/runtime/cloud-home.d.mts";
 import { buyOfferAllowed, cardRows, cloudAddView, cloudCreditLine, cloudIntroView, cloudNoticeKind, cloudPlanLine, cloudPlanView, cloudTrialNotice, cloudTrialView,
   dueToday, moneyBackLine, moneyBackShort, offerPlan, offerTrialDays, planCardRows, planCards, sameTerms, sharedTrialDays, trialTimeline, usd,
   type CloudSignInPhase } from "./cloud-plan";
-import { setLocale } from "./i18n";
 
 const DAY = 86_400_000;
 const ENDS = new Date(2026, 9, 15, 12).getTime();
@@ -12,8 +11,6 @@ const trial = (state: CloudTrial["state"], extra: Partial<CloudTrial> = {}): Clo
   ({ state, tier: "pro", endsAt: ENDS, amount: 4900, chargeAt: null, holdUntil: null, deleteAt: null, keep: "none", ...extra });
 const credit: CloudCredit = { grantedUsd: 5, remainingUsd: 3.2, state: "active" };
 
-beforeEach(() => setLocale("en"));
-afterEach(() => setLocale("en"));
 
 describe("a free trial, in one message and at most one next step per state", () => {
   it("active: when it ends, what is charged and when, how to cancel, and nothing to do", () => {
@@ -112,7 +109,6 @@ describe("the plan line and the credit", () => {
     expect(cloudPlanLine(cloudPlanView({ status: "reauth-required", message: "expired", lastPlan: { tier: "personal", active: true } }))).toBe("Personal plan");
     expect(cloudTrialView(trial("active", { tier: "personal", amount: 2900 })).body).toContain("Then Personal is $29/month plus tax");
   });
-
 });
 
 
@@ -224,28 +220,7 @@ describe("what is for sale, as the Admin says", () => {
     expect(pro, "a plan with its own words keeps them").toBe("Your bots keep working 24/7, even when your laptop is closed.");
   });
 
-  it("says a 1-day trial in the singular, in English and every language, and leaves other lengths as they read", () => {
-    const allowances = { cpus: 8, cpuKind: "shared" as const, memoryMb: 8192, diskGb: 10, maxDiskGb: 100, computers: 15, computerHours: 800, voiceCharacters: 90_000, snapshotDays: 14 };
-    const terms = (trialDays: number) => planCards({ plans: [{ tier: "team", amount: 4000, trialDays, allowances }], recommended: "team" })[0]!.terms;
-    expect(terms(1)).toBe("Free for 1 day, then $40/month + tax");
-    expect(terms(3)).toBe("Free for 3 days, then $40/month + tax");
-    const badge = (trialDays: number) => cloudIntroView({ plans: [{ tier: "pro", amount: 4000, trialDays }], recommended: "pro" })!.badge;
-    expect(badge(1)).toBe("Free for 1 day");
-    expect(badge(3)).toBe("Free for 3 days");
-    setLocale("de");
-    expect(terms(1)).toBe("1 Tag kostenlos, dann $40/Monat zzgl. Steuern");
-    expect(badge(3)).toBe("3 Tage kostenlos");
-    setLocale("en");
-  });
 
-  it("speaks the reader's language, numbers included", () => {
-    setLocale("de");
-    const [card] = planCards({ plans: [{ tier: "max", amount: 9900, trialDays: 3, allowances: { cpus: 8, cpuKind: "shared", memoryMb: 8192, diskGb: 10, maxDiskGb: 100, computers: 15,
-      computerHours: 800, voiceCharacters: 90_000, snapshotDays: 14 } }], recommended: "max" });
-    expect(card!.rows.map(row => row.text)).toEqual(["Immer an, rund um die Uhr", "Cloud-Desktops: so viele, wie deine Bots brauchen", "800 Cloud-Desktop-Stunden im Monat",
-      "8 geteilte CPUs · 8 GB Arbeitsspeicher", "10 GB Speicher, wächst bis 100 GB", "Sprachantworten: etwa 1,5 Stunden Sprache im Monat", "Tägliche Backups, 14 Tage aufbewahrt"]);
-    expect([card!.action, card!.terms]).toEqual(["Kostenlos testen", "3 Tage kostenlos, dann $99/Monat zzgl. Steuern"]);
-  });
 
   it("money-back only while the Admin offers it; due today in cents", () => {
     expect(moneyBackShort(OFFER)).toBe("14-day money-back");

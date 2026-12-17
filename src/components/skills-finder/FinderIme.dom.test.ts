@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { WorkspaceSkillItem } from "../../../shared/workspace-skills";
 import { FinderCanvas } from "./FinderCanvas";
 import { FinderQuickPrompt } from "./FinderQuickPrompt";
@@ -49,7 +49,6 @@ function keyDown(target: HTMLElement, key: string, opts: { isComposing?: boolean
 
 describe("Skills Finder IME composition guards", () => {
   beforeEach(() => {
-    setLocale("en");
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);

@@ -3,7 +3,6 @@ import App from "../../src/App";
 import { setAnalyticsEnabled, setEmailGateDone } from "../../src/lib/analytics";
 import { EDGE_PINS_KEY, setEdgePin } from "../../src/lib/edge-pull";
 import { ADVANCED_MODE_KEY, setAdvancedMode } from "../../src/lib/interface-mode";
-import { languageChoice, setLanguageChoice } from "../../src/lib/language-preference";
 import { ADPLUG_CARD_NOTICE, CLOUD_OFFER_NOTICE, GROK_MOVE_NOTICE, MODELGO_CARD_NOTICE, STAR_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "../../src/lib/notices";
 import { markSimpleModePromptSeen } from "../../src/lib/simple-mode-prompt";
 import { applySkinChoice, readSkinChoice } from "../../src/lib/skins";
@@ -17,7 +16,6 @@ if (new URLSearchParams(location.search).has("ombVoiceProbe")) {
 }
 setAnalyticsEnabled(false);
 // Tests use English accessibility names from the first render, including after a reload.
-if (languageChoice() === null) setLanguageChoice("en");
 // Every launch is a new browser, so it opens in Simple mode as a new install does, unless a test chose a mode first.
 // ?onboarding=1 plays a brand-new install.
 if (localStorage.getItem(ADVANCED_MODE_KEY) == null) setAdvancedMode(false);

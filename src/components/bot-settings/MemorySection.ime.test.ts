@@ -41,7 +41,7 @@ vi.mock("@/lib/memory", async (importOriginal) => ({
   fetchMemoryDoc: (...args: unknown[]) => fixture.fetchMemoryDoc(...args),
 }));
 
-const { setLocale, t } = await import("@/lib/i18n");
+const { t } = await import("@/lib/i18n");
 const { MemorySection } = await import("./MemorySection");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,7 +82,6 @@ function setInputValue(input: HTMLInputElement, value: string): void {
 
 describe("MemorySection new-topic IME guard", () => {
   beforeEach(() => {
-    setLocale("en");
     fixture.fetchMemoryOverview.mockReset();
     fixture.fetchMemoryJournal.mockReset();
     fixture.fetchMemoryDoc.mockReset();

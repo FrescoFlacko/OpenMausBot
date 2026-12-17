@@ -3,7 +3,6 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { ChatMarkdown } from "./ChatMarkdown";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,7 +70,6 @@ it.each([
   ["**First**<br />[Second](https://example.test)", "First\nSecond", '<strong>First</strong><br><a href="https://example.test">Second</a>'],
   ["**First<br />Second**", "First\nSecond", "<strong>First<br>Second</strong>"],
 ])("copies the visible line breaks from %s without extra blank lines", async (source, copied, expectedHtml) => {
-  setLocale("en");
   const writtenItems: Record<string, Blob>[] = [];
   class FakeClipboardItem {
     constructor(data: Record<string, Blob>) {

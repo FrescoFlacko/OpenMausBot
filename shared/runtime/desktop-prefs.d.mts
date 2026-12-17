@@ -21,17 +21,6 @@ export interface DesktopAnalyticsBridge {
   /** This computer's page only. */
   set?(enabled: boolean): Promise<void>;
 }
-/** The app's language on this computer, one pick for every page its window shows; main draws its menus, tray, dialogs and
- * notifications in it too. */
-export interface DesktopLanguageBridge {
-  /** A locale code, "" to follow the system, or null until one is picked on this computer. */
-  choice(): string | null;
-  set(language: string): Promise<boolean>;
-  /** A pick made on another page of this desktop. */
-  onChange(listener: (language: string) => void): () => void;
-  /** The language this page shows, so menus, tray and dialogs never read in another one beside it. Older desktop apps lack it. */
-  shown?(language: string): void;
-}
 export interface DesktopPrefs {
   seen(): string[];
   /** One of DESKTOP_NOTICES, an announcement card's mark (`announcement:<id>`, `announcement-sponsor:<day>`), or when

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const fixture = vi.hoisted(() => ({
   admin: true as boolean | null,
   usedGb: 50,
-  room: null as null | { id: string; cause: { kind: "disk" | "memory" } },
   dispatch: (() => {}) as (action: unknown) => void,
   reads: [] as Array<{ path: string; background?: boolean }>,
   server: "env-a",
@@ -14,7 +13,6 @@ const fixture = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => fixture.dispatch }));
-vi.mock("./CloudRoomCard", () => ({ useCloudRoom: () => ({ snapshot: fixture.room ? { status: "paid", room: fixture.room } : null, bridge: undefined, teamHome: false }) }));
 vi.mock("@/state/api", () => ({
   api: async (path: string, init?: { background?: boolean }) => {
     fixture.reads.push({ path, background: init?.background });
@@ -24,7 +22,6 @@ vi.mock("@/state/api", () => ({
   },
 }));
 
-import { setLocale } from "@/lib/i18n";
 import { readStorageSeen } from "@/lib/storage-report";
 import { forgetStorageReport, rememberStorageSeen } from "@/lib/use-storage-report";
 import { StorageNotice } from "./StorageNotice";
@@ -33,10 +30,9 @@ let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  setLocale("en");
   localStorage.clear();
   forgetStorageReport();
-  Object.assign(fixture, { admin: true, usedGb: 50, room: null, reads: [], dispatch: vi.fn(), server: "env-a", gate: null });
+  Object.assign(fixture, { admin: true, usedGb: 50, reads: [], dispatch: vi.fn(), server: "env-a", gate: null });
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -164,19 +160,6 @@ describe("the sidebar's storage line", () => {
     expect(line()).not.toBeNull();
     await later(60);
     expect(line()).toBeNull();
-  });
-
-  it("keeps out of the way of the Admin's own disk card, and shows once that card was put away", async () => {
-    fixture.usedGb = 92;
-    fixture.room = { id: "offer-9", cause: { kind: "disk" } };
-    await launch();
-    expect(line()).toBeNull();
-    localStorage.setItem("openmausbot.roomCard.hidden.v1", "offer-9");
-    await relaunch();
-    expect(line()?.dataset.storageNotice).toBe("full");
-    // Amber, not red, even at 90%: the avatar's red dot sits right under this line.
-    expect(line()!.querySelector("button")!.className).toContain("text-warning");
-    expect(line()!.querySelector("button")!.className).not.toContain("text-danger");
   });
 
   it("a team member who is not an admin sends nothing and sees nothing", async () => {

@@ -2,8 +2,7 @@
 import { act, createElement, memo } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setLocale } from "@/lib/i18n";
-import { menuOptions, openSelect, pickOption, selectTrigger } from "@/testing/select";
+import { menuOptions, openSelect, pickOption } from "@/testing/select";
 import { ThreadFilterBar } from "./ThreadFilterBar";
 import type { ThreadFilter } from "./thread-filter";
 
@@ -15,7 +14,6 @@ const Bar = memo(ThreadFilterBar);
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
-  setLocale("en");
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -23,7 +21,6 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
-  setLocale("en");
 });
 
 describe("ThreadFilterBar", () => {
@@ -40,17 +37,5 @@ describe("ThreadFilterBar", () => {
     expect(changes.at(-1)?.owner?.key).toBe("bot:a");
     await pickOption(host.querySelector("[data-inbox-filter-owner]")!, "");
     expect(changes.at(-1)?.owner).toBeUndefined();
-  });
-
-  it("follows a change of language", async () => {
-    const filter = {};
-    const onChange = () => {};
-    await act(async () => { root.render(createElement(Bar, { owners, filter, onChange })); });
-    const status = () => selectTrigger(host.querySelector("[data-inbox-filter-status]"))!;
-    expect(status().textContent).toBe("Any status");
-    await act(async () => { setLocale("pt-BR"); });
-    expect(status().textContent).toBe("Qualquer status");
-    expect(selectTrigger(host.querySelector("[data-inbox-filter-owner]"))!.getAttribute("aria-label")).toBe("Bot ou sala");
-    expect(selectTrigger(host.querySelector("[data-inbox-filter-owner]"))!.textContent).toBe("Todos os bots e salas");
   });
 });

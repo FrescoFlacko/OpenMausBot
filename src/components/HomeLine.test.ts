@@ -3,7 +3,6 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { HOME_LINE_NOTICE, homeLineShown, homeLineStage, localDay } from "@/lib/notices";
 import { HomeLine, homeLineText } from "./HomeLine";
 
@@ -24,7 +23,7 @@ const mount = async (line: ReturnType<typeof vi.fn>, remote = false, state: Reco
   await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-beforeEach(() => { setLocale("en"); ais.config = { onboarding: { hintsSeen: [] } }; ais.saved.length = 0; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { ais.config = { onboarding: { hintsSeen: [] } }; ais.saved.length = 0; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); delete window.ogb; });
 
 it("says the one line main has for the next page, in plain words, and nothing when there is none", async () => {
@@ -87,17 +86,6 @@ it("a team's line never offers it", async () => {
   await mount(vi.fn().mockResolvedValue({ kind: "left", name: "Acme" }));
   await vi.waitFor(() => expect(host.querySelector("[data-home-line='left']")).not.toBeNull());
   expect(host.querySelector("[data-home-line-ai]")).toBeNull();
-});
-
-it("in This computer's own place, the line says it is separate from My Cloud, where the bots from before are, and where an older copy comes in", async () => {
-  ais.instances = [{ ready: false, instanceId: "claude", driver: "claudeCode" }];
-  await mount(vi.fn().mockResolvedValue({ kind: "profile" }));
-  window.ogb = { ...window.ogb, platform: "darwin" } as unknown as typeof window.ogb;
-  await vi.waitFor(() => expect(host.querySelector("[data-home-line='profile']")).not.toBeNull());
-  expect(homeLineText({ kind: "profile" })).toBe("This computer starts fresh, separate from My Cloud. The bots you had here are on My Cloud; to bring in an older copy, import its backup in Settings → Import & export.");
-  expect(host.querySelector("[data-home-line-ai]")?.textContent, "a fresh place offers connecting an AI while none is ready").toBe("Connect an AI");
-  setLocale("pt-br");
-  expect(homeLineText({ kind: "profile" })).toMatch(/^Este computador começa do zero/);
 });
 
 it("in a workspace added from ＋, the line names it and says it is separate, with its own bots, chats and files", () => {

@@ -1,7 +1,6 @@
 import { groupDisplayName } from "@/lib/group-name";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { t } from "@/lib/i18n";
-import { useActiveLocale } from "@/lib/use-active-locale";
+import { activeLocale, t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { Square } from "lucide-react";
 import {
@@ -335,7 +334,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
     (s) => ({ hasForkPanel: Boolean(s.forkPanel), error: s.error, notice: s.notice, config: s.config }),
     sameFields,
   );
-  const locale = useActiveLocale();
+  const locale = activeLocale();
   const members = useStoreSelector(
     (state) => group.memberIds.map((id) => state.bots.find((b) => b.id === id)).filter((b): b is Bot => Boolean(b)),
     sameItems,

@@ -4,7 +4,6 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerFrame } from "../../shared/wire";
-import { setLocale } from "@/lib/i18n";
 import type { LiveFrameListener } from "@/lib/live-events";
 import { newChatBot } from "@/state/new-chat";
 import type { Bot, Message } from "@/state/store";
@@ -64,7 +63,6 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  setLocale("en");
   fixture.dispatch.mockClear();
   fixture.listeners.clear();
   fixture.load.mockReset();

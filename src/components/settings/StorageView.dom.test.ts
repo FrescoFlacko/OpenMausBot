@@ -3,7 +3,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
 import type { StorageAnswer } from "@/lib/storage-report";
 import { GB, storageReport } from "@/lib/storage-report-fixture";
 import { StorageView, type StorageViewProps } from "./StorageView";
@@ -13,7 +12,6 @@ const NAMES: Record<string, string> = { chief: "Chief" };
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  setLocale("en");
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);

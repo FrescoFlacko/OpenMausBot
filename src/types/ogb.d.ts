@@ -179,7 +179,6 @@ const __APP_VERSION__: string;
       /** This computer's own page only: the account's full name, for a first run's profile (system-name.mjs). */
       desktopProfile?: { systemName(): Promise<string | null> };
       desktopAnalytics?: import("../../shared/runtime/desktop-prefs.d.mts").DesktopAnalyticsBridge;
-      desktopLanguage?: import("../../shared/runtime/desktop-prefs.d.mts").DesktopLanguageBridge;
       /** This computer's page and My Cloud's own page: the one-time "Get MausBot updates?" answer. */
       updatesConsent?: import("../../shared/runtime/updates-consent.d.mts").UpdatesConsentBridge;
       companyBackups?: {

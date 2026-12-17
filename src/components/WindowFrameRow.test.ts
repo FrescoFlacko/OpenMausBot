@@ -9,7 +9,6 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   useDesktopCapabilities: () => ({ capabilities: { host: { platform: fixture.platform } }, ready: true }),
 }));
 
-import { setLocale } from "@/lib/i18n";
 import { WindowFrameRow } from "./WindowFrameRow";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,7 +18,6 @@ const set = vi.fn(async (on: boolean) => { saved = { on, restart: fixture.platfo
 const relaunch = vi.fn(async () => true);
 
 beforeEach(() => {
-  setLocale("en");
   fixture.platform = "darwin";
   saved = { on: true, restart: false };
   set.mockClear(); relaunch.mockClear();

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setLocale } from "./i18n";
 import { layPlaceGroup } from "./one-list";
 import { forgetPlaceFilter, listedPlaces, placeHealth, placeName, placesListed, resetPlaceListForTest } from "./place-list";
 import type { OwnPlace, PlacesTogetherState } from "./places-together";
@@ -9,7 +8,7 @@ const place = (key: string, over: Partial<OwnPlace> = {}): OwnPlace => ({ key: k
   name: key.startsWith("s") ? "Mac mini" : null, environmentId: null, state: "ready", lastSeenAt: null, bots: [], sections: [], newBot: true, ...(key === "computer" ? { here: true as const } : {}), ...over });
 const said = (places?: OwnPlace[], over: Partial<PlacesTogetherState> = {}): PlacesTogetherState => ({ v: 1, available: true, on: true, here: "computer", other: null, ...(places ? { places } : {}), ...over });
 
-beforeEach(() => { setLocale("en"); sessionStorage.clear(); resetPlaceListForTest(); });
+beforeEach(() => { sessionStorage.clear(); resetPlaceListForTest(); });
 afterEach(() => resetPlaceListForTest());
 
 describe("the places the sidebar lists", () => {

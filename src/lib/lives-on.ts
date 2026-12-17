@@ -88,17 +88,14 @@ export function livingPlaces({ page, saved, status = [], together }: { page: Pag
 /** A place that can't be reached now: a move to it can't start either. A server on an older release still takes one. */
 export const unreachable = (place: LivingPlace): boolean => place.block !== undefined && place.block !== "old";
 
-export type BotMove = { kind: "to-cloud" } | { kind: "home"; place: LivingPlace };
+export type BotMove = { kind: "home"; place: LivingPlace };
 
-/** The moves that exist today for one bot of this page: Move to My Cloud for this bot alone (`toCloud`: main says it can
- * move now), and Make … my home for each server main offers it for, which moves every bot of this computer. Nothing
- * moves one bot back to this computer, or off a server. */
-export function botMoves({ places, toCloud, offers }: { places: readonly LivingPlace[]; toCloud: boolean; offers: readonly string[] }): BotMove[] {
+/** The moves that exist today for one bot of this page: Make … my home for each server main offers it for, which moves
+ * every bot of this computer. Nothing moves one bot back to this computer, or off a server. */
+export function botMoves({ places, offers }: { places: readonly LivingPlace[]; offers: readonly string[] }): BotMove[] {
   const here = places.find((place) => place.here);
   if (here?.kind !== "this-computer" || places.length < 2) return [];
-  const moves: BotMove[] = toCloud && places.some((place) => place.kind === "my-cloud") ? [{ kind: "to-cloud" }] : [];
-  for (const place of places) if (place.kind === "own-server" && offers.includes(place.key)) moves.push({ kind: "home", place });
-  return moves;
+  return places.filter((place) => place.kind === "own-server" && offers.includes(place.key)).map((place) => ({ kind: "home", place }));
 }
 
 /** The place a bot of this page lives in: My Cloud once it moved there, else the page's own. */

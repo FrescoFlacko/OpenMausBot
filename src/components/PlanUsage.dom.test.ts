@@ -3,8 +3,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
-
 const calls: Array<{ path: string; background: boolean }> = [];
 let used = 32;
 let failing = false;
@@ -56,7 +54,6 @@ const refreshButton = () => host.querySelector<HTMLButtonElement>('button[aria-l
 
 beforeEach(() => {
   vi.useFakeTimers();
-  setLocale("en");
   calls.length = 0;
   used = 32;
   failing = false;

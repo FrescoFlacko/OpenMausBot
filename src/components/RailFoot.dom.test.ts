@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { RailFoot } from "./RailFoot";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -13,7 +12,6 @@ afterEach(() => {
 });
 
 it("the rail's own page draws its foot once the page beside can open what it asks for, and asks only by name", async () => {
-  setLocale("en");
   // The rail's page has no server session of its own to read here: whatever it asks the server, the answer is no.
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "no" }), { status: 401, headers: { "content-type": "application/json" } })));
   let tell: (unread: boolean | null) => void = () => {};

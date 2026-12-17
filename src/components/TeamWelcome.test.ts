@@ -3,7 +3,6 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 
 const fixture = vi.hoisted(() => ({ state: {} as any, dispatch: vi.fn(), api: vi.fn(), people: null as any }));
@@ -37,7 +36,6 @@ let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   const stored = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value); }, removeItem: (key: string) => { stored.delete(key); } });
-  setLocale("en");
   resetTeamWelcome();
   fixture.dispatch.mockReset(); fixture.api.mockReset().mockResolvedValue({});
   fixture.state = { bots, groups: [], config: { team: ACME } };

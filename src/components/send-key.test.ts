@@ -45,7 +45,6 @@ const { GuidedTour } = await import("./onboarding/GuidedTour");
 const { setSendKey } = await import("@/lib/send-key");
 const { setFollowUpDefault } = await import("@/lib/follow-up");
 const { setPendingIntent } = await import("@/lib/cloud-intent");
-const { setLocale } = await import("@/lib/i18n");
 const { api } = await import("@/state/store");
 const { addCitationToDraft, changeDraftAttachmentPending, keepsReadingPlace } = await import("@/lib/drafts");
 const { uploadDraftImage } = await import("@/lib/composer-uploads");
@@ -272,18 +271,6 @@ describe("the send key in hints", () => {
     expect(textarea().placeholder).toBe("Pepper is working. Ctrl+Enter sends this into the running turn");
     render(createElement(Composer, { group: { ...room, busyBotId: "bot" }, members: [{ ...bot, modelSelection: { instanceId: "none", model: "x" } }] }));
     expect(textarea().placeholder).toBe("Pepper is working. Ctrl+Enter queues your message");
-  });
-
-  it("names the key in Japanese hints too", () => {
-    fixture.instances = [{ instanceId: "test", driverKind: "codex", displayName: "Test", capabilities: { queueing: true } } as unknown as InstanceInfo];
-    setSendKey("mod-enter");
-    setLocale("ja");
-    try {
-      render(createElement(Composer, { bot: { ...bot, busy: true, tasks: [{ ...bot.tasks![0]!, busy: true }] } }));
-      expect(textarea().placeholder).toBe("Pepper が作業中です — Ctrl+Enter で実行中のターンに送ります");
-    } finally {
-      setLocale("en");
-    }
   });
 
   it.each([

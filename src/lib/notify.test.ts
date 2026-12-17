@@ -7,7 +7,6 @@ vi.mock("./notification-preferences", () => ({
   reportNotificationsEnabled: () => sounds.reports,
 }));
 
-import { setLocale } from "./i18n";
 import {
   buildNotificationOptions,
   requestNotificationPermission,
@@ -269,15 +268,3 @@ describe("buildNotificationOptions", () => {
   });
 });
 
-describe("notification titles", () => {
-  afterEach(() => setLocale("en"));
-
-  it.each(["en", "pt-br"] as const)("displays the server's title unchanged with client language %s", (language) => {
-    const { notices } = installNotification("granted");
-    setLocale(language);
-    for (const title of ["Maus em Launch tem uma pergunta", "Maus in Launch has a question", "Maus in Launch hat eine Frage"]) {
-      showNotification({ ...frame, kind: "question", groupId: "g1", title }, vi.fn());
-      expect(notices.at(-1)?.title).toBe(title);
-    }
-  });
-});

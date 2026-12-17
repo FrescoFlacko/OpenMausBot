@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { citationAttachment, createCitationTextSelector } from "../../src/lib/citations.ts";
 import { composeMessage, pasteAttachment } from "../../src/lib/composer-attachments.ts";
-import "../server-line-packs.ts";
 import type { DevsReportPayload } from "../devs-report.ts";
 import type { ReportStatusAnswer, ReportStatusQuestion, SendOutcome } from "../devs-report-send.ts";
 import { personKey } from "../person-key.ts";
@@ -386,13 +385,6 @@ describe("with \"Share usage data and fetch website icons\" off", () => {
     fx.stop();
   });
 
-  it("says it in the reporter's language", () => {
-    const fx = fixture({ allowed: () => false, lineLanguage: () => "pt-br" });
-    fx.person("scout-main", "@devs nada funciona", { sender: { name: "Ana", id: "ana" } });
-    expect(fx.store.activePath("scout-main").at(-1)!.text).toContain("O feedback do @devs está desligado");
-    fx.stop();
-  });
-
   it("turned off later, drops what waits to go unsent with the same line, and asks the team nothing until it is on again", async () => {
     let on = true;
     const fx = fixture({ allowed: () => on, outcomes: [{ ok: false, retry: true, why: "offline" }], answer: () => ({ reports: [], notify: true }) });
@@ -424,54 +416,6 @@ describe("with \"Share usage data and fetch website icons\" off", () => {
     on = true;
     await fx.settle();
     expect(fx.asked).toHaveLength(1);
-    fx.stop();
-  });
-});
-
-describe("what the person is told, in their language", () => {
-  it("writes the reporter's receipt in Portuguese without client translation metadata", async () => {
-    const fx = fixture({ profileEmail: "ada@example.com", lineLanguage: () => "pt-br" });
-    fx.person("scout-main", "@devs o botão travou");
-    fx.advance(NO_ANSWER_MS);
-    await fx.settle();
-    expect(fx.notices("scout-main")).toEqual(["notice: Enviado à equipe do MausBot (relatório report-1). Milind e Omkar recebem por e-mail e vão responder para ada@example.com."]);
-    expect(fx.store.activePath("scout-main").at(-1)?.tool?.nameCode).toBeUndefined();
-    fx.stop();
-  });
-
-  const german = (person?: string) => (person === "p-ada" ? "de" : undefined);
-  const ada = { sender: { name: "Ada", id: "p-ada" } };
-
-  it("the line the bot passes on is German, and so is the system line when the bot does not pass it on", async () => {
-    const fx = fixture({ profileEmail: "ada@example.com", lineLanguage: german });
-    fx.person("scout-main", "@devs die Bilder laden nicht", ada);
-    fx.busy.add("scout-main");
-    fx.reports.note("scout-main", true);
-    const answer = await fx.call("scout", "scout-main", { went_wrong: "Bilder laden nicht" });
-    const line = "An das MausBot-Team gesendet (Bericht report-1). Milind und Omkar bekommen ihn per E-Mail und antworten dir an ada@example.com.";
-    expect(answer.body.text).toBe(`Sent. Tell the person this line in your reply, word for word: "${line}"`);
-    fx.bot("scout-main", "Ich schaue mir das an.", { turnId: "t1", turnSucceeded: true });
-    fx.busy.delete("scout-main");
-    await fx.settle();
-    expect(fx.notices("scout-main")).toEqual([`notice: ${line}`]);
-    fx.stop();
-  });
-
-  it("a report that waits is explained in German, not twice when the bot passed it on, and its later send is told in German", async () => {
-    const fx = fixture({ outcomes: [{ ok: false, retry: true, why: "offline" }], lineLanguage: german });
-    fx.person("scout-main", "@devs offline", ada);
-    fx.busy.add("scout-main");
-    fx.reports.note("scout-main", true);
-    const answer = await fx.call("scout", "scout-main", { went_wrong: "offline" });
-    const waiting = "Noch nicht gesendet: der Server des MausBot-Teams war nicht erreichbar. Der Bericht ist gespeichert und wird so bald wie möglich von selbst gesendet, du musst ihn also nicht noch einmal senden.";
-    expect(answer.body.text).toBe(`Not sent. Tell the person this line in your reply, word for word: "${waiting}"`);
-    fx.bot("scout-main", waiting, { turnId: "t1", turnSucceeded: true });
-    fx.busy.delete("scout-main");
-    await fx.settle();
-    expect(fx.notices("scout-main")).toEqual([]);
-    fx.advance(RETRY_MS[0]);
-    await fx.settle();
-    expect(fx.notices("scout-main")).toEqual(["notice: An das MausBot-Team gesendet (Bericht report-2), nachdem ein früherer Versuch nicht geklappt hat. Milind und Omkar bekommen ihn per E-Mail."]);
     fx.stop();
   });
 });

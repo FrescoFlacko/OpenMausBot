@@ -8,7 +8,6 @@ import { shortPath } from "@/lib/short-path";
 import { isPlaceId } from "@/lib/place-chat";
 import { ApiError, type Bot } from "@/state/store";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
-import { failureText, refusalText } from "../FilesView";
 import { useWorkingFolder } from "../bot-settings/AccessSection";
 import { useBotEditor } from "../bot-settings/BotEditorContext";
 import { OrgSkillsCard } from "../bot-settings/OrgSkillsCard";
@@ -25,7 +24,7 @@ import { useTeamMemoryEntries } from "../conversation-share/conversation-share";
 import type { SettingPopupId, SimplePageId } from "./page-registry";
 import { buttonCls, Card, ItemRow, LinkRow, NoteRow, RadioRow, rowCls, SwitchRow, TextRow, TrashButton } from "./rows";
 import { useMemoryDoc } from "./use-memory-doc";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch } from "@/state/store-select";
 
 type Derived = ReturnType<typeof useBotSettingsDerived>;
 
@@ -222,23 +221,6 @@ export function FolderPage({ bot }: PageContext) {
   const { draft, setDraft, error, saving, canPick, save, pick } = useWorkingFolder(bot);
   const [choosing, setChoosing] = useState(false);
   const chosen = Boolean(bot.cwd) || choosing;
-  // A Cloud bot works on the Cloud's disk, so there is no folder of this computer to pick: those are shared through Files.
-  const onCloud = useStoreSelector((state) => state.config?.cloudHome === true) && !canPick;
-  // Only My Cloud's own page in the desktop app has this; main refuses a team's Cloud.
-  const shareFolder = useStoreSelector((state) => !state.config?.team) && onCloud ? window.ogb?.home?.shareFolder : undefined;
-  const [shared, setShared] = useState<{ note: string; warn?: boolean } | null>(null);
-  const [sharing, setSharing] = useState(false);
-  const share = async () => {
-    setSharing(true);
-    try {
-      const done = await shareFolder!();
-      if (done) setShared("refusal" in done ? { note: refusalText(done.refusal), warn: true } : { note: t("botPanel.folder.shared", { folder: done.name, name: bot.name }) });
-    } catch (error) {
-      setShared({ note: failureText(error), warn: true });
-    } finally {
-      setSharing(false);
-    }
-  };
 
   const choose = () => {
     if (canPick) {
@@ -254,7 +236,7 @@ export function FolderPage({ bot }: PageContext) {
         <RadioRow
           data-panel-choice="private"
           title={t("botPanel.folder.own")}
-          hint={t(onCloud ? "botPanel.folder.ownHintCloud" : "botPanel.folder.ownHint")}
+          hint={t("botPanel.folder.ownHint")}
           checked={!chosen}
           disabled={saving}
           onClick={() => {
@@ -262,22 +244,14 @@ export function FolderPage({ bot }: PageContext) {
             if (bot.cwd) void save(null);
           }}
         />
-        {(!onCloud || bot.cwd) && (
-          <RadioRow
-            data-panel-choice="pick"
-            title={t("botPanel.folder.pick")}
-            hint={onCloud ? undefined : t("botPanel.folder.pickHint")}
-            checked={chosen}
-            disabled={saving}
-            onClick={() => { if (!bot.cwd) choose(); }}
-          />
-        )}
-        {shareFolder ? (
-          <LinkRow data-panel-link="share-folder" icon={FolderOpen} disabled={sharing} onClick={() => void share()}>
-            {t("botPanel.folder.share")}
-          </LinkRow>
-        ) : onCloud && <NoteRow>{t("botPanel.folder.cloudNote", { name: bot.name })}</NoteRow>}
-        {shared && <NoteRow tone={shared.warn ? "warn" : undefined}>{shared.note}</NoteRow>}
+        <RadioRow
+          data-panel-choice="pick"
+          title={t("botPanel.folder.pick")}
+          hint={t("botPanel.folder.pickHint")}
+          checked={chosen}
+          disabled={saving}
+          onClick={() => { if (!bot.cwd) choose(); }}
+        />
       </Card>
       {chosen && (
         <Card>

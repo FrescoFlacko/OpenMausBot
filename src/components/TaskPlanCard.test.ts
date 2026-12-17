@@ -1,11 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { PlanCard, PlanStepState } from "@/lib/task-plan";
 import { TaskPlanView } from "./TaskPlanCard";
 
-setLocale("en");
 const card = (state: PlanCard["state"], marks: PlanStepState[], progress: PlanCard["progress"] = "determinate"): PlanCard => ({
   state, steps: marks.map((mark, index) => ({ text: `Step ${index + 1}`, state: mark })),
   done: marks.filter((mark) => mark === "completed").length, total: marks.length, progress,

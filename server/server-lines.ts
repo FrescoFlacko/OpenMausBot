@@ -1,8 +1,6 @@
 // The lines the server writes for a person to read (a bot's line, a status row, a card, a notification) come from the
-// app's language packs, under "server.", in the language of the person they are for (host/person-languages.ts). This
-// module reads English; server-line-packs.ts adds every other language when the server starts. The packaged server
-// bundles only the "server." keys (scripts/server-locale-plugin.mjs). Text only a model reads stays English and never
-// comes from here. A guard beside the packs (server-lines.test.ts) fails on an English line written straight into one.
+// app's English catalog, under "server.". The packaged server bundles only the "server." keys
+// (scripts/server-locale-plugin.mjs). Text only a model reads stays English and never comes from here.
 import en from "../src/locales/en.json" with { type: "json" };
 import { byLanguage } from "./language.ts";
 
@@ -12,7 +10,7 @@ type Pack = Partial<Record<string, string>>;
 const ENGLISH: Pack = en;
 const packs: { en: Pack } & Record<string, Pack> = { en: ENGLISH };
 
-/** The other languages' packs, by code ("de", "pt-br", "zh-tw"); server-line-packs.ts adds them once, at start. */
+/** Packs for languages besides English, by code; the app ships none. */
 export function addServerLinePacks(more: Readonly<Record<string, Pack>>): void {
   Object.assign(packs, more, { en: ENGLISH });
 }

@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Archive, ArrowDownToLine, ArrowLeftRight, Check, Cloud, FolderOpen, Info, HelpCircle, Keyboard, Laptop, LifeBuoy, Loader2, LogOut, Megaphone, MessageSquare, Sparkles, FolderTree, Hamburger, RefreshCw, Settings as SettingsIcon, UserPlus, UserRound, UsersRound, Zap } from "lucide-react";
+import { ArrowUpRight, Archive, ArrowDownToLine, ArrowLeftRight, Check, Cloud, Info, HelpCircle, Keyboard, Laptop, LifeBuoy, Loader2, LogOut, Megaphone, MessageSquare, Sparkles, FolderTree, Hamburger, RefreshCw, Settings as SettingsIcon, UserPlus, UserRound, UsersRound, Zap } from "lucide-react";
 
 import { accountMenuItems, AccountsSheet, useAccounts } from "./AccountMenu";
 import { accountLine, useAccountSummary } from "./settings/account-summary";
 import { useSettingsPlace } from "./settings/settings-place";
-import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
 import { AboutDialog, SignOutConfirm } from "./lazy-views";
 import { CloudTile } from "./sheet/parts";
@@ -16,7 +15,6 @@ import { railTabsSupported } from "@/lib/chrome-rail";
 import { useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
-import { useCloudFilesReady } from "@/lib/cloud-files";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { api, type AppSettingsSection } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -220,7 +218,7 @@ export function useServerUpdateItem(enabled: boolean): UpdateEntry | null {
   };
 }
 
-export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onCreateTeam, onFiles, onSkillBurgers, onTeamFiles, archived }: {
+export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onCreateTeam, onSkillBurgers, onTeamFiles, archived }: {
   activeView: string;
   automationsNeedYou: boolean;
   onAutomations: () => void;
@@ -229,7 +227,6 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
   /** set only where someone with no team may start one */
   onCreateTeam?: () => void;
   /** set once My Cloud's files are ready to open */
-  onFiles?: () => void;
   onSkillBurgers?: () => void;
   /** set only on a Team Cloud: its shared folder */
   onTeamFiles?: () => void;
@@ -239,34 +236,28 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
     { key: "automations", label: t("sidebar.nav.automations"), icon: <Zap size={16} />, active: activeView === "routines", attention: automationsNeedYou, onSelect: onAutomations },
     ...(onTeamMap ? [{ key: "team-map", label: t("sidebar.nav.teamMap"), icon: <UsersRound size={16} />, active: activeView === "team-map", onSelect: onTeamMap }] : []),
     ...(onCreateTeam ? [{ key: "create-team", label: t("sidebar.menu.createTeam"), icon: <UserPlus size={16} />, onSelect: onCreateTeam }] : []),
-    ...(onFiles ? [{ key: "files", label: t("sidebar.nav.files"), icon: <FolderOpen size={16} />, active: activeView === "files", onSelect: onFiles }] : []),
     ...(onSkillBurgers ? [{ key: "skill-burgers", label: t("skillBurger.list.title"), icon: <Hamburger size={16} />, active: activeView === "skill-burgers", onSelect: onSkillBurgers }] : []),
     ...(onTeamFiles ? [{ key: "team-files", label: t("sidebar.nav.teamFiles"), icon: <FolderTree size={16} />, active: activeView === "team-files", onSelect: onTeamFiles }] : []),
     ...(archived?.count ? [{ key: "archived", label: t("sidebar.archived.title"), icon: <Archive size={16} />, value: String(archived.count), onSelect: archived.open }] : []),
   ];
 }
 
-/** The account button's name: the person, then whatever its dot is raised for, then the move to My Cloud while it goes.
- * A failing move and automations that need the person share one segment. */
-export function accountLabel(name: string, { automationsNeedYou, update, move = null, announcements = false }: {
-  automationsNeedYou: boolean; update: string | null; move?: AccountMoveKind | null; announcements?: boolean;
+/** The account button's name: the person, then whatever its dot is raised for. */
+export function accountLabel(name: string, { automationsNeedYou, update, announcements = false }: {
+  automationsNeedYou: boolean; update: string | null; announcements?: boolean;
 }): string {
-  const needsYou = move === "failed"
-    ? t(automationsNeedYou ? "sidebar.account.moveAndAutomationsNeedYou" : "sidebar.account.moveNeedsYou")
-    : automationsNeedYou ? t("sidebar.account.automationsNeedYou") : "";
-  return [name, needsYou, move === "sending" ? t("sidebar.account.moving") : "", update ?? "", announcements ? t("announcements.new") : ""].filter(Boolean).join(" · ");
+  return [name, automationsNeedYou ? t("sidebar.account.automationsNeedYou") : "", update ?? "", announcements ? t("announcements.new") : ""].filter(Boolean).join(" · ");
 }
 
 export type AccountDot = "danger" | "accent";
 const DOT_COLOR: Record<AccountDot, string> = { danger: "bg-danger", accent: "bg-accent" };
 
-/** The avatar's dot: red while automations, a failed update or the failing move to My Cloud need the person, or while
- * an announcement is new to them; the accent for an update; none for the move on its way or done (what it brought waits
- * in the menu). */
-export function accountDot({ automationsNeedYou, update, move, announcements = false }: {
-  automationsNeedYou: boolean; update: "failed" | "news" | null; move: AccountMoveKind | null; announcements?: boolean;
+/** The avatar's dot: red while automations or a failed update need the person, or while an announcement is new to them;
+ * the accent for an update. */
+export function accountDot({ automationsNeedYou, update, announcements = false }: {
+  automationsNeedYou: boolean; update: "failed" | "news" | null; announcements?: boolean;
 }): AccountDot | null {
-  if (automationsNeedYou || update === "failed" || move === "failed") return "danger";
+  if (automationsNeedYou || update === "failed") return "danger";
   return update || announcements ? "accent" : null;
 }
 
@@ -375,7 +366,6 @@ export function helpMenuItems({ update, onShortcuts, onAbout, onHelp, onFeedback
 export function profileMenuItems({
   update,
   updateTop = null,
-  move = [],
   header,
   invite = null,
   switchPlace = null,
@@ -394,8 +384,6 @@ export function profileMenuItems({
 }: {
   update: SidebarMenuItem | null;
   updateTop?: { label: string; action: string } | null;
-  /** the move to My Cloud's own rows, first of all (AccountMove) */
-  move?: SidebarMenuItem[];
   header: AccountHeader;
   /** a team's Invite people, for its Owner and Admins: under the header */
   invite?: (() => void) | null;
@@ -443,8 +431,8 @@ export function profileMenuItems({
       : accounts.filter((item) => item.key === "accounts-sign-out"))];
   // Plan & billing follows Settings (Simple's own places sit between them); both modes end with Help, then Sign out.
   const groups = simple
-    ? [move, present(raised), present(account, inviting), present(settings), simple.tools, present(switchPlace), present(news, support), out]
-    : [move, present(raised), present(account, inviting), present(settings), present(switchPlace, news, support), out];
+    ? [present(raised), present(account, inviting), present(settings), simple.tools, present(switchPlace), present(news, support), out]
+    : [present(raised), present(account, inviting), present(settings), present(switchPlace, news, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));
 }
@@ -550,17 +538,14 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const remote = window.ogb?.remoteClient?.active === true;
   const places = usePlaces(), besideRail = railShown(places);
   const sidebarShortcuts = railFootBeside(besideRail, circle, windowFramed(useDesktopCapabilities().capabilities) && railTabsSupported());
-  const filesReady = useCloudFilesReady();
   const desktop = Boolean(window.ogb);
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
-  const move = useAccountMove(cloudHome, { onOpen: () => openSettings("overview") });
   const accounts = useAccounts();
   const openSource = desktop && !window.ogb?.cloudAccount && !window.ogb?.cloudPlan;
 
   const items = profileMenuItems({
     update: update?.item ?? null,
     updateTop: simpleUpdateTop(update),
-    move: move.items,
     header: teamName !== null ? {
       name: teamName,
       line: [teamRole && ROLE_WORDS[teamRole] ? t(ROLE_WORDS[teamRole]) : "", name].filter(Boolean).join(" · "),
@@ -586,7 +571,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
         // Every place has its bots and departments to see on the map, with or without a team.
         onTeamMap: () => dispatch({ type: "showTeamMap" }),
-        onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
         onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,
         onTeamFiles: hasTeam ? () => dispatch({ type: "showTeamFiles" }) : undefined,
         archived: account?.archived,
@@ -610,10 +594,10 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const needsYou = account?.automationsNeedYou === true;
   const initials = profileInitials(profile);
   const nameless = simple && initials === "?" ? <UserRound size={16} aria-hidden /> : undefined;
-  const label = accountLabel(name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, move: move.kind, announcements: newsDot });
-  const dot = accountDot({ automationsNeedYou: needsYou, update: noteworthy ? (update.phase === "error" ? "failed" : "news") : null, move: move.kind, announcements: newsDot });
-  // Advanced's full row has its own update badge: its avatar's dot is the move's and the announcements' alone.
-  const moveDot = accountDot({ automationsNeedYou: false, update: null, move: move.kind, announcements: newsDot });
+  const label = accountLabel(name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, announcements: newsDot });
+  const dot = accountDot({ automationsNeedYou: needsYou, update: noteworthy ? (update.phase === "error" ? "failed" : "news") : null, announcements: newsDot });
+  // Advanced's full row has its own update badge: its avatar's dot is the announcements' alone.
+  const newsOnlyDot = accountDot({ automationsNeedYou: false, update: null, announcements: newsDot });
 
   return (
     <>
@@ -657,11 +641,10 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
           >
             <span className="relative flex shrink-0">
               <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={28} />
-              {moveDot && <span aria-hidden data-account-dot={moveDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-app", DOT_COLOR[moveDot])} />}
+              {newsOnlyDot && <span aria-hidden data-account-dot={newsOnlyDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-app", DOT_COLOR[newsOnlyDot])} />}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[14px] font-medium leading-5 text-ink">{name}</span>
-              <AccountMoveStatus kind={move.kind} place={move.place} />
             </span>
             {noteworthy && (
               <span

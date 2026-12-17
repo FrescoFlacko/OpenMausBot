@@ -78,7 +78,7 @@ export default defineConfig({
     // OMB_VITEST_SKIP the slow e2e files a pull request leaves to main.
     exclude: [...configDefaults.exclude, ...(hostE2eOnly() ? portableE2eFiles(root, include) : []),
       ...(process.env.OMB_VITEST_SKIP ?? "").split(/\s+/).filter(Boolean)],
-    setupFiles: ["server/testing/setup.ts", "src/testing/all-locales.ts"],
+    setupFiles: ["server/testing/setup.ts"],
     // One file at a time by default: the suite spawns fake provider CLIs and real
     // harness servers, which a laptop feels. OMB_VITEST_WORKERS raises it.
     fileParallelism: workers > 1,

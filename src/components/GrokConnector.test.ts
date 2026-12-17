@@ -10,7 +10,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
   api: f.api,
 }));
 
-import { setLocale } from "@/lib/i18n";
 import { GrokConnectorPart } from "./GrokConnector";
 import { SettingsLook } from "./SettingsPrimitives";
 
@@ -34,7 +33,6 @@ const render = async () => {
 };
 
 beforeEach(() => {
-  setLocale("en");
   vi.stubGlobal("ogb", { remoteClient: { active: false } });
   on = false;
   reach = "connected";

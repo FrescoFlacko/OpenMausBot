@@ -1,20 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import "./server-line-packs.ts";
 import { serverLine } from "./server-lines.ts";
 
 describe("serverLine", () => {
-  it("writes the line in the language given, with its values filled in", () => {
-    expect(serverLine("de", "server.reports.sent", { report: "r-1" })).toBe("An das MausBot-Team gesendet (Bericht r-1). Milind und Omkar bekommen ihn per E-Mail.");
+  it("writes the line with its values filled in", () => {
     expect(serverLine(undefined, "server.reports.sent", { report: "r-1" })).toBe("Sent to the MausBot team (report r-1). Milind and Omkar get it by email.");
     expect(serverLine("en", "server.reports.when.minutes", { count: 5 })).toBe("in about 5 minutes");
   });
 
-  it("reads a regional tag as its language, and a language it has no words for as English", () => {
-    expect(serverLine("de-AT", "server.reports.when.soon")).toBe("so bald wie möglich");
-    expect(serverLine("pt", "server.reports.when.soon")).toBe(serverLine("pt-br", "server.reports.when.soon"));
-    expect(serverLine("zh-Hant", "server.reports.when.soon")).toBe(serverLine("zh-tw", "server.reports.when.soon"));
-    expect(serverLine("nl", "server.reports.when.soon")).toBe("as soon as it can");
+  it("writes any other language in English", () => {
+    for (const language of ["de-AT", "pt-br", "zh-Hant", "nl"]) expect(serverLine(language, "server.reports.when.soon")).toBe("as soon as it can");
   });
 
   it("leaves a {name} it was given no value for as it is", () => {

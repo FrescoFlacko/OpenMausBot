@@ -5,8 +5,6 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
-
 vi.mock("../lib/session", async original => ({ ...await original<typeof import("../lib/session")>(), readSessionState: vi.fn().mockResolvedValue({ kind: "unauthenticated", error: "" }) }));
 vi.mock("../components/DesktopWorkspaceSwitcher", () => ({ DesktopWorkspaceSwitcher: () => null }));
 const { PairPage } = await import("./PairPage");
@@ -14,7 +12,6 @@ const { PairPage } = await import("./PairPage");
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  setLocale("en");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
   host = document.createElement("div");
   document.body.append(host);

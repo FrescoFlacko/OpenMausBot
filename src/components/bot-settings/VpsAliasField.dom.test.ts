@@ -3,7 +3,6 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 
 const fx = vi.hoisted(() => ({ config: null as unknown, request: vi.fn() }));
@@ -34,7 +33,6 @@ const submit = () => flushSync(() => picker()!.form!.requestSubmit());
 const patched = () => fx.request.mock.calls.map(([path, init]) => [path, JSON.parse((init as RequestInit).body as string)]);
 
 beforeEach(() => {
-  setLocale("en");
   fx.request.mockReset();
   fx.request.mockResolvedValue({});
   fx.config = { vps: { configured: true, sshAlias: "production-vps", servers: [{ name: "Home lab", sshAlias: "home-lab" }, { name: "Office", sshAlias: "office-vps" }] } };

@@ -1,7 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
+import { describe, expect, it, vi } from "vitest";
 import type { HandoffStatusLine } from "../../shared/handoff-status";
 import type { Bot, Message, Task } from "@/state/store";
 
@@ -15,7 +14,6 @@ const { HandoffStatusChip, handoffStatusText } = await import("./HandoffStatusCh
 const { ThreadChip } = await import("./ThreadChip");
 const { attentionRowStatus } = await import("./SidebarBotActivity");
 
-beforeEach(() => setLocale("en"));
 const line = (over: Partial<HandoffStatusLine>): HandoffStatusLine => ({ id: "a1", state: "working", at: 1, ...over });
 
 describe("hand-off status chip", () => {

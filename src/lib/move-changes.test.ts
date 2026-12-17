@@ -1,12 +1,6 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { moveChanges, type MoveFacts, type MoveLending } from "../../shared/move-changes.ts";
-import { setLocale } from "@/lib/i18n";
-import en from "@/locales/en.json";
 import { hasBotsHere, moveChangeText, namedList } from "./move-changes";
-
-beforeEach(() => { setLocale("en"); });
-afterEach(() => { setLocale("en"); });
 
 const none: MoveFacts = { folder: null, folders: 0, engine: null, tools: [], skills: [], hidden: [], teammates: [] };
 const off: MoveLending = { paused: false, folderLent: false, terminal: false, together: "unavailable" };
@@ -37,24 +31,6 @@ describe("the move step's lines, in words", () => {
   it("names three at most and counts the rest", () => {
     expect(namedList(["A", "B", "C"])).toBe("A, B, and C");
     expect(namedList(["A", "B", "C", "D", "E"])).toBe("A, B, C, and 2 more");
-  });
-
-  it("has every line, choice and the offer's line in every language the app ships, with the same placeholders", () => {
-    const keys = Object.keys(en).filter((key) => key.startsWith("cloudSend.changes.") || key === "cloudSend.botMove.goes" || key === "cloudSend.botMove.commandsFailed" || key === "cloudBuy.onePlace") as Array<keyof typeof en>;
-    expect(keys.length).toBeGreaterThan(25);
-    const holes = (text: string) => [...text.matchAll(/\{(\w+)\}/gu)].map((match) => match[1]).sort();
-    const dir = new URL("../locales/", import.meta.url);
-    const packs = readdirSync(dir).filter((file) => file.endsWith(".json") && file !== "en.json" && file !== "source-hashes.json");
-    expect(packs.length).toBe(18);
-    for (const file of packs) {
-      const pack = JSON.parse(readFileSync(new URL(file, dir), "utf8")) as Record<string, string>;
-      for (const key of keys) {
-        expect(pack[key], `${file} ${key}`).toBeTruthy();
-        expect(holes(pack[key]!), `${file} ${key}`).toEqual(holes(en[key]));
-      }
-    }
-    setLocale("pt-br");
-    expect(say({ engine: "Ollama" })).toEqual(["Ollama roda neste computador; no My Cloud, o modelo do My Cloud fica no lugar dele."]);
   });
 });
 

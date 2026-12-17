@@ -1,9 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatErrorBanner, chatErrorShape } from "@/components/ChatErrorBanner";
 import { homeScreenText } from "@/components/HomeScreen";
-import { setLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import en from "@/locales/en.json";
 import { OPERATION_GRACE_MS } from "../../shared/runtime/cloud-operation.mjs";
 import { cloudWorkLine, cloudWorkNow, cloudWorkText, cloudWorkTitle, cloudWorkWhen, endCloudWork, setCloudWork } from "./cloud-work";
@@ -13,7 +13,6 @@ import { cloudWorkLine, cloudWorkNow, cloudWorkText, cloudWorkTitle, cloudWorkWh
 const MINUTE = 60_000, AT = Date.parse("2026-11-25T03:10:00Z");
 const update = { kind: "update", since: AT - 40_000, until: AT + 17 * MINUTE, expectedAt: AT + 2 * MINUTE };
 
-beforeEach(() => setLocale("en"));
 afterEach(() => { endCloudWork(); vi.useRealTimers(); });
 
 describe("the words", () => {
@@ -84,17 +83,6 @@ describe("the words", () => {
     endCloudWork();
     setCloudWork({ ...update, since: Date.now(), until: Date.now() + 18 * MINUTE });
     expect(cloudWorkNow()).not.toBeNull();
-  });
-
-  it("every language has every sentence, with its placeholders", () => {
-    for (const locale of ["de", "es", "fr", "hi", "it", "ja", "ko", "pl", "pt-br", "ru", "tr", "uk", "vi", "zh", "zh-tw"]) {
-      setLocale(locale);
-      expect(cloudWorkTitle(update), locale).not.toBe("Updating My Cloud to the latest version");
-      expect(cloudWorkTitle(update, "Acme"), locale).toContain("Acme");
-      expect(cloudWorkTitle({ ...update, kind: "rollback" }, "Acme"), locale).toContain("Acme");
-      expect(cloudWorkTitle({ ...update, kind: "rollback" }), locale).not.toBe(cloudWorkTitle(update));
-      expect(t("cloudWork.backAround", { time: "15:40" }), locale).toContain("15:40");
-    }
   });
 });
 

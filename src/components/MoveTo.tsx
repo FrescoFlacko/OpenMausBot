@@ -14,7 +14,6 @@ import type { Bot } from "@/state/store";
 import { PlaceRow } from "./LivesOn";
 import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 import type { useMoveBack } from "./MoveBack";
-import type { useMoveToMyCloud } from "./MoveToMyCloud";
 import type { useMoveToPlace } from "./MoveToPlace";
 import { submenuPosition } from "./SidebarPopoverMenu";
 
@@ -22,15 +21,13 @@ const bridge = () => (!window.ogb?.remoteClient?.active ? window.ogb?.placeMove 
 const placeOf = (key: string, kind: LivingPlaceKind, name: string | null): LivingPlace => ({ key, kind, name, here: false, make: null });
 const then = (work: Promise<unknown> | undefined) => { void work?.then(refreshPlaceMoves, refreshPlaceMoves); };
 
-/** The places a bot of this computer can move to: My Cloud, then each server of the person's own, dimmed with why while
- * it can't take the bot. None while the switch is off, for the helper every place has, or for a bot on its way. */
-export function moveToRows({ bot, toCloud, toPlace, onPicked }: {
-  bot: Bot; toCloud: ReturnType<typeof useMoveToMyCloud>; toPlace: ReturnType<typeof useMoveToPlace>; onPicked(): void;
+/** The servers of the person's own a bot of this computer can move to, dimmed with why while one can't take the bot.
+ * None while the switch is off, for the helper every place has, or for a bot on its way. */
+export function moveToRows({ bot, toPlace, onPicked }: {
+  bot: Bot; toPlace: ReturnType<typeof useMoveToPlace>; onPicked(): void;
 }): ReactNode[] {
-  if (!toPlace.on || bot.defaultBot || bot.movedTo || bot.hidden || toCloud.moving(bot) || toPlace.moving(bot)) return [];
+  if (!toPlace.on || bot.defaultBot || bot.movedTo || bot.hidden || toPlace.moving(bot)) return [];
   const rows: ReactNode[] = [];
-  if (toCloud.can(bot)) rows.push(<PlaceRow key="cloud" place={placeOf("cloud", "my-cloud", null)} title={t("cloudSetup.myCloud")} detail={t("livesOn.cloud")}
-    data={{ "data-move-to": "cloud" }} onClick={() => { onPicked(); toCloud.ask(bot); }} />);
   for (const target of toPlace.places(bot)) {
     rows.push(<PlaceRow key={target.key} place={placeOf(target.key, "own-server", target.name)} title={target.name} busy={toPlace.reading === target.key}
       disabled={bot.chiefOfStaff === true || target.state !== "ready"} detail={bot.chiefOfStaff ? t("placeMove.chiefStays") : targetLine(target) ?? t("livesOn.server")}

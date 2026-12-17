@@ -1,5 +1,5 @@
 import { useContext, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, Gauge, Loader2, X } from "lucide-react";
+import { ArrowUpRight, Gauge, Loader2 } from "lucide-react";
 
 import type { CloudPlanBridge, CloudPlanSnapshot, CloudUpgradePreview, CloudUpgradeRefusal } from "../../shared/runtime/cloud-account.d.mts";
 import type { CloudUsage, CloudUsageMeter } from "../../shared/runtime/cloud-home.d.mts";
@@ -10,13 +10,12 @@ import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useAdvancedMode } from "@/lib/interface-mode";
 import {
-  meterAmounts, meterBand, meterLabel, meterPercent, nextPlan, readUsageCardDismissed, rememberUsageCardDismissed, resetLine,
-  upgradeConfirmBody, upgradeLabel, upgradePath, usageCardView, type MeterBand,
+  meterAmounts, meterBand, meterLabel, meterPercent, nextPlan, resetLine, upgradeConfirmBody, upgradeLabel, upgradePath,
+  type MeterBand,
 } from "@/lib/usage-meter";
 import type { LocaleKey } from "@/locales";
-import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { sameFields, useStoreSelector } from "@/state/store-select";
 
 export type { CloudPlanBridge };
 const TEAM_TIERS: readonly string[] = ["team", "business"];
@@ -158,50 +157,6 @@ export function NoteLine({ note }: { note: UpgradeNote | null }) {
 }
 
 export type UpgradeUi = { busy: "preview" | "change" | null; note: UpgradeNote | null; onUpgrade: (tier?: string) => void };
-
-export function CloudUsageCardView({ usage, meters, band, upgrade, onHide, onSeeAll, children }: {
-  usage: CloudUsage; meters: CloudUsageMeter[]; band: "near" | "full"; upgrade: UpgradeUi; onHide: () => void; onSeeAll: () => void; children?: ReactNode;
-}) {
-  const path = upgradePath(usage), target = nextPlan(usage);
-  return (
-    <section aria-labelledby="cloud-usage-card-title" data-cloud-usage-card={band}
-      className="mb-2 rounded-xl border border-hairline/50 bg-card p-3 text-ink shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <h2 id="cloud-usage-card-title" className="min-w-0 text-[13px] font-semibold leading-5">{t(band === "full" ? "usageMeter.card.full" : "usageMeter.card.near")}</h2>
-        <button type="button" onClick={onHide} aria-label={t("usageMeter.card.hide")} title={t("usageMeter.card.hide")} className="ui-icon-button -me-1 -mt-0.5 shrink-0"><X size={14} /></button>
-      </div>
-      {meters.map((meter) => <MeterRow key={meter.kind} meter={meter} compact />)}
-      <p className="mt-2 text-[12px] text-ink-secondary">{resetLine(usage)}</p>
-      {path !== "top" && (
-        <button type="button" className="ui-button ui-button-primary mt-2.5 w-full justify-center gap-1.5" disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade()}>
-          {upgrade.busy === "preview" && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
-          {target ? t("usageMeter.upgradeToShort", { plan: cloudPlanLabel(target.tier) }) : t("usageMeter.upgrade")}
-          {path === "browser" && <ArrowUpRight size={13} aria-hidden="true" />}
-        </button>
-      )}
-      <button type="button" className="mt-1.5 w-full py-1 text-center text-[12px] text-ink-secondary hover:text-ink" onClick={onSeeAll}>{t("usageMeter.card.seeAll")}</button>
-      {upgrade.note && <div className="mt-1"><NoteLine note={upgrade.note} /></div>}
-      {children}
-    </section>
-  );
-}
-
-export function CloudUsageCard() {
-  const dispatch = useStoreDispatch();
-  const advanced = useAdvancedMode();
-  const { usage, bridge, teamHome } = useCloudUsage();
-  const [dismissed, setDismissed] = useState(readUsageCardDismissed);
-  const upgrade = useUpgrade(bridge, usage, "app_usage");
-  const view = usageCardView({ usage, teamHome, dismissed });
-  if (!view || !usage) return null;
-  const hide = () => { rememberUsageCardDismissed(view.dismissKey); setDismissed(view.dismissKey); };
-  return (
-    <CloudUsageCardView usage={usage} meters={view.meters} band={view.band} upgrade={{ busy: upgrade.busy, note: upgrade.note, onUpgrade: upgrade.start }}
-      onHide={hide} onSeeAll={() => dispatch({ type: "toggleAppSettings", open: true, section: advanced ? "general" : "usage" })}>
-      {upgrade.dialog}
-    </CloudUsageCardView>
-  );
-}
 
 function MeterList({ usage }: { usage: CloudUsage }) {
   return usage.meters.length ? <div className="divide-y divide-hairline/30">{usage.meters.map((meter) => <MeterRow key={meter.kind} meter={meter} />)}</div>
