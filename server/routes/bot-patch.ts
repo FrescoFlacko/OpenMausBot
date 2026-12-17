@@ -12,16 +12,11 @@ import { dropRemovedGrants, MAX_ALWAYS_ALLOW } from "../always-allow.ts";
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import { parseBotProfilePatch } from "../bot-profile.ts";
-import { accessFromVisibility } from "../../shared/bot-access.ts";
 import { parseVisibility } from "../bot-visibility.ts";
 import type { CacheKeepWarm } from "../cache-keepwarm.ts";
-import { cloudBackendChangeError, vpsBotAliasChangeError, vpsLeftBehindNotice, VPS_BOT_ALIAS_CHANGE_ERROR, VPS_BOT_ALIAS_LIFECYCLE_ERROR, VPS_BOT_ALIAS_RESOURCES_ERROR } from "../cloud-backend.ts";
-import { isValidSshAlias, type AppConfig } from "../config.ts";
-import { perBotLocalVmConfigSchema } from "../local-vm-settings.ts";
 import type { ModelSelection } from "../contracts.ts";
 import type { createApprovalModeSupport } from "../harness-capabilities.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
 import { heldFrom } from "../host/room-reads.ts";
 import { unreadTargetTask } from "../task-record.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
@@ -35,8 +30,6 @@ import type { RoutineManager } from "../routines.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import { parseConnectorTools } from "../connector-tools.ts";
 import { sectionKey, type BotRecord, type GroupRecord, type Store, type TaskRecord } from "../store.ts";
-import * as vps from "../vps-computer.ts";
-import { vpsSshAliasForBot } from "../vps-hosts.ts";
 import { refusalBody, userError } from "../user-errors.ts";
 import { localComputerAllowed } from "../local-routing.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
@@ -46,18 +39,12 @@ import { MAX_CONCURRENT_BOT_THREADS } from "../bot-thread-limits.ts";
 
 export interface BotPatchRouteDeps {
   store: Store;
-  cfg: AppConfig;
   registry: Pick<ProviderRegistry, "get">;
   sessions: Pick<SessionRegistry, "isLive">;
   memoryUpkeep: Pick<MemoryUpkeep, "dropBot">;
   cacheKeepWarm: Pick<CacheKeepWarm, "refresh">;
-  hostedModels: ReturnType<typeof hostedModelPolicy>;
   supportsApprovalMode: ReturnType<typeof createApprovalModeSupport>;
   routines(): RoutineManager | null;
-  activeVpsThreads: { has(botId: string): boolean };
-  /** Full access comes only from the workspace policy. */
-  hostedWorkspace: boolean;
-  hostedFullAccessRefusal: string;
   desktopManaged: boolean;
   broadcast(payload: Record<string, unknown>): void;
   wireBot(bot: BotRecord): WireBot;
@@ -75,11 +62,8 @@ export interface BotPatchRouteDeps {
   revokeInternalCapabilitiesForThread(threadId: string): void;
   runningTurnInstance(bot: BotRecord | null | undefined, threadId: string): ReturnType<ProviderRegistry["get"]>;
   closeOpenApprovals(threadId: string): void;
-  assertTeamComputerChangeIdle(before: BotRecord, after: BotRecord): void;
   /** What this session may do with the bot: off a Team Cloud a member chats with every bot they see. */
   levelOf(auth: RequestAuth, botId: string): "none" | "view" | "chat" | "edit";
-  /** A Team Cloud, where a bot's sharing follows its visibility. */
-  team: boolean;
   /** The bot's conversations the main-thread resolver may pick: a Team Cloud keeps only team-visible ones. */
   mainThreadTasks(botId: string): readonly TaskRecord[];
   /** A Team Cloud: marks a bot's shared conversation read or unread for this person alone; false for a private chat. */
@@ -90,20 +74,17 @@ export interface BotPatchRouteDeps {
   chiefChanged?(changed: readonly BotRecord[]): void;
   /** The bots of the turns now running, each with the grants its turn reads. */
   turnBots?: { values(): Iterable<BotRecord> };
-  /** A bot's model changed, from `before` to `after`, seen in `threadId` (host/no-terminal.ts says there what it takes away). */
-  modelSwitched?(botId: string, threadId: string, before: ModelSelection, after: ModelSelection, routinesFollow: boolean): void;
-  vpsServerSwitched?(bot: BotRecord): void;
   /** A bot's own thread limit changed: messages queued for a slot may start now. */
   threadLimitChanged?(): void;
 }
 
 export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
   const {
-    store, cfg, registry, sessions, memoryUpkeep, cacheKeepWarm, hostedModels, supportsApprovalMode, activeVpsThreads,
-    hostedWorkspace: HOSTED_WORKSPACE, hostedFullAccessRefusal: HOSTED_FULL_ACCESS_REFUSAL, desktopManaged: DESKTOP_MANAGED,
+    store, registry, sessions, memoryUpkeep, cacheKeepWarm, supportsApprovalMode,
+    desktopManaged: DESKTOP_MANAGED,
     broadcast, wireBot, publicGroupState, audienceChanged, storedAvatarExists, requestedTaskBot, threadBusy, activeGroupTurnForBot, groupTurnsForBot,
     checkedModelSelection, engineSwitchNeedsAsk, interruptAllDirectThreads, cancelGroupTurnOperations,
-    revokeInternalCapabilitiesForThread, runningTurnInstance, closeOpenApprovals, assertTeamComputerChangeIdle,
+    revokeInternalCapabilitiesForThread, runningTurnInstance, closeOpenApprovals,
   } = deps;
   const pinnedClientThread = pinnedClientThreadGuard(store);
   return async ({ req, res, path, method, auth, json, readBody }) => {
@@ -208,7 +189,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           else section = trimmed;
         }
       }
-      for (const key of ["unread", "cloudBackend", "color", "mascotExpression", "mascotBody", "pinned", "hidden", "sidebarHidden", "welcomed"] as const) {
+      for (const key of ["unread", "color", "mascotExpression", "mascotBody", "pinned", "hidden", "sidebarHidden", "welcomed"] as const) {
         if (body[key] !== undefined) patch[key] = body[key];
       }
       // null clears the default-bot mark, demoting the bot to a regular (deletable) one. MausBot's Show switch goes
@@ -223,12 +204,12 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           patch.computer = undefined;
         } else if (
           typeof body.computer === "string" &&
-          ["cloud", "vm", "local", "browser", "off"].includes(body.computer)
+          ["local", "browser", "off"].includes(body.computer)
         ) {
           requestedComputer = body.computer;
           patch.computer = body.computer;
         } else {
-          return json(res, 400, { error: "computer must be null (Auto), cloud, vm, local, browser, or off" });
+          return json(res, 400, { error: "computer must be null (Auto), local, browser, or off" });
         }
       }
       if (normalizedSelection) patch.modelSelection = normalizedSelection;
@@ -435,84 +416,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         if (checker !== undefined && (checker === m[1] || !store.bot(checker) || deps.levelOf(auth, checker) === "none")) return json(res, 400, { error: "checkWork.checker must be another bot here that you can reach" });
         patch.checkWork = parsed.data ?? undefined;
       }
-      if (body.cloudBackend !== undefined && !["box", "vps"].includes(String(body.cloudBackend))) {
-        return json(res, 400, { error: "cloudBackend must be box or vps" });
-      }
-      if (body.autoStartVps !== undefined) {
-        if (typeof body.autoStartVps !== "boolean") return json(res, 400, { error: "autoStartVps must be true or false" });
-        patch.autoStartVps = body.autoStartVps;
-      }
-      if (body.vpsAlias !== undefined) {
-        if (body.vpsAlias === null || body.vpsAlias === "") {
-          patch.vpsAlias = undefined;
-        } else if (isValidSshAlias(body.vpsAlias)) {
-          patch.vpsAlias = body.vpsAlias;
-        } else {
-          return json(res, 400, {
-            error: "vpsAlias must be a simple SSH config alias (letters, numbers, dot, dash, or underscore), or null to use the default server",
-          });
-        }
-      }
       if (body.chiefOfStaff !== undefined && typeof body.chiefOfStaff !== "boolean") {
         return json(res, 400, { error: "chiefOfStaff must be true or false" });
-      }
-      if (body.localVm !== undefined) {
-        if (body.localVm === null) {
-          patch.localVm = undefined;
-        } else if (typeof body.localVm === "object" && body.localVm !== null) {
-          const parsed = perBotLocalVmConfigSchema.safeParse(body.localVm);
-          if (!parsed.success) return json(res, 400, { error: "localVm must be { keepDesktopRunning?: boolean }" });
-          patch.localVm = parsed.data;
-        } else {
-          return json(res, 400, { error: "localVm must be an object or null" });
-        }
-      }
-      if (body.cloudBackend !== undefined) {
-        const backendError = cloudBackendChangeError(Boolean(existingBot?.busy), activeVpsThreads.has(m[1]));
-        if (backendError) return json(res, 409, { error: backendError });
-      }
-      // Moving a bot to another server is refused while its own computer still lives on the old one.
-      // Resolved hosts, not raw text: pinning a bot to the server it already uses moves nothing.
-      let vpsLeftOn: string | null = null;
-      if (body.vpsAlias !== undefined && existingBot &&
-          vpsSshAliasForBot(cfg, { ...existingBot, vpsAlias: patch.vpsAlias as string | undefined }) !== vpsSshAliasForBot(cfg, existingBot)) {
-        // The scan awaits on SSH; a turn can start or another PATCH can land mid-scan, so every attempt
-        // re-reads the bot first and the scan only counts when the re-read after it is unchanged.
-        const VPS_ALIAS_MOVE_ATTEMPTS = 3;
-        for (let attempt = 1; attempt <= VPS_ALIAS_MOVE_ATTEMPTS; attempt++) {
-          const current = store.bot(m[1]);
-          if (!current) return json(res, 404, { error: "no such bot" });
-          // A concurrent PATCH may have already made this move; persisting the same host moves nothing.
-          if (vpsSshAliasForBot(cfg, { ...current, vpsAlias: patch.vpsAlias as string | undefined }) === vpsSshAliasForBot(cfg, current)) break;
-          const aliasError = vpsBotAliasChangeError(Boolean(current.busy), activeVpsThreads.has(m[1]));
-          if (aliasError) return json(res, 409, { error: aliasError });
-          // A Start or Remove still running on the old host would land after the scan, like the default alias's guard.
-          if (vps.vpsLifecycleBusy()) return json(res, 409, { error: VPS_BOT_ALIAS_LIFECYCLE_ERROR });
-          // Primitives, not the record: the store hands out its live object and patchBot mutates it in place.
-          const scannedVpsAlias = current.vpsAlias;
-          const scannedBusy = current.busy;
-          const scannedName = current.name;
-          const currentAlias = vpsSshAliasForBot(cfg, current);
-          // Scanned with this bot as the only owner: the guard only ever cares about its own container,
-          // and naming the owner keeps a legacy unlabeled container visible to the check.
-          const inventory = currentAlias ? await vps.listManagedVpsComputers(
-            { vps: { sshAlias: currentAlias } },
-            [{ botId: current.id, name: scannedName, inUse: false }],
-          ) : null;
-          const settled = store.bot(m[1]);
-          if (!settled) return json(res, 404, { error: "no such bot" });
-          if (settled.vpsAlias !== scannedVpsAlias || settled.busy !== scannedBusy || activeVpsThreads.has(m[1]) || vps.vpsLifecycleBusy()) {
-            if (attempt === VPS_ALIAS_MOVE_ATTEMPTS) return json(res, 409, { error: VPS_BOT_ALIAS_CHANGE_ERROR });
-            continue;
-          }
-          if (!inventory) break;
-          // A server that cannot answer never keeps the bot: it moves, and the answer says what may be left there.
-          if (!inventory.available) vpsLeftOn = currentAlias;
-          else if (inventory.instances.some((instance) => instance.name === vps.vpsContainerName(current.id))) {
-            return json(res, 409, { error: VPS_BOT_ALIAS_RESOURCES_ERROR });
-          }
-          break;
-        }
       }
       if (body.cwd !== undefined) {
         const checked = validateBotCwd(body.cwd);
@@ -573,10 +478,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         return json(res, 403, {
           error: "This approval-level change can only be made from the packaged desktop app",
         });
-      }
-      if (HOSTED_WORKSPACE && requestedApprovalMode === "full" &&
-        (currentApprovalMode !== "full" || body.applyToAllThreads === true)) {
-        return json(res, 403, { error: HOSTED_FULL_ACCESS_REFUSAL });
       }
       if (body.applyToAllThreads !== undefined) {
         if (typeof body.applyToAllThreads !== "boolean") return json(res, 400, { error: "applyToAllThreads must be true or false" });
@@ -650,7 +551,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const parsed = parseVisibility(body.visibility);
         if (!parsed.ok) return json(res, 400, { error: parsed.error });
         patch.visibility = parsed.visibility;
-        if (deps.team) patch.access = accessFromVisibility(parsed.visibility);
       }
       if (body.alwaysAllow !== undefined) {
         if (!Array.isArray(body.alwaysAllow) || body.alwaysAllow.some((t: unknown) => typeof t !== "string")) {
@@ -719,8 +619,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const { instanceId, model } = memoryModel;
         const instance = registry.get(instanceId);
         if (instanceId !== (normalizedSelection ?? freshBrowserBot.modelSelection).instanceId || !instance?.openRouter ||
-            !instance.enabled || !instance.models.options.some((option) => option.id === model) ||
-            hostedModels?.allows({ instanceId, model }) === false) {
+            !instance.enabled || !instance.models.options.some((option) => option.id === model) ) {
           return json(res, 400, { error: "Choose a model from this bot's current OpenRouter connection." });
         }
       }
@@ -763,26 +662,16 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           if (!groupChecked.ok) return json(res, groupChecked.status, refusalBody(groupChecked));
         }
       }
-      const beforeVpsAlias = freshBrowserBot ? vpsSshAliasForBot(cfg, freshBrowserBot) : null;
-      // Fires once the alias commits, so a later profile save that throws cannot strand the old tunnel and idle timer.
-      let vpsSwitchNotified = false;
-      const notifyVpsSwitch = (next: BotRecord | null | undefined) => {
-        if (!existingBot || !next || vpsSwitchNotified || vpsSshAliasForBot(cfg, next) === beforeVpsAlias) return;
-        vpsSwitchNotified = true;
-        deps.vpsServerSwitched?.(next);
-      };
       // A mark goes out with its hold in one frame, below.
       delete patch.unread;
       if (Array.isArray(patch.alwaysAllow)) dropRemovedGrants(store, deps.turnBots?.values() ?? [], m[1], patch.alwaysAllow);
       if (profile.patch.soul !== undefined) {
-        if (freshBrowserBot) assertTeamComputerChangeIdle(freshBrowserBot, { ...freshBrowserBot, ...patch } as BotRecord);
       // Runtime fields keep their fail-closed order; only the profile fields commit atomically.
         const runtimePatch = { ...patch };
         for (const field of Object.keys(profile.patch)) delete runtimePatch[field];
-        if (Object.keys(runtimePatch).length) notifyVpsSwitch(store.patchBot(m[1], runtimePatch));
+        if (Object.keys(runtimePatch).length) store.patchBot(m[1], runtimePatch);
         bot = store.patchBotProfile(m[1], profile.patch);
       } else {
-        if (freshBrowserBot) assertTeamComputerChangeIdle(freshBrowserBot, { ...freshBrowserBot, ...patch } as BotRecord);
         bot = Object.keys(patch).length ? store.patchBot(m[1], patch) : store.bot(m[1]) ?? null;
       }
       if (!bot) return json(res, 404, { error: "no such bot" });
@@ -797,10 +686,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.cacheKeepWarm !== undefined) cacheKeepWarm.refresh();
       if (body.maxThreads !== undefined) deps.threadLimitChanged?.();
       if (computerSpecified && requestedComputer !== undefined) store.clearAutoSurfacePins(m[1], requestedComputer);
-      if (normalizedSelection && movedTask) store.patchTask(bot.id, movedTask.threadId, { modelSelection: undefined,
-        ...hostedModels?.resetTask(movedTask.modelSelection, normalizedSelection) });
-      if (normalizedSelection && existingBot) deps.modelSwitched?.(bot.id, movedTask?.threadId ?? existingBot.threadId, movedTask?.modelSelection ?? existingBot.modelSelection, normalizedSelection, true);
-      if (existingBot) notifyVpsSwitch(bot);
+      if (normalizedSelection && movedTask) store.patchTask(bot.id, movedTask.threadId, { modelSelection: undefined });
       const chiefChanges =
         body.chiefOfStaff === true || chiefMovedSections
           ? store.setChiefOfStaff(bot.id)
@@ -818,8 +704,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         broadcast({ kind: "sections", sections: store.sections });
         audienceChanged();
       }
-      return json(res, 200, { bot: wireBot(store.bot(bot.id)!),
-        ...(vpsLeftOn ? { notice: vpsLeftBehindNotice("Moved", vpsLeftOn, vps.vpsContainerName(bot.id)) } : {}) } satisfies BotUpdateResponse);
+      return json(res, 200, { bot: wireBot(store.bot(bot.id)!) } satisfies BotUpdateResponse);
     }
     return PASS;
   };

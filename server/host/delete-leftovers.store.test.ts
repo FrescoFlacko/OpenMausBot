@@ -4,13 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
-import { journalFile } from "../memory-journal.ts";
+import { forgetBotMemoryJournal, journalFile } from "../memory-journal.ts";
 import * as mdb from "../message-db.ts";
 import { Store } from "../store.ts";
 import { createAttachmentReferences } from "../attachment-references.ts";
 import { createConversationFolderCleanup, deleteTimeCleanup } from "./conversation-folder-cleanup.ts";
 import { createDeleteLeftovers, engineSessionFolders, type DeleteLeftoversDeps } from "./delete-leftovers.ts";
-import { memoryLayerRecords } from "./team-member-left.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 const SESSION = "11111111-1111-4111-8111-111111111111";
@@ -32,7 +31,7 @@ function fixture(over: Partial<Omit<DeleteLeftoversDeps, "store">> & { store?: S
     keptAttachments: () => new Set(),
     deleteAttachments: (names) => { for (const name of names) rmSync(join(DATA_DIR, "attachments", name)); },
     engineFolders: () => engineSessionFolders(DATA_DIR, [{ HOME }]),
-    layers: memoryLayerRecords,
+    layers: { journalFile, forget(layer) { mdb.deleteBotMemoryFiles(layer); forgetBotMemoryJournal(layer); } },
     defer: () => {},
     warn: (line) => { warnings.push(line); },
     ...over,

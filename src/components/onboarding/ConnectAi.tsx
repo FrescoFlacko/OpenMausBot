@@ -7,11 +7,10 @@ import { cn } from "@/lib/cn";
 import { useConnectAiPlace, useConnectAiSteps, useDialogOpened } from "@/lib/connect-ai-events";
 import { t } from "@/lib/i18n";
 import { engineDisplayName } from "@/lib/engine-name";
-import { aiChoices, aiWorks, firstAis, organisationSignIn, plainSignIn } from "@/lib/onboarding";
+import { aiChoices, aiWorks, firstAis, plainSignIn } from "@/lib/onboarding";
 import { api, type InstanceInfo } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { freeFallback } from "../../../shared/ai-ranking";
-import { OrganisationRow } from "./beats/OrganisationRow";
 import type { WelcomeAiNow } from "./welcome-ai";
 
 /** A local-model setup and a step finished in Terminal keep their own words; every other sign-in says the same plain line
@@ -44,12 +43,11 @@ function OtherWay({ instance, open, onToggle }: { instance: InstanceInfo; open: 
 }
 
 /** Every way to connect an AI, until one has answered a test message (`tested`, from useWelcomeAi): GitHub Copilot CLI's
- * setup first (else the recommended one's), then the organization and every other AI. One that didn't answer says why,
+ * setup first (else the recommended one's), then every other AI. One that didn't answer says why,
  * with Check again; a free backup model is only a backup until the person picks it (`onChoose`). */
-export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boolean; tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void }) {
+export function ConnectAi({ tested, onChoose }: { tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void }) {
   const state = useStoreSelector((s) => ({ instances: s.instances, config: s.config }), sameFields);
   const dispatch = useStoreDispatch();
-  const organisation = organisationSignIn(window.ogb, { hosted });
   const [failed, setFailed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -138,15 +136,8 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
       )}
       {failed && <p role="alert" className="mt-2 text-[13px] text-danger">{t("onboarding.engines.error")}</p>}
 
-      {(organisation || otherRows.length > 0) && (
+      {otherRows.length > 0 && (
         <div className="mt-3 w-full divide-y divide-hairline/40 overflow-hidden rounded-2xl bg-card text-left">
-          {organisation && (
-            <OrganisationRow
-              bridge={organisation}
-              onOpenSettings={() => dispatch({ type: "toggleAppSettings", open: true, section: "organization" })}
-              onConnected={() => void refresh()}
-            />
-          )}
           {otherRows.map((instance) => (
             <OtherWay key={instance.instanceId} instance={instance} open={open === instance.instanceId}
               onToggle={() => {
@@ -170,8 +161,8 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
 }
 
 /** "Connect an AI": every way to connect one, over the first screen or the chat, until it is closed. */
-export function ConnectAiDialog({ hosted = false, tested, onChoose, onClose }: {
-  hosted?: boolean; tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void; onClose: () => void;
+export function ConnectAiDialog({ tested, onChoose, onClose }: {
+  tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void; onClose: () => void;
 }) {
   useDialogOpened(useConnectAiPlace());
   return (
@@ -201,7 +192,7 @@ export function ConnectAiDialog({ hosted = false, tested, onChoose, onClose }: {
         </div>
         <div className="ui-modal-divider shrink-0" />
         <div className="min-h-0 overflow-y-auto p-4 [scrollbar-width:thin]">
-          <ConnectAi hosted={hosted} tested={tested} onChoose={onChoose} />
+          <ConnectAi tested={tested} onChoose={onChoose} />
         </div>
       </div>
     </div>

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createCloudTeamHost } from "../host/cloud-team-host.ts";
+import { createPeopleHost } from "../host/people-host.ts";
 import { createPersonNames, selfHostedMember } from "../host/person-names.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -23,10 +23,7 @@ const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 function selfHosted(names: MeRouteDeps["names"], own?: MeRouteDeps["own"]) {
   const changed = vi.fn();
   const routes = createMeRoutes({
-    team: null, session: (auth) => (auth.kind === "session" ? auth.session : null), changed, names, ...(own ? { own } : {}),
-    welcome: { read: () => { throw new Error("no welcome off a team"); }, save: () => { throw new Error("no welcome off a team"); } },
-    profile: () => { throw new Error("no member profile off a team"); }, save: () => { throw new Error("no member profile off a team"); },
-    seed: () => { throw new Error("no member profile off a team"); }, seeded: () => [],
+    session: (auth) => (auth.kind === "session" ? auth.session : null), changed, names, ...(own ? { own } : {}),
   });
   return { routes, changed };
 }
@@ -61,16 +58,10 @@ describe("/api/me on a self-hosted server", () => {
     expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: grace })).body.displayName).toBe("");
   });
 
-  it("has nothing for the owner's own computer, which goes by the profile, nor any welcome off a team", async () => {
+  it("has nothing for the owner's own computer, which goes by the profile", async () => {
     const routes = setup();
     expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: owner })).status).toBe(404);
     expect((await callRoute(routes, { method: "PUT", path: "/api/me", auth: owner, body: { displayName: "Ada" } })).status).toBe(404);
-    expect((await callRoute(routes, { method: "PUT", path: "/api/me/welcome", auth: signedIn(session("s1")), body: { welcomed: true } })).status).toBe(404);
-  });
-
-  it("answers 404 where no names are kept, such as a Cloud home", async () => {
-    const { routes } = selfHosted(null);
-    expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: signedIn(session("s1")) })).status).toBe(404);
   });
 });
 
@@ -79,8 +70,8 @@ describe("/api/me for a member of a self-hosted server", () => {
   const setup = () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-me-route-own-")); dirs.push(dir);
     const store = createPersonNames(dir);
-    const host = createCloudTeamHost({
-      team: null, dataDir: dir, store: { groupByThread: () => undefined }, starters: new Map(), markers: new Set(["nobody"]),
+    const host = createPeopleHost({
+      dataDir: dir, store: { groupByThread: () => undefined }, starters: new Map(), markers: new Set(["nobody"]),
       selfHosted: { member: (record) => selfHostedMember(record, OWNER), name: (person) => store.byKey(person) ?? undefined, ownerKey: () => personKey({ id: "", email: OWNER }), ownDevice: () => false, turnWindow: () => null },
     });
     const { routes, changed } = selfHosted({ store, shownAs: (record) => store.of(record) ?? record.email ?? record.label },
@@ -148,31 +139,5 @@ describe("/api/me for a member of a self-hosted server", () => {
     await callRoute(routes, { method: "PUT", path: "/api/me", auth: jo, body: { aboutMe: "Jo's own." } });
     const ray = signedIn(session("s-ray", "ray@example.test"));
     expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: ray })).body).toMatchObject({ aboutMe: "", email: "ray@example.test" });
-  });
-});
-
-describe("/api/me on a Team Cloud", () => {
-  const team = { id: "team-acme-1", name: "Acme" };
-  const NO_WELCOME = { invitedBy: null, welcomedAt: null, hints: [] };
-  const setup = () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-me-route-team-")); dirs.push(dir);
-    const host = createCloudTeamHost({ team, dataDir: dir, store: { groupByThread: () => undefined }, starters: new Map(), markers: new Set(["nobody"]) });
-    return createMeRoutes({
-      team: team as MeRouteDeps["team"], session: (auth) => (auth.kind === "session" ? auth.session : null), changed: vi.fn(), names: null,
-      welcome: { read: () => NO_WELCOME, save: () => NO_WELCOME },
-      profile: (record) => host.memberProfile(record), save: (record, patch) => host.saveMemberProfile(record, patch),
-      seed: (record, offer) => host.seedMemberProfile(record, offer), seeded: (record) => host.seededFields(record),
-    });
-  };
-
-  it("holds About you to the length it is kept at, and keeps 4,000 characters", async () => {
-    const routes = setup();
-    const ada = signedIn(session("s-ada", "ada@example.test"));
-    expect((await callRoute(routes, { method: "PUT", path: "/api/me", auth: ada, body: { aboutMe: "x".repeat(ABOUT_ME_MAX + 1) } })))
-      .toMatchObject({ status: 400, body: { error: expect.stringContaining("4000 characters") } });
-    expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: ada })).body.aboutMe, "and nothing was written").toBe("");
-    const full = await callRoute(routes, { method: "PUT", path: "/api/me", auth: ada, body: { aboutMe: `\r\n${"x".repeat(ABOUT_ME_MAX)}\r\n` } });
-    expect(full).toMatchObject({ status: 200 });
-    expect(full.body.aboutMe).toBe("x".repeat(ABOUT_ME_MAX));
   });
 });

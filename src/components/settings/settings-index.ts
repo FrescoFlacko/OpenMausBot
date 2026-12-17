@@ -1,13 +1,10 @@
 import { isSettingsPage } from "./settings-pages";
-import {
-  Archive, ArrowLeftRight, Bot, Coins, CreditCard, HardDrive, Palette, Server, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, Users,
-  type LucideIcon,
-} from "lucide-react";
+import { Archive, ArrowLeftRight, Bot, Coins, HardDrive, Palette, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, type LucideIcon } from "lucide-react";
 import type { LocaleKey } from "@/locales";
 import type { AppSettingsSection, SettingsPageId } from "@/state/store";
 
 export type { SettingsPageId };
-export type SettingsOwner = "place" | "account" | "app";
+export type SettingsOwner = "place" | "app";
 
 /** What this page can show, read once per render from the bridge, the server's config and the session. */
 export interface SettingsContext {
@@ -74,16 +71,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     synonyms: ["storage", "disk", "disk space", "space", "full", "free space", "volume", "what uses space", "cache", "downloads"] },
   { id: "data", owner: "place", labelKey: "settings.page.data", icon: Archive, when: advancedOnly(adminPage),
     synonyms: ["data", "storage", "attachments", "activity", "audit"] },
-  { id: "people", owner: "place", labelKey: "settings.section.people", icon: Users, when: notInThisBuild,
-    synonyms: ["people", "members", "invite", "roles", "bot access", "sharing", "team"] },
-  { id: "installations", owner: "place", labelKey: "settings.section.workspaces", icon: Server, when: notInThisBuild,
-    synonyms: ["installations", "fleet", "clients", "tenants"] },
   { id: "features", owner: "place", labelKey: "settings.page.features", icon: ToggleRight, when: adminPage,
     synonyms: ["features", "turn off", "turn on", "hide", "skill burger", "skill burgers", "tabs", "thread tabs"] },
-  { id: "account", owner: "account", labelKey: "settings.page.account", when: notInThisBuild,
-    synonyms: ["account", "sign in", "log in", "log out", "sign out", "email", "organization", "mausbot cloud"] },
-  { id: "plan", owner: "account", labelKey: "settings.page.plan", icon: CreditCard, when: notInThisBuild,
-    synonyms: ["plan", "billing", "subscription", "invoice", "receipt", "payment", "card", "upgrade", "trial", "cancel", "refund", "usage & billing", "mausbot cloud", "weekly", "limits"] },
   { id: "app", owner: "app", labelKey: "settings.page.app", when: () => true,
     synonyms: ["this app", "updates", "update", "version", "help", "about", "servers", "your computers", "environments", "diagnostics", "logs", "tour"] },
   { id: "general", owner: "app", labelKey: "settings.section.general", icon: SlidersHorizontal, when: advancedOnly(() => true),
@@ -94,7 +83,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     synonyms: ["privacy", "off the grid", "stealth", "analytics", "usage analytics", "usage data", "telemetry", "tracking", "website icons", "favicons", "@devs", "check-in"] },
 ];
 
-export const OWNERS: readonly SettingsOwner[] = ["place", "account", "app"];
+export const OWNERS: readonly SettingsOwner[] = ["place", "app"];
 
 export const pageById = (id: SettingsPageId): SettingsPage => SETTINGS_PAGES.find((page) => page.id === id)!;
 
@@ -110,8 +99,6 @@ export interface SettingsTarget {
 /** Every older page name, as notices, links and the native menu still send them, and where it now lives. */
 export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>, (ctx: SettingsContext) => SettingsTarget> = {
   desktopWorkspaces: () => ({ page: "app", anchor: "your-computers" }),
-  organization: () => ({ page: "account", anchor: "organization" }),
-  cloudAccount: (ctx) => (ctx.plan ? { page: "plan", anchor: "plan" } : { page: "account" }),
   experimental: () => ({ page: "bots", anchor: "early" }),
   connections: () => ({ page: "ai", anchor: "ai-keys" }),
   decisionModel: () => ({ page: "ai", anchor: "routing" }),
@@ -124,11 +111,9 @@ export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>
   computer: () => ({ page: "app", anchor: "your-computers" }),
   logins: () => ({ page: "overview" }),
   vault: () => ({ page: "overview" }),
-  botAccess: () => ({ page: "people", anchor: "bot-access" }),
   // Only an admin in a browser has Activity; anyone else lands at the top of Data.
   activity: (ctx) => (browserAdmin(ctx) ? { page: "data", anchor: "activity" } : { page: "data" }),
   backups: () => ({ page: "transfer", anchor: "take-out" }),
-  workspaces: () => ({ page: "installations" }),
   skills: (ctx) => (ctx.skills ? { page: "bots", anchor: "skills" } : { page: "bots" }),
   import: () => ({ page: "transfer", anchor: "bring-in" }),
   updates: (ctx) => (ctx.desktop ? { page: "app", anchor: "updates" } : { page: "overview" }),
@@ -217,20 +202,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "bring-in", page: "transfer", anchor: "bring-in", labelKey: "settings.data.bringIn", synonyms: ["import", "move from", "bring"] },
   { id: "backup-export", page: "transfer", anchor: "take-out", labelKey: "backup.export", sectionKey: "settings.data.takeOut", topFor: ["backup", "backups", "export"], synonyms: ["full backup", "download"] },
   { id: "take-out", page: "transfer", anchor: "take-out", labelKey: "settings.data.takeOut", synonyms: ["export", "backup"] },
-  { id: "copy-to-cloud", page: "transfer", anchor: "copy", labelKey: "cloudCopy.settings.group", when: hereOnly, topFor: ["copy to cloud", "copy my bots", "copy bots"], synonyms: ["my cloud", "copy"],
-    note: "it is the button \"Copy my bots to My Cloud\", shown only with a My Cloud of the person's own that is ready, and not on a computer whose bots moved to My Cloud. It copies this computer's bots with their chats, memory, skills, files and automations; nothing changes on this computer, automations arrive switched off on My Cloud, and copying again only adds and updates" },
-  { id: "move", page: "transfer", anchor: "move", labelKey: "settings.data.move", when: hereOnly, topFor: ["keep here", "move back", "bring back", "move to cloud"],
-    note: "it is the switch \"Keep this computer's bots on this computer\", shown only with a My Cloud of the person's own; off, this computer's bots move there. A Team plan's Cloud is a team, not My Cloud: there is no one-step move into it, and this computer's bots stay and keep working here. To bring bots from another app into the team, switch to the team's Cloud and use its Settings → Import & export → Bring things in (Move from Grok Bot, or From your AI apps). Never suggest Import backup on a team's Cloud: it replaces everything there" },
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
   { id: "activity", page: "data", anchor: "activity", labelKey: "settings.section.activity", when: browserAdmin, topFor: ["activity", "audit", "audit log"], synonyms: ["history", "who did what"] },
-  { id: "members", page: "people", anchor: "members", labelKey: "settings.people.members", synonyms: ["invite", "roles", "admins"] },
-  { id: "bot-access", page: "people", anchor: "bot-access", labelKey: "settings.section.botAccess", synonyms: ["who can", "share", "permissions"] },
-  { id: "account", page: "account", labelKey: "settings.page.account", topFor: ["sign in", "log in", "log out", "sign out", "email"], synonyms: ["account", "mausbot cloud"] },
-  { id: "organization", page: "account", anchor: "organization", labelKey: "settings.section.organization", when: (ctx) => ctx.organization, synonyms: ["company", "organisation", "managed"] },
-  { id: "emails", page: "account", anchor: "emails", labelKey: "settings.account.emails", when: desk, synonyms: ["newsletter", "product updates", "email updates"] },
-  { id: "plan", page: "plan", anchor: "plan", labelKey: "settings.page.plan", topFor: ["billing", "subscription", "invoice", "receipt", "payment", "card", "upgrade", "plan", "trial", "cancel", "cancel plan", "cancel subscription", "cancel trial", "unsubscribe", "refund"], synonyms: ["usage & billing", "manage subscription"] },
-  { id: "together", page: "plan", anchor: "together", labelKey: "together.switch.title", sectionKey: "settings.page.plan", synonyms: ["together", "one list", "both places", "cloud bots", "sidebar"] },
-  { id: "this-week", page: "plan", anchor: "this-week", labelKey: "settings.plan.thisWeek", sectionKey: "settings.page.plan", synonyms: ["usage", "weekly", "limits", "cloud desktop hours", "voice replies"] },
   { id: "wake-automations", page: "app", labelKey: "settings.search.wakeAutomations", jump: "automations", when: hereOnly, topFor: ["sleep", "overnight", "scheduled"], synonyms: ["awake"] },
   { id: "updates", page: "app", anchor: "updates", labelKey: "settings.updates.title", when: desk, synonyms: ["update", "version", "check for updates", "release", "automatic updates", "auto update", "turn off updates", "stop updates"] },
   { id: "your-computers", page: "app", anchor: "your-computers", labelKey: "settings.app.computers", when: desk, synonyms: ["servers", "connect to another computer", "connect to a server", "environments", "switch"] },

@@ -248,12 +248,12 @@ describe("My Cloud's state", () => {
     expect(off).toHaveBeenCalledOnce();
   });
 
-  it("asks to sign in again, through Settings → MausBot Cloud", async () => {
+  it("asks to sign in again, through Settings", async () => {
     await mount({ ...base, phase: "signed-out", shared: [folder("synced")] });
     expect(page()).toContain("Sign in to the Cloud again to keep sharing files.");
     expect(row("synced")).toBeTruthy();
     await click("Open MausBot Cloud settings");
-    expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
+    expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true });
   });
 
   it("without a Ready My Cloud, explains Files works with it and opens its settings", async () => {
@@ -261,7 +261,7 @@ describe("My Cloud's state", () => {
     expect(page()).toContain("Files works with MausBot Cloud.");
     expect(button("Add a folder")).toBeUndefined();
     await click("Open MausBot Cloud settings");
-    expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
+    expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true });
     delete window.ogb;
     await mount();
     expect(page()).toContain("Files works with MausBot Cloud.");

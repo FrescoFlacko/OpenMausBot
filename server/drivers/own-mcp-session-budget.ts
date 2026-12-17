@@ -2,20 +2,12 @@
 // budget together is found when the session's servers are sent, and each own server gets what its list comes to at that
 // cut plus its part of what is left, as its OMB_TOOL_SCHEMA_PROFILE. Each server then fits the list it really serves into
 // that share. The agents list is sized exactly; the others by the catalogs their endpoints serve.
-import { CLOUD_COMPUTER_TOOLS } from "../cloud-computer-tools.ts";
-import type { HarnessMcpKind } from "../harness-mcp-request.ts";
 import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
 import {
   definitionListBytes, descriptionLevelFor, TOOL_KEEP_HEADROOM, toolListShareProfile, withCompactSchemas, withDescriptionLevel, type ListedTool,
 } from "../tool-list-budget.ts";
 import { agentsToolList } from "./agents-mcp.ts";
 import { ownMcpOverHttp, type AcpMcpServer } from "./turn-mcp.ts";
-
-type OwnKind = "agents" | HarnessMcpKind;
-
-const CATALOGS: Record<HarnessMcpKind, readonly ListedTool[]> = {
-  computer: CLOUD_COMPUTER_TOOLS as readonly ListedTool[],
-};
 
 export interface SessionShares {
   /** Each list's share of the budget, in bytes, in the order given. */
@@ -53,19 +45,17 @@ export function sessionToolShares(lists: ReadonlyArray<readonly ListedTool[] | n
 
 const pairsToRecord = (env: Array<{ name: string; value: string }>) => Object.fromEntries(env.map(({ name, value }) => [name, value]));
 
-function ownKind(server: AcpMcpServer): { kind: OwnKind; env: Record<string, string> } | null {
+function ownAgents(server: AcpMcpServer): { env: Record<string, string> } | null {
   if (!("command" in server)) return null;
   const env = pairsToRecord(server.env);
   const url = ownMcpOverHttp({ ...server, env })?.url;
-  const kind = url?.slice(url.lastIndexOf("/") + 1);
-  return kind === "agents" || (kind !== undefined && kind in CATALOGS) ? { kind: kind as OwnKind, env } : null;
+  return url?.slice(url.lastIndexOf("/") + 1) === "agents" ? { env } : null;
 }
 
 /** The tools one of OpenMausBot's own servers lists before any share; null for any other server. */
 export function ownServerToolList(server: AcpMcpServer): readonly ListedTool[] | null {
-  const own = ownKind(server);
-  if (!own) return null;
-  return own.kind === "agents" ? agentsToolList({ ...own.env, [TOOL_SCHEMA_PROFILE_ENV]: undefined }).listed as ListedTool[] : CATALOGS[own.kind];
+  const own = ownAgents(server);
+  return own ? agentsToolList({ ...own.env, [TOOL_SCHEMA_PROFILE_ENV]: undefined }).listed as ListedTool[] : null;
 }
 
 /** One of OpenMausBot's own stdio servers with `share` as its OMB_TOOL_SCHEMA_PROFILE, any earlier profile replaced. */

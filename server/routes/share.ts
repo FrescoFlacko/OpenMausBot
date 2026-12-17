@@ -9,11 +9,10 @@ import { readShareFolder, SHARE_FOLDER_MAX_BYTES, type ShareFolder, type ShareFo
 import type { WireBot, WireGroup } from "../../shared/wire.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import { PackageImportError, importPackageDocument, importTeamManifest, type PackageImportDeps, type PackageImportResult } from "../package-import.ts";
-import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { type RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
 import { fetchGithubTemplate, GithubTemplateError } from "../share-github.ts";
 import { cardText, creditName, readFolderFromDisk, ShareError, type ShareHost } from "../share.ts";
-import type { TeamTemplates } from "../team-templates.ts";
 import { zipFolder } from "../share-zip.ts";
 import type { BotRecord, GroupRecord } from "../store.ts";
 import { parseTeamManifest } from "../team-manifest.ts";
@@ -31,23 +30,18 @@ export interface ShareRouteDeps {
   publicGroup(group: GroupRecord): WireGroup;
   broadcast(payload: Record<string, unknown>): void;
   fetchTemplate?: typeof fetchGithubTemplate;
-  /** A Team Cloud's name and its own templates; absent anywhere else. */
-  library?: { team: string; templates: TeamTemplates } | null;
-  /** Who a request is, as the team's library names whoever added a template. */
+  /** Who a request is, as a published template credits them. */
   who?(auth: RequestAuth): string | undefined;
 }
 
-export type ImportSource = { url: string } | { path: string } | { files: ShareFolderFiles } | { library: string };
+export type ImportSource = { url: string } | { path: string } | { files: ShareFolderFiles };
 
 /** Where an import may read from, beyond the source itself. */
 export interface ImportReaders {
   /** True on a desktop's own server: folders on this computer may be read. */
   localFolders: boolean;
   fetchTemplate?: typeof fetchGithubTemplate;
-  library?: TeamTemplates | null;
 }
-
-const NO_LIBRARY = "A team's own templates are on a Team Cloud.";
 
 /** Words for an untrusted folder's refusal: the format's own sentence, else a plain one. */
 function refusal(error: unknown): { status: number; error: string } | null {
@@ -60,9 +54,8 @@ function refusal(error: unknown): { status: number; error: string } | null {
 /** `{url}`, `{path}` or `{files}`: exactly one, each checked for shape before anything is read. */
 export function importSource(body: unknown): ImportSource | string {
   const value = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
-  const given = ["url", "path", "files", "library"].filter((key) => value[key] !== undefined);
+  const given = ["url", "path", "files"].filter((key) => value[key] !== undefined);
   if (given.length !== 1) return "Paste a GitHub link or choose a folder.";
-  if (value.library !== undefined) return typeof value.library === "string" && /^[a-z0-9][a-z0-9-]{0,47}$/.test(value.library) ? { library: value.library } : "Choose a template from the team's library.";
   if (typeof value.url === "string") return value.url.trim() ? { url: value.url.trim().slice(0, 2_000) } : "Paste a GitHub link or choose a folder.";
   if (typeof value.path === "string") return isAbsolute(value.path) ? { path: value.path } : "Choose a folder on this computer.";
   const files = value.files;
@@ -83,10 +76,6 @@ async function readLink(url: string, readers: ImportReaders): Promise<ShareFolde
 }
 
 export async function readImport(source: ImportSource, readers: ImportReaders): Promise<ShareFolder> {
-  if ("library" in source) {
-    if (!readers.library) throw new ShareError(NO_LIBRARY, 404);
-    return readShareFolder(readers.library.files(source.library), source.library);
-  }
   if ("url" in source) return readLink(source.url, readers);
   if ("path" in source) {
     if (!readers.localFolders) throw new ShareError("Folders on this computer can only be imported in the desktop app.", 403);
@@ -124,15 +113,7 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   };
 }
 
-const TEMPLATE_PATH = /^\/api\/share\/([a-f0-9]{16})(\/publish|\/library|\/save|\/download)?$/;
-const LIBRARY_PATH = /^\/api\/share\/library\/([a-z0-9][a-z0-9-]{0,47})$/;
-
-/** Adds the template to the team's library, as its folder is now. */
-function addToLibrary(host: ShareHost, library: TeamTemplates, id: string, addedBy: string | undefined) {
-  const { card } = host.get(id);
-  const { slug, files } = host.files(id);
-  return library.add(slug, files, { name: card.name, scope: card.scope, tagline: card.tagline, ...(addedBy ? { addedBy } : {}) });
-}
+const TEMPLATE_PATH = /^\/api\/share\/([a-f0-9]{16})(\/publish|\/save|\/download)?$/;
 
 export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
   const { host } = deps;
@@ -146,24 +127,9 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
     return Boolean(record) && (record!.botId === undefined || deps.bots(auth).some((bot) => bot.id === record!.botId));
   };
   const readers = (): ImportReaders => ({
-    localFolders: deps.localFolders, fetchTemplate: deps.fetchTemplate, library: deps.library?.templates ?? null,
+    localFolders: deps.localFolders, fetchTemplate: deps.fetchTemplate,
   });
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
-    if (method === "GET" && path === "/api/share/library") {
-      if (!deps.library) return json(res, 404, { error: NO_LIBRARY });
-      return json(res, 200, { team: deps.library.team, templates: deps.library.templates.list() });
-    }
-    const removing = method === "DELETE" ? path.match(LIBRARY_PATH) : null;
-    if (removing) {
-      if (!deps.library) return json(res, 404, { error: NO_LIBRARY });
-      if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the team's admins remove templates from its library." });
-      try {
-        deps.library.templates.remove(removing[1]!);
-        return json(res, 200, { ok: true });
-      } catch (error) {
-        return answer(res, json, error);
-      }
-    }
     if (method === "POST" && path === "/api/share/export") {
       const body = await readBody(req) as Record<string, unknown>;
       const bots = deps.bots(auth);
@@ -206,11 +172,6 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
         if (author === null) return json(res, 400, { error: "Put a name in Published by, not an email address." });
         return json(res, 200, await host.publish(id, { ...(author === undefined ? {} : { author }), names: [deps.who?.(auth)] }));
       }
-      if (method === "POST" && m[2] === "/library") {
-        if (!deps.library) return json(res, 404, { error: NO_LIBRARY });
-        if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the team's admins add templates to its library." });
-        return json(res, 201, addToLibrary(host, deps.library.templates, id, deps.who?.(auth)));
-      }
       if (method === "POST" && m[2] === "/save") {
         if (!deps.localFolders) return json(res, 403, { error: "Saving to a folder works in the desktop app. Download the template instead." });
         const body = await readBody(req) as Record<string, unknown>;
@@ -245,10 +206,6 @@ export interface ShareToolContext {
   roots: readonly string[];
   /** Puts a card in this conversation; its message id, or null when the conversation is gone. */
   post(text: string, card: TemplateCard): string | null;
-  /** On a Team Cloud, whether the person this turn acts for is an owner or admin there; true anywhere else. */
-  actsForAdmin?: boolean;
-  /** The name the team's library records for whoever this turn acts for. */
-  actingName?: string;
 }
 
 function within(root: string, path: string): boolean {
@@ -270,7 +227,7 @@ const PRIVATE_DETAILS = "Before anyone publishes it, read the files and take out
 export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots(): readonly BotRecord[]; routines(): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
   const { host } = deps;
   const toolReaders = (): ImportReaders => ({
-    localFolders: true, fetchTemplate: deps.fetchTemplate, library: deps.library?.templates ?? null,
+    localFolders: true, fetchTemplate: deps.fetchTemplate,
   });
   const shown = (ctx: ShareToolContext, card: TemplateCard) => {
     const messageId = ctx.post(cardText(card), card);
@@ -316,27 +273,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots
         const folder = await readImport(link ? { url: link } : { path }, toolReaders());
         return reply(201, addedWords(addTemplate(folder, await deps.importDeps(null), deps)));
       }
-      if (body.action === "list_team_library" || body.action === "add_to_team_library" || body.action === "import_from_team_library") {
-        if (!deps.library) return reply(404, "There is no team library here: a team's own templates are on a Team Cloud.");
-        if (!ctx.personMessage || ctx.actsForAdmin === false) return reply(403, "Only the team's owner or an admin can use the team's templates, in a request of their own. Tell the person.");
-        const { team, templates } = deps.library;
-        if (body.action === "list_team_library") {
-          const listed = templates.list();
-          if (!listed.length) return reply(200, `${team}'s library has no templates yet.`);
-          return reply(200, [`${team}'s templates (import one with share action import_from_team_library and its slug):`,
-            ...listed.map((one) => `- ${one.slug}: ${one.name} (${one.scope === "bot" ? "a bot" : "a department"})${one.tagline ? `, ${one.tagline}` : ""}; added${one.addedBy ? ` by ${one.addedBy}` : ""} ${new Date(one.addedAt).toISOString().slice(0, 10)}`)].join("\n"));
-        }
-        if (body.action === "add_to_team_library") {
-          const record = host.latest(ctx.bot.id, department ? "department" : "bot");
-          if (!record) return reply(404, "There is no template to add yet. Call share with action export first.");
-          const added = addToLibrary(host, templates, record.id, ctx.actingName);
-          return reply(201, `${added.replaced ? "Replaced" : "Added"} ${added.template.name} in ${team}'s templates${added.replaced ? "; the one it replaced is kept beside it" : ""}. Everyone who can add bots on ${team} finds it in Import.`);
-        }
-        const slug = typeof body.slug === "string" ? body.slug.trim() : "";
-        if (!templates.has(slug)) return reply(404, `${team}'s library has no template ${slug.slice(0, 48) || "with that slug"}. Call share with action list_team_library to see them.`);
-        return reply(201, addedWords(addTemplate(await readImport({ library: slug }, toolReaders()), await deps.importDeps(null), deps)));
-      }
-      return reply(400, "action must be export, publish, import, add_to_team_library, list_team_library, or import_from_team_library.");
+      return reply(400, "action must be export, publish or import.");
     } catch (error) {
       const known = refusal(error);
       if (!known) throw error;

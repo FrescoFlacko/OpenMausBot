@@ -2,11 +2,9 @@
 // {error, retryAfter} (seconds, also Retry-After). And asking that endpoint's origin what became of the reports this app
 // sent (POST /api/bug-reports/status): the same way on the desktop and on a Cloud, which also signs its question with the
 // bootstrap secret it shares with the Admin, so the Admin can tell whether its plan still runs.
-import { createHash, createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 import { DEVS_REPORT_LIMITS, withoutContact, type DevsReportPayload } from "./devs-report.ts";
-import { cloudSignedTimestamp } from "./cloud-clock.ts";
 
 export const BUG_REPORT_PATH = "/api/bug-reports";
 export const PRODUCTION_CLOUD_ORIGIN = "https://cloud.openmausbot.com";
@@ -111,37 +109,16 @@ const statusAnswerSchema = z.object({
     fixedIn: z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/).nullable() })).max(BUG_REPORT_STATUS_MAX_IDS),
   notify: z.boolean(),
 });
-/** A Cloud home's credential for its question: its machine and the bootstrap secret it shares with the Admin. */
-export interface ReportStatusHome { machineId: string; bootstrapSecret: string }
-
-/** A Cloud home's signature over one Admin request, under a label of the route's own, so no signed request can be replayed on
- * another route: HMAC-SHA256 with the bootstrap secret over "<label>\n<machine>\n<timestamp>\n<nonce>\n<base64url SHA-256 of
- * the body>". The @devs report status and the Google sign-in relay (google-sign-in-relay.ts) sign this way. */
-export function labelledCloudSignature(label: string, secret: string, machineId: string, timestamp: string, nonce: string, body: string | Buffer): string {
-  const bodyHash = createHash("sha256").update(body).digest("base64url");
-  return createHmac("sha256", secret).update(`${label}\n${machineId}\n${timestamp}\n${nonce}\n${bodyHash}`).digest("base64url");
-}
-
-/** Must match openmaus-cloud server/bug-reports.ts `bugReportsHomeSignature`: its own signing string, so no other signed
- * request can be replayed here or the other way. */
-export function bugReportsHomeSignature(secret: string, machineId: string, timestamp: string, nonce: string, body: string): string {
-  return labelledCloudSignature("omb-bug-reports-v1", secret, machineId, timestamp, nonce, body);
-}
-
 /** The question's address: the report endpoint's origin, at BUG_REPORT_STATUS_PATH. */
 export const bugReportStatusEndpoint = (reportEndpoint: string): string => new URL(BUG_REPORT_STATUS_PATH, reportEndpoint).href;
 
 /** One question; null when there is no usable answer (offline, an Admin from before this route, a refusal): asked again later. */
-export async function askReportStatus(endpoint: string, question: ReportStatusQuestion, home: ReportStatusHome | null, fetcher?: typeof fetch,
-  now = Date.now): Promise<ReportStatusAnswer | null> {
+export async function askReportStatus(endpoint: string, question: ReportStatusQuestion, fetcher?: typeof fetch): Promise<ReportStatusAnswer | null> {
   if (!fetcher) return null;
   const body = JSON.stringify({ installId: question.installId, ids: question.ids.slice(0, BUG_REPORT_STATUS_MAX_IDS) });
-  const timestamp = cloudSignedTimestamp(now()), nonce = randomBytes(18).toString("base64url");
-  const signed: Record<string, string> = home ? { "x-omb-cloud-machine": home.machineId, "x-omb-cloud-timestamp": timestamp, "x-omb-cloud-nonce": nonce,
-    "x-omb-cloud-signature": `v1=${bugReportsHomeSignature(home.bootstrapSecret, home.machineId, timestamp, nonce, body)}` } : {};
   try {
     const response = await fetcher(endpoint, { method: "POST", redirect: "error", cache: "no-store", body, signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-      headers: { accept: "application/json", "content-type": "application/json", ...signed } });
+      headers: { accept: "application/json", "content-type": "application/json" } });
     if (response.status !== 200) { await response.body?.cancel().catch(() => {}); return null; }
     const parsed = statusAnswerSchema.safeParse(await boundedJson(response));
     return parsed.success ? parsed.data : null;
@@ -150,5 +127,5 @@ export async function askReportStatus(endpoint: string, question: ReportStatusQu
   }
 }
 
-export const devsStatusAsker = (reportEndpoint: string, home: ReportStatusHome | null, fetcher?: typeof fetch) =>
-  (question: ReportStatusQuestion) => askReportStatus(bugReportStatusEndpoint(reportEndpoint), question, home, fetcher);
+export const devsStatusAsker = (reportEndpoint: string, fetcher?: typeof fetch) =>
+  (question: ReportStatusQuestion) => askReportStatus(bugReportStatusEndpoint(reportEndpoint), question, fetcher);

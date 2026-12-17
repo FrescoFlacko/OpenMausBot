@@ -11,9 +11,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import { PLACE_EN } from "../shared/place-view.ts";
 import type { VisibleSet } from "./bot-visibility.ts";
 import type { HandoffView } from "./coordinator.ts";
-import { moveItems, type MoveKindsDeps } from "./cloud-send-kinds.ts";
+
 import { createBotAccessHost } from "./host/bot-access-gate.ts";
-import { createTeamRoutines } from "./host/team-routines.ts";
+
 import type { RequestAuth } from "./request-auth.ts";
 import { createInternalThreadRoutes } from "./routes/internal-threads.ts";
 import { routineHostWarning } from "./routine-execution.ts";
@@ -332,25 +332,6 @@ describe("places that want one routine or one run no longer ask for the whole li
   const held = world(123, { routines: 200, runs: 2_000 });
   const ids = held.routines.map((routine) => routine.id);
 
-  it("a member leaving a team: each routine handed on or deleted is looked up alone, with the same outcome", () => {
-    const outcome = (routines: ReturnType<typeof countingManager>, which: "manager" | "listsOnly") => {
-      const writers: Array<[string, string]> = [];
-      const host = createTeamRoutines({
-        team: true, privateTo: (threadId) => (threadId.endsWith("7") ? "p_left" : null), task: () => undefined, routines: () => routines[which] as never,
-        authors: { forget: () => {}, wrote: (id, person) => { writers.push([id, person]); }, writer: () => undefined, remove: () => {} },
-        withWriter: (_writer, work) => work(), tasks: () => [], openChat: () => undefined, threadRefusal: () => null,
-      });
-      for (const id of ids.slice(0, 100)) host.leaving.handRoutine(id, "p_left", null);
-      for (const id of ids.slice(100)) host.leaving.deleteRoutine(id);
-      const hidden = ids.map((id) => host.hiddenTrigger({ kind: "schedule", proposal: { routineId: id } }, "t-here"));
-      return { writers, hidden, removed: routines.removed, updated: routines.updated };
-    };
-    const now = countingManager(held), was = countingManager(held);
-    expect(outcome(now, "manager")).toEqual(outcome(was, "listsOnly"));
-    expect(now.asked).toEqual({ routines: 0, runs: 0 });
-    expect(was.asked.routines).toBeGreaterThanOrEqual(ids.length * 2); // what it cost before: the whole list per routine
-  });
-
   it("a member's request that names a routine or a run: the access check looks up that one, with the same answer", () => {
     const visible = { member: true, filtersThreads: true, level: (botId: string) => (botId === "bot1" ? "view" : "chat") } as unknown as VisibleSet;
     const auth = { kind: "session", scopes: ["client"], session: { id: "s1", email: "bob@acme.test" } } as unknown as RequestAuth;
@@ -370,36 +351,6 @@ describe("places that want one routine or one run no longer ask for the whole li
     expect(refusals.some((refusal) => refusal === null)).toBe(true);
     expect(now.asked).toEqual({ routines: 0, runs: 0 });
     expect(was.asked).toEqual({ routines: ids.length, runs: 200 });
-  });
-
-  it("what a move would carry: the runs are listed once for all the routines, with the same items", () => {
-    const deps = (routines: ReturnType<typeof countingManager>) => ({
-      dataDir: join(tmpdir(), "omb-routine-list-no-such-data"), routines: () => routines.manager, calls: () => null, webhooks: () => null, appEvents: () => null, claudeCodeSkills: () => [],
-    }) as unknown as MoveKindsDeps;
-    // Some finished runs came from a webhook: those never count among a routine's own.
-    const mixed: Held = { routines: held.routines, runs: held.runs.map((run, at) => (at % 9 === 0 ? { ...run, triggerSource: "webhook" } as RoutineRun : run)) };
-    const now = countingManager(mixed);
-    const items = moveItems(deps(now), new Set(["bot0", "bot1", "bot2"])).filter((item) => item.kind === "routine");
-    expect(items.length).toBe(ids.length);
-    expect(now.asked).toEqual({ routines: 1, runs: 1 });
-    // No routine goes: the runs are not listed at all, as before.
-    const none = countingManager(mixed);
-    expect(moveItems(deps(none), new Set(["no-such-bot"])).filter((item) => item.kind === "routine")).toEqual([]);
-    expect(none.asked).toEqual({ routines: 1, runs: 0 });
-    // Only finished runs that no webhook started tell a routine's runs apart: with every other run taken away, each item is the same.
-    const counts = (run: RoutineRun) => ["completed", "failed", "missed", "cancelled"].includes(run.status) && run.triggerSource !== "webhook";
-    expect(mixed.runs.filter((run) => !counts(run)).length).toBeGreaterThan(400);
-    expect(mixed.runs.some((run) => run.triggerSource === "webhook" && run.status === "completed")).toBe(true);
-    expect(moveItems(deps(countingManager({ routines: mixed.routines, runs: mixed.runs.filter(counts) })), new Set(["bot0", "bot1", "bot2"])).filter((item) => item.kind === "routine")).toEqual(items);
-    // Each routine's runs as they were told apart before: its own finished runs, never a webhook's, by id.
-    const finished = (id: string) => mixed.runs.filter((run) => run.routineId === id && ["completed", "failed", "missed", "cancelled"].includes(run.status) && run.triggerSource !== "webhook");
-    const byRuns = new Map<string, string>();
-    for (const [at, item] of items.entries()) {
-      const key = JSON.stringify(finished(ids[at]!).map((run) => run.id).sort());
-      expect(byRuns.get(key) ?? item.parts.runs, `routine ${ids[at]}`).toBe(item.parts.runs);
-      byRuns.set(key, item.parts.runs!);
-    }
-    expect(new Set(byRuns.values()).size).toBe(byRuns.size);
   });
 
   it("list_threads: a queued thread's reason is given the gate made once for the list, not one that works it out per thread", async () => {
@@ -446,12 +397,6 @@ describe("the server's own code", () => {
   const PICKS_FROM_THE_LIST: Record<string, number> = {
     "index.ts": 5,
     "routine-requests.ts": 1,
-    "host/cloud-lending-turns.ts": 1,
-    "cloud-home-settle.ts": 0,
-    "cloud-send-kinds.ts": 0,
-    "team-move-in.ts": 0,
-    "org-library-releases.ts": 0,
-    "host/team-routines.ts": 0,
     "host/visibility-host.ts": 0,
     "host/bot-access-gate.ts": 0,
     "host/private-records.ts": 0,

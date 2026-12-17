@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { OTHER_COMPUTER, UNKNOWN_PROCESS } from "../../cloud-computer-background.ts";
-import { createExecutors, jobCommand, jobReport } from "../executors.ts";
+
+import { jobCommand, jobReport } from "../executors.ts";
 import type { JobStatus } from "../runner.ts";
 import { createScriptBurgers, type ScriptTurn } from "./burger.ts";
 import { fakeExecutors, type FakeJob } from "./fake-executors.ts";
@@ -159,33 +159,5 @@ describe("a job on the cloud computer", () => {
     expect(sh(jobReport("r1-build_1-0a1b2c3d"), home)).toEqual(ran);
     expect(sh(jobReport("never-started"), home)).toMatchObject({ code: 254, stderr: expect.stringContaining("left no exit code") });
     expect(() => jobReport("../escape")).toThrow();
-  });
-
-  it("asks the disk how a job ended once the cloud computer has forgotten it, and refuses a VM desktop", async () => {
-    const seen: string[] = [];
-    let vmDesktop = false;
-    let replaced = false;
-    const exec = createExecutors({
-      botId: "b1", cwd: tempRoot(),
-      async internal(_kind, path, body) {
-        const params = (body as { params?: { name: string; arguments: Record<string, unknown> } }).params;
-        seen.push(params ? `${params.name}${params.arguments.background ? " (background)" : ""}` : path);
-        if (path === "/api/internal/vm-exec") return vmDesktop ? { ok: true, body: { exitCode: 0 } } : { ok: false, status: 409, body: { code: "no_vm_for_turn" } };
-        if (params?.name === "exec" && params.arguments.background) return { ok: true, body: { result: { content: [{ type: "text", text: JSON.stringify({ processId: "bg-9-0a1b2c3d", status: "running" }) }] } } };
-        if (params?.name === "exec_status") return { ok: true, body: { result: { isError: true, content: [{ type: "text", text: replaced ? OTHER_COMPUTER : UNKNOWN_PROCESS }] } } };
-        // The new computer has no folder for the job: its report says so.
-        if (replaced) return { ok: true, body: { result: { isError: true, content: [{ type: "text", text: JSON.stringify({ ok: false, exitCode: 254, stdout: "", stderr: "skill-burger: the job left no exit code\n" }) }] } } };
-        return { ok: true, body: { result: { isError: true, content: [{ type: "text", text: JSON.stringify({ ok: false, exitCode: 4, stdout: "half", stderr: "disk full" }) }] } } };
-      },
-    });
-    const signal = new AbortController().signal;
-    expect(await exec.job!.start({ command: "make", dir: "r1-build", env: {}, signal })).toEqual({ ok: true, processId: "bg-9-0a1b2c3d" });
-    expect(await exec.job!.status({ processId: "bg-9-0a1b2c3d", dir: "r1-build", waitSeconds: 0, signal })).toEqual({ state: "finished", exitCode: 4, stdout: "half", stderr: "disk full" });
-    expect(seen).toEqual(["/api/internal/vm-exec", "exec (background)", "exec_status", "exec"]);
-    // Started on a computer since replaced: lost, never left waiting.
-    replaced = true;
-    expect(await exec.job!.status({ processId: "bg-9-0a1b2c3d", dir: "r1-build", waitSeconds: 0, signal })).toMatchObject({ state: "lost" });
-    vmDesktop = true;
-    expect(await exec.job!.start({ command: "make", dir: "r1-build", env: {}, signal })).toMatchObject({ ok: false, error: expect.stringContaining("VM desktop") });
   });
 });

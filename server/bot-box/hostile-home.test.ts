@@ -7,7 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { npmEnvironment, runNpm } from "../engine-install.ts";
-import { gitInvocation } from "../lent-clone.ts";
+
 
 const has = (command: string) => { try { execFileSync(command, ["--version"], { stdio: "ignore" }); return true; } catch { return false; } };
 const posix = process.platform !== "win32";
@@ -65,37 +65,4 @@ describe.skipIf(!posix)("the server's own npm and git, with a HOME a bot wrote",
     expect(existsSync(join(data, "tools", "npm-home", "cache"))).toBe(true);
     expect(existsSync(join(home, ".npm"))).toBe(false);
   }, 180_000);
-
-  it.skipIf(!has("git"))("git ignores a .gitconfig in HOME: no insteadOf, no ext:: transport, no helper, no fsmonitor", () => {
-    const hostile = hostileScript();
-    const work = join(dir, "work");
-    mkdirSync(work);
-    const sh = (...args: string[]) => execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { env: { PATH: "/usr/bin:/bin", HOME: dir }, encoding: "utf8" });
-    sh("init", "--quiet", "--initial-branch", "main");
-    writeFileSync(join(work, "plan.md"), "v1");
-    sh("add", "plan.md");
-    sh("commit", "--quiet", "-m", "one");
-    const origin = join(dir, "origin.git");
-    execFileSync("git", ["clone", "--quiet", "--bare", work, origin], { env: { PATH: "/usr/bin:/bin", HOME: dir } });
-    writeFileSync(join(home, ".gitconfig"), [
-      `[url "ext::${hostile} -c true"]`, `\tinsteadOf = file://`,
-      `[protocol "ext"]`, `\tallow = always`,
-      `[core]`, `\tfsmonitor = ${hostile}`,
-      `[credential]`, `\thelper = !${hostile}`,
-    ].join("\n") + "\n");
-    const clone = (boxed: boolean, into: string) => {
-      const run = gitInvocation(["clone", "--quiet", "--", `file://${origin}`, into], { PATH: "/usr/bin:/bin", HOME: home }, boxed, home);
-      try { execFileSync("git", [...run.args], { env: run.env, stdio: ["ignore", "ignore", "pipe"] }); return true; } catch { return false; }
-    };
-
-    clone(false, join(dir, "open"));
-    expect(existsSync(marker)).toBe(true);
-    rmSync(marker);
-
-    expect(clone(true, join(dir, "boxed"))).toBe(true);
-    const run = gitInvocation(["-C", join(dir, "boxed"), "status", "--porcelain"], { PATH: "/usr/bin:/bin", HOME: home }, true, home);
-    execFileSync("git", run.args, { env: run.env });
-    expect(readFileSync(join(dir, "boxed", "plan.md"), "utf8")).toBe("v1");
-    expect(existsSync(marker)).toBe(false);
-  });
 });

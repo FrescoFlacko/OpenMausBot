@@ -5,8 +5,7 @@
 import { basename } from "node:path";
 
 import { baseBotId } from "../audience.ts";
-import { audienceEquals, audienceWithin, narrowestAudience, roomFeeds, routineRunVisible, routineVisible, SEES_EVERYTHING, VisibleSet, type PathSubject, type ThreadAudiences, type ThreadOwner, type Viewer } from "../bot-visibility.ts";
-import { audienceOf as botAudience, departmentHasExtraPeople, departmentLevel, departmentShares, inDepartment } from "../department-access.ts";
+import { audienceEquals, audienceWithin, narrowestAudience, type PathSubject, roomFeeds, routineRunVisible, routineVisible, SEES_EVERYTHING, storedVisibility, type ThreadAudiences, type ThreadOwner, type Viewer, VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { heldRoutineOf, runOf } from "../routine-list.ts";
 import type { RoutineManager } from "../routines.ts";
@@ -31,7 +30,6 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     return { kind: "member", ...(auth.session.email ? { email: auth.session.email } : {}) };
   }
 
-  const department = { audience: botAudience, level: departmentLevel, member: inDepartment, shares: departmentShares, extraPeople: departmentHasExtraPeople };
   const threadOwners = new Map<string, ThreadOwner | null>();
   const visibleSets = new Map<string, VisibleSet>();
   function threadOwner(threadId: string): ThreadOwner | undefined {
@@ -49,7 +47,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     const key = viewer.kind === "all" ? (viewer.email === undefined ? "*" : `admin:${viewer.email.trim().toLowerCase()}`) : `member:${viewer.email?.trim().toLowerCase() ?? ""}`;
     let set = visibleSets.get(key);
     if (!set) {
-      set = new VisibleSet(store.bots, store.groups, viewer, threadOwner, deps.audiencesFor(viewer), department);
+      set = new VisibleSet(store.bots, store.groups, viewer, threadOwner, deps.audiencesFor(viewer));
       if (visibleSets.size >= 1_000) visibleSets.clear();
       visibleSets.set(key, set);
     }
@@ -122,11 +120,11 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
   function roomMemberAudiences(group: GroupRecord): unknown[] {
     return group.memberIds.flatMap((id) => {
       const member = store.bot(id);
-      return member ? [botAudience(member)] : [];
+      return member ? [storedVisibility(member.visibility)] : [];
     });
   }
   function roomFeedsBot(group: GroupRecord, bot: Pick<BotRecord, "visibility" | "section" | "hidden" | "defaultBot">): boolean {
-    return roomFeeds([...roomMemberAudiences(group), group.audienceFloor], botAudience(bot));
+    return roomFeeds([...roomMemberAudiences(group), group.audienceFloor], storedVisibility(bot.visibility));
   }
 
   function readableByThreadAudience(threadId: string, canRead: (otherThreadId: string) => boolean): (otherThreadId: string) => boolean {
@@ -134,7 +132,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
       const group = store.groupByThread(id);
       if (group) return narrowestAudience([...roomMemberAudiences(group), group.audienceFloor]);
       const bot = store.botByThread(id);
-      return bot ? narrowestAudience([botAudience(bot)]) : null;
+      return bot ? narrowestAudience([storedVisibility(bot.visibility)]) : null;
     };
     const audience = audienceOf(threadId);
     return (other) => {

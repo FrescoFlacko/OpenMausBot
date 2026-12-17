@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createCoordinator, type HandoffView, type HostTurnResult } from "../coordinator.ts";
 import { handoffReply } from "../runtime-coordinator.ts";
-import { privateHandBack } from "./acting-person.ts";
+
 import type { Notification } from "../notify.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message } from "../store.ts";
@@ -373,7 +373,7 @@ describe("a handed-on turn owns its question", () => {
 describe("questions carried separately from a bounded handoff summary", () => {
   type ReplyCase = {
     label: string; text: string; question?: string; default?: string; full?: boolean; outside?: boolean;
-    legacy?: boolean; privateReply?: boolean; ok?: boolean; approvalAsk?: string; earlierReply?: string;
+    legacy?: boolean; ok?: boolean; approvalAsk?: string; earlierReply?: string;
   };
   const longQuestion = `${"Q".repeat(12_050)}?`;
   const longDefault = "D".repeat(12_050);
@@ -387,8 +387,6 @@ describe("questions carried separately from a bounded handoff summary", () => {
       question: `Which draft?\nDefault: ${longDefault}`, default: longDefault, full: true },
     { label: "a person-only request beyond the stored question", text: `NEEDS INPUT: ${longQuestion} Which of your accounts should I use?\nDefault: Pick the first`,
       question: `${longQuestion} Which of your accounts should I use?\nDefault: Pick the first`, full: true },
-    { label: "a private question beyond the summary", text: `${"x".repeat(12_001)}\nNEEDS INPUT: ${privateQuestion}\nDefault: Forward it`,
-      question: safeQuestion, full: true, privateReply: true },
     { label: "an outside request at Full access", text: `NEEDS INPUT: ${QUESTION}\nDefault: Keep the original`,
       question: `${QUESTION}\nDefault: Keep the original`, full: true, outside: true },
     { label: "a summary cut immediately after an earlier question", text: `${falseEnding}\nResolved it with the existing wording.` },
@@ -402,14 +400,11 @@ describe("questions carried separately from a bounded handoff summary", () => {
       { label: `an approval after an earlier question (ok=${ok})`, text: "The command did not run.", ok,
         earlierReply: `NEEDS INPUT: ${privateQuestion}\nDefault: Forward it`,
         approvalAsk: "Approve the pending command?\nDefault: Wait", question: "Approve the pending command?\nDefault: Wait" },
-      { label: `a private approval after an earlier question (ok=${ok})`, text: "The command did not run.", ok, privateReply: true,
-        earlierReply: `NEEDS INPUT: ${privateQuestion}\nDefault: Forward it`,
-        approvalAsk: "Approve the pending command?\nDefault: Wait", question: safeQuestion },
     ]),
   ];
 
   it.each(cases)("preserves routing for $label", async (fixture) => {
-    const w = world({ privateThreads: fixture.privateReply ? ["work"] : [] });
+    const w = world({ privateThreads: [] });
     let markSettled!: () => void;
     const settled = new Promise<void>((resolve) => { markSettled = resolve; });
     const parked: Array<{ node: HandoffView; question: string }> = [];
@@ -422,7 +417,7 @@ describe("questions carried separately from a bounded handoff summary", () => {
       run: async (node) => {
         const outcome: HostTurnResult = { ok: fixture.ok ?? true, ...(fixture.legacy ? { text: fixture.text } : handoffReply(fixture.text)),
           ...(fixture.approvalAsk ? { approvalAsk: fixture.approvalAsk } : {}) };
-        sent = fixture.privateReply ? privateHandBack(outcome, { child: "ada", parent: null, bot: "Ledger", person: "Ada" }) : outcome;
+        sent = outcome;
         if (fixture.earlierReply) w.store.appendMessage(node.threadId, { role: "bot", kind: "text", text: fixture.earlierReply, turnId: "handed-turn" });
         w.store.appendMessage(node.threadId, { role: "bot", kind: "text", text: fixture.text, turnId: "handed-turn" });
         if (sent.ok && !coordinator.assignerOf(node.threadId)) w.cards.ownQuestion(node.botId, node.threadId, "handed-turn");
@@ -442,7 +437,7 @@ describe("questions carried separately from a bounded handoff summary", () => {
       await settled;
       const cards = w.rows("work").filter((row) => row.card);
       expect(sent.text.length).toBeLessThanOrEqual(12_000);
-      if (!fixture.privateReply) expect(sent.text).toBe(fixture.text.slice(0, 12_000));
+      expect(sent.text).toBe(fixture.text.slice(0, 12_000));
       if (fixture.question === undefined) {
         expect(parked).toEqual([]);
         expect(cards).toEqual([]);
@@ -460,22 +455,9 @@ describe("questions carried separately from a bounded handoff summary", () => {
           { kind: "text", text: fixture.earlierReply, card: undefined },
           { kind: "text", text: fixture.text, card: undefined },
         ]);
-        if (!fixture.privateReply) expect(cards[0]).toMatchObject({
+        expect(cards[0]).toMatchObject({
           text: "Approve the pending command?", card: { subtitle: "Approve the pending command?", options: ["Wait"] },
         });
-      }
-      if (fixture.privateReply) {
-        expect(sent.question).toBe(fixture.approvalAsk ? null : safeQuestion);
-        expect(sent.privateQuestion).toBe(true);
-        expect(JSON.stringify(sent)).not.toContain("salary");
-        expect(cards[0]?.text).toBe(fixture.approvalAsk ? safeQuestion : privateQuestion);
-        expect(cards[0]?.card?.subtitle).toBe(fixture.approvalAsk ? safeQuestion : privateQuestion);
-        expect(cards[0]?.card?.options).toEqual(fixture.approvalAsk ? [] : ["Forward it"]);
-        expect(JSON.stringify(coordinator.node(child.id))).not.toContain("salary");
-        expect(JSON.stringify(w.rows("inbox"))).not.toContain("salary");
-        expect(JSON.stringify(w.notified)).not.toContain("salary");
-        expect(w.cards.answerParked("work", cards[0]!.card!.requestId!, "Keep it private")).toBe(true);
-        expect(coordinator.node(child.id)?.answer).toBe("Keep it private");
       }
     } finally {
       coordinator.close();

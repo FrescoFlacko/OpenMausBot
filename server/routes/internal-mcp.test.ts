@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../config.ts";
-import { createMcpConfig, type McpConfigDeps } from "../host/mcp-config.ts";
+import { createMcpConfig} from "../host/mcp-config.ts";
 import { addBotMcpServer, keepForBot } from "../mcp-bot-servers.ts";
 import { botListing, mcpOwner } from "../mcp-bot-rules.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
@@ -23,7 +23,6 @@ import { PASS, type RouteContext } from "./table.ts";
 const BOT = "kiwi";
 const THREAD = "thread-1";
 const MAC = { environmentId: "env-mac", label: "Ada's Mac" };
-const OWNER_ONLY = "MCP servers are managed by the owner.";
 const ASK_ADMIN = "Ask a workspace admin to add it.";
 
 const linear = { type: "http", url: "https://mcp.linear.app/mcp", headers: {}, enabled: true };
@@ -37,21 +36,14 @@ const DNS: Record<string, string[]> = { "mcp.linear.app": ["34.117.59.81"], "int
 
 interface Options {
   full?: boolean;
-  guest?: boolean;
   admin?: boolean;
   personal?: string[];
   mcpServers?: string[];
   leftOut?: string[];
   servers?: Record<string, unknown>;
-  refuse?: (name: string) => string | undefined;
   boxed?: boolean;
   usedBy?: Record<string, string[]>;
   signInRefusal?: { status: number; error: string };
-  /** Lending: how a server on another computer is tested there, whose computers this turn may use, and where an added
-   * server that needs the person's computer runs. */
-  testElsewhere?: McpConfigDeps["testElsewhere"];
-  lender?: string | null;
-  place?: InternalMcpDeps["place"];
 }
 
 function fixture(options: Options = {}) {
@@ -61,14 +53,12 @@ function fixture(options: Options = {}) {
   let busy = false;
   const config = createMcpConfig({
     cfg, sessions: { isLive: () => true }, mcpOAuth,
-    cloudHome: null, fallbackPublicUrl: null,
+    fallbackPublicUrl: null, mcpPolicyRefusal: () => undefined,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpServerResponse: () => ({ servers: listMcpServers(cfg.mcpServers) }),
-    mcpPolicyRefusal: (name) => options.refuse?.(name),
     persistMcpServers: (next) => { cfg.mcpServers = next; },
     savedCustomDomain: () => null,
     changed: () => {},
-    ...(options.testElsewhere ? { testElsewhere: options.testElsewhere } : {}),
   });
   let clock = Date.now();
   const vault = new SecretVault(() => clock);
@@ -87,7 +77,6 @@ function fixture(options: Options = {}) {
       appendMessage: (_threadId, message) => { const row = { ...message, id: `card-${chat.length + 1}` }; chat.push(row); return row; },
       patchMessage: (_threadId, id, patch) => { const row = chat.find((item) => item.id === id); if (row) row.card = patch.card; },
     },
-    teamCloud: false,
     apply: (request, fields) => applyMcpChange(deps, request, fields),
     answer: (_threadId, _messageId, text) => { answers.push(text); return true; },
     decide: (row) => { decisions.push(row.decision); },
@@ -98,14 +87,11 @@ function fixture(options: Options = {}) {
     readBody: async () => body as Record<string, unknown>,
     sender, threadId: THREAD,
     fullAccess: () => options.full ?? true,
-    guestDriven: () => options.guest ?? false,
     teamAdmin: () => options.admin ?? true,
     canUse: (name) => !options.leftOut?.includes(name),
     config, cfg: () => cfg as AppConfig,
     personal: () => options.personal ?? [],
     authState: (name, url) => mcpOAuth.authState(name, url),
-    managedBy: (name) => options.refuse?.(name) ? "Acme IT" : undefined,
-    policyRefusal: (name) => options.refuse?.(name),
     signOut: (name, url) => mcpOAuth.signOut(name, url),
     redeem: (raw) => vault.redeem(raw, owner, (path) => path.length === 2 && (path[0] === "env" || path[0] === "headers" || (path[0] === "oauth" && path[1] === "clientSecret")), "mcp_server's env, headers and oauth.clientSecret"),
     addToBotList: (name) => { listedOn.push({ bot: sender.id, name }); },
@@ -122,8 +108,6 @@ function fixture(options: Options = {}) {
       signIns.push({ name, url: server.url });
       return { posted: true };
     },
-    ...(options.lender !== undefined ? { lender: () => options.lender ?? null } : {}),
-    ...(options.place ? { place: options.place } : {}),
     lookupHost: async (host) => {
       const addresses = DNS[host];
       if (!addresses) throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: "ENOTFOUND" });
@@ -222,7 +206,6 @@ describe("internal mcp_server restart", () => {
   it("is an admin's on a team's shared server, and a guest's turn gets nothing", async () => {
     probeWith({ ok: true, tools: [] });
     expect(await fixture({ admin: false, servers: { notes } }).post({ action: "restart", name: "notes" })).toMatchObject({ status: 403, body: { error: ASK_ADMIN } });
-    expect(await fixture({ guest: true, servers: { notes } }).post({ action: "restart", name: "notes" })).toMatchObject({ status: 403, body: { error: OWNER_ONLY } });
   });
 
   it("says plainly that a test only proves the server started", async () => {
@@ -435,65 +418,6 @@ describe("internal mcp_server route, Full access", () => {
     expect(probe).not.toHaveBeenCalled();
   });
 
-  it("tests a server that runs on another computer there, for the person this turn acts for", async () => {
-    const probe = probeWith({ ok: true, tools: [] });
-    const testElsewhere = vi.fn<NonNullable<McpConfigDeps["testElsewhere"]>>(async () => ({ status: 200, body: { ok: true, tools: [{ name: "search_notes" }] } }));
-    const { post } = fixture({ servers: { notes: { ...notes, runsOn: MAC } }, testElsewhere, lender: "cloud-home" });
-    expect((await post({ action: "test", name: "notes" })).body.text).toBe("MCP server notes: Test: it started and listed its tools: search_notes. That does not show what they return: call one to check.");
-    expect(testElsewhere).toHaveBeenCalledWith("notes", expect.objectContaining({ command: "npx", runsOn: MAC }), "cloud-home", expect.any(AbortSignal));
-    expect(probe).not.toHaveBeenCalled();
-
-    testElsewhere.mockResolvedValueOnce({ status: 409, error: "notes runs on your Mac (Ada's Mac), which is offline right now: OpenMausBot on it is closed, or the Mac is asleep or off." });
-    const offline = await post({ action: "test", name: "notes" });
-    expect(offline.body.text).toBe("MCP server notes: Not tested: notes runs on your Mac (Ada's Mac), which is offline right now: OpenMausBot on it is closed, or the Mac is asleep or off.");
-    expect(offline.body.text).not.toContain("Could not reach");
-  });
-
-  it("a server the bot adds that needs the person's computer is marked as running there, and the person's card turns it on", async () => {
-    probeWith({ ok: true, tools: [] });
-    const testElsewhere = vi.fn<NonNullable<McpConfigDeps["testElsewhere"]>>(async () => ({ status: 200, body: { ok: true, tools: [{ name: "search_notes" }] } }));
-    const place = vi.fn<NonNullable<InternalMcpDeps["place"]>>(async (server) => ({ ok: true, server: { ...server, runsOn: MAC } }));
-    const { post, stored, card, respond, chat } = fixture({ full: false, testElsewhere, lender: "cloud-home", place });
-    const added = await post({ action: "add", name: "local", type: "http", url: "http://127.0.0.1:19501/mcp" });
-    expect(added.status).toBe(201);
-    expect(added.body.text).toContain("It runs on Ada's Mac, the person's own computer, and its tools reach you through it while it is online.");
-    expect(place).toHaveBeenCalledWith(expect.objectContaining({ url: "http://127.0.0.1:19501/mcp" }), undefined);
-    expect(stored("local")).toMatchObject({ url: "http://127.0.0.1:19501/mcp", enabled: false, runsOn: MAC });
-    expect(card()?.subtitle).toBe("http://127.0.0.1:19501/mcp\nRuns on Ada's Mac.");
-    expect(chat).toHaveLength(1);
-    expect((await respond("allow"))?.status).toBe(200);
-    expect(stored("local")?.enabled).toBe(true);
-    expect(testElsewhere).toHaveBeenCalledWith("local", expect.objectContaining({ runsOn: MAC }), "cloud-home", expect.any(AbortSignal));
-  });
-
-  it("an add that can't tell which lent computer runs it saves nothing and says what to ask; a named one is passed on", async () => {
-    const place = vi.fn<NonNullable<InternalMcpDeps["place"]>>(async () => ({ ok: false, error: "This server runs on the person's own computer, and several are lent to My Cloud: Ada's Mac, Studio. Ask the person which one in one short question, then add it again with computer set to its name." }));
-    const { post, cfg } = fixture({ place });
-    const refused = await post({ action: "add", name: "local", command: "/Users/ada/bin/notes-mcp" });
-    expect(refused.status).toBe(409);
-    expect(refused.body.error).toContain("Ask the person which one");
-    expect(cfg.mcpServers).toEqual({});
-    place.mockImplementationOnce(async (server) => ({ ok: true, server: { ...server, runsOn: { environmentId: "env-studio", label: "Studio" } } }));
-    expect((await post({ action: "add", name: "local", command: "/Users/ada/bin/notes-mcp", computer: "Studio" })).status).toBe(201);
-    expect(place).toHaveBeenLastCalledWith(expect.objectContaining({ command: "/Users/ada/bin/notes-mcp" }), "Studio");
-    expect(cfg.mcpServers?.local).toMatchObject({ runsOn: { environmentId: "env-studio", label: "Studio" } });
-  });
-
-  it("refuses removing a server the organisation's policy refuses, with the policy's words", async () => {
-    const refuse = (name: string) => (name === "linear" ? "Acme IT hasn't approved this MCP server." : undefined);
-    const { post, cfg } = fixture({ servers: { linear }, refuse });
-    expect(await post({ action: "remove", name: "linear" })).toEqual({ status: 403, body: { error: "Acme IT hasn't approved this MCP server." } });
-    expect(cfg.mcpServers).toEqual({ linear });
-  });
-
-  it("refuses with the policy's words where the organisation's policy refuses the server", async () => {
-    const refuse = (name: string) => (name === "linear" ? "Acme IT hasn't approved this MCP server." : undefined);
-    const { post, stored } = fixture({ servers: { linear: { ...linear, enabled: false } }, refuse });
-    const out = await post({ action: "enable", name: "linear" });
-    expect(out).toEqual({ status: 403, body: { error: "Acme IT hasn't approved this MCP server." } });
-    expect(stored("linear")?.enabled).toBe(false);
-  });
-
   it("a non-admin on a Team Cloud is refused with \"Ask a workspace admin to add it.\" for add, update, enable, disable, sign_out and remove", async () => {
     const probe = probeWith({ ok: true, tools: [] });
     const { post, cfg } = fixture({ admin: false, servers: { linear } });
@@ -510,15 +434,6 @@ describe("internal mcp_server route, Full access", () => {
     }
     expect(cfg.mcpServers).toEqual(before);
     expect(probe).not.toHaveBeenCalled();
-  });
-
-  it("every action, list included, is refused in a guest-driven thread with \"MCP servers are managed by the owner.\"", async () => {
-    const { call, post, cfg } = fixture({ guest: true, servers: { linear } });
-    expect(await call("GET")).toEqual({ status: 403, body: { error: OWNER_ONLY } });
-    for (const action of ["list", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out", "remove"]) {
-      expect(await post({ action, name: "linear" }), action).toEqual({ status: 403, body: { error: OWNER_ONLY } });
-    }
-    expect(cfg.mcpServers).toEqual({ linear });
   });
 
   it("add for a bot whose tool selection leaves the server out says so and does not widen toolScope", async () => {
@@ -573,20 +488,6 @@ describe("internal mcp_server route, Full access", () => {
     expect(JSON.stringify(cfg.mcpServers)).not.toContain(planted);
   });
 
-  it("a secretRef is committed only after the change persists", async () => {
-    probeWith({ ok: true, tools: [] });
-    const refuse = (name: string) => (name === "blocked" ? "Not approved." : undefined);
-    const { post, ref, stored } = fixture({ refuse });
-    const key = ref("lin_secret");
-    const refused = await post({ action: "add", name: "blocked", url: "https://mcp.linear.app/mcp", headers: { Authorization: `Bearer ${key}` } });
-    expect(refused.status).toBe(403);
-    const added = await post({ action: "add", name: "linear", url: "https://mcp.linear.app/mcp", headers: { Authorization: `Bearer ${key}` } });
-    expect(added.status).toBe(201);
-    expect(stored("linear")).toMatchObject({ headers: { Authorization: "Bearer lin_secret" } });
-    const reused = await post({ action: "add", name: "again", url: "https://mcp.linear.app/mcp", headers: { Authorization: `Bearer ${key}` } });
-    expect(reused.body.error).toContain("already used");
-  });
-
   it("an update whose only change is a fresh secretRef keeps the other saved keys", async () => {
     probeWith({ ok: true, tools: [] });
     const { post, ref, stored } = fixture({ servers: { notes: { ...notes, env: { NOTES_TOKEN: "saved-token", NOTES_SPACE: "saved-space" } } } });
@@ -594,17 +495,6 @@ describe("internal mcp_server route, Full access", () => {
     expect(status).toBe(200);
     expect(stored("notes")).toMatchObject({ command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_TOKEN: "fresh-token", NOTES_SPACE: "saved-space" } });
     expect(body.dropped).toBeUndefined();
-  });
-
-  it("an update the config refuses leaves its secretRef unspent", async () => {
-    probeWith({ ok: true, tools: [] });
-    const refuse = (name: string) => (name === "notes" ? "Not approved." : undefined);
-    const blocked = fixture({ servers: { notes }, refuse });
-    const key = blocked.ref("fresh-token");
-    expect(await blocked.post({ action: "update", name: "notes", env: { NOTES_TOKEN: key } })).toEqual({ status: 403, body: { error: "Not approved." } });
-    expect(blocked.stored("notes")).toMatchObject({ env: { NOTES_TOKEN: "saved-token" } });
-    expect((await blocked.post({ action: "add", name: "other", url: "https://other.example/mcp", headers: { Authorization: key } })).status).toBe(201);
-    expect(blocked.stored("other")).toMatchObject({ headers: { Authorization: "fresh-token" } });
   });
 
   it("an update across transports is refused and changes nothing", async () => {
@@ -625,13 +515,6 @@ describe("internal mcp_server route, Full access", () => {
     between.deps.config = { ...between.config, setEnabled: () => ({ status: 409, error: "MCP servers are already being updated." }) };
     const out = await createInternalMcpRoutesCall(between.deps, { action: "add", name: "github", url: "https://api.github.example/mcp" });
     expect(out).toEqual({ status: 409, body: { error: "Saved github, but it is still off: MCP servers are already being updated. Try again in a moment." } });
-  });
-
-  it("an update to an address the organisation's policy refuses is refused with the policy's words", async () => {
-    const refuse = (name: string) => (name === "linear" ? "Acme IT hasn't approved this MCP server." : undefined);
-    const { post, stored } = fixture({ servers: { linear }, refuse });
-    expect(await post({ action: "update", name: "linear", url: "https://mcp.linear.app/v2" })).toEqual({ status: 403, body: { error: "Acme IT hasn't approved this MCP server." } });
-    expect(stored("linear")).toMatchObject({ url: linear.url });
   });
 
   it("an update keeps the add path's folder rules where bots are boxed", async () => {
@@ -675,17 +558,6 @@ describe("internal mcp_server route, Full access", () => {
     const { body } = await post({ action: "update", name: "notes", args: ["-y", "notes-mcp@2"], env: { NOTES_TOKEN: `  ${key} ` } });
     expect(stored("notes")).toMatchObject({ args: ["-y", "notes-mcp@2"], env: { NOTES_TOKEN: "fresh-token" } });
     expect(body.dropped).toBeUndefined();
-  });
-
-  it("list names the computer a server runs on and marks a policy-refused one as managed", async () => {
-    const refuse = (name: string) => (name === "linear" ? "Not approved." : undefined);
-    const { call } = fixture({ servers: { linear, notes: { ...notes, runsOn: MAC } }, refuse });
-    const { body } = await call("GET");
-    const rows = JSON.parse(body.text!.slice(body.text!.indexOf("\n") + 1)) as Array<Record<string, unknown>>;
-    expect(rows).toEqual([
-      expect.objectContaining({ name: "linear", owner: "managed", managedBy: "Acme IT", forThisBot: true }),
-      expect.objectContaining({ name: "notes", owner: "elsewhere", runsOn: "Ada's Mac", forThisBot: true }),
-    ]);
   });
 
   it("an update that sends back the address list showed keeps the saved address, headers and sign-in; a new address drops them", async () => {
@@ -987,12 +859,6 @@ describe("internal mcp_server route, below Full access", () => {
 
     const everything = JSON.stringify([listed, refused, chat, lines]);
     for (const token of [PATH_TOKEN, USER_TOKEN]) expect(everything).not.toContain(token);
-  });
-
-  it("a proposal the organisation's policy refuses posts no card", async () => {
-    const { post, chat } = fixture({ full: false, servers: { linear: { ...linear, enabled: false } }, refuse: (name) => (name === "linear" ? "Acme IT blocks linear." : undefined) });
-    for (const action of ["enable", "remove"]) expect(await post({ action, name: "linear" }), action).toEqual({ status: 403, body: { error: "Acme IT blocks linear." } });
-    expect(chat).toEqual([]);
   });
 
   it("sign_in asks for a Sign in card at any level, in one activity line, and tells the bot to end its turn", async () => {

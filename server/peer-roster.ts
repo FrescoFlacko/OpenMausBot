@@ -1,6 +1,6 @@
 import { botOwner } from "../shared/bot-owner.ts";
 import { coordinates } from "../shared/department-reach.ts";
-import { audienceWithin, sameAudience } from "./bot-visibility.ts"; import { audienceOf, type DepartmentBot } from "./department-access.ts"; import type { DefaultBotFields } from "../shared/default-bot.ts";
+import { audienceWithin, sameAudience, storedVisibility } from "./bot-visibility.ts"; import type { DefaultBotFields } from "../shared/default-bot.ts";
 import type { BotActivity } from "./store.ts"; import type { DepartmentReach } from "../shared/departments.ts";
 
 export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
@@ -91,10 +91,10 @@ export function canManageSetup(from: RosterMember, target: RosterMember): boolea
 
 /** Security invariant: a setup change `from` makes to `target` applies without the person's card only when everyone who
  * can see `from` can also see `target`; otherwise a person using a Chief could get a bot they cannot see changed unseen. */
-export function setupChangeCovered(from: (DepartmentBot & { id: string }) | null | undefined,
-  target: (DepartmentBot & { id: string }) | null | undefined): boolean {
+export function setupChangeCovered(from: ({ id: string; visibility?: unknown }) | null | undefined,
+  target: ({ id: string; visibility?: unknown }) | null | undefined): boolean {
   if (!from || !target) return false;
-  return from.id === target.id || audienceWithin(audienceOf(from), audienceOf(target));
+  return from.id === target.id || audienceWithin(storedVisibility(from.visibility), storedVisibility(target.visibility));
 }
 
 /** Why `from` may not manage `target` when the department rule alone decided; otherwise null. */
@@ -134,9 +134,9 @@ export function peerStatusWords(status: PeerStatus): string {
 
 /** Same audience only: a teammate others can see would carry this bot's words to people who cannot see it. */
 export const peerAllowed = (
-  from: DepartmentBot,
-  target: string | (DepartmentBot & { id: string }),
-): boolean => typeof target === "string" || sameAudience(audienceOf(from), audienceOf(target));
+  from: { visibility?: unknown },
+  target: string | ({ id: string; visibility?: unknown }),
+): boolean => typeof target === "string" || sameAudience(storedVisibility(from.visibility), storedVisibility(target.visibility));
 
 /** The team's department rule (server/department-wall.ts), once the server has its bots and settings. */
 export interface DepartmentWallRule {
@@ -168,7 +168,7 @@ export function reachRefusal(from: RosterMember, target: RosterMember, lookedAft
   if (canReach(from, target)) return null;
   const walled = !target.hidden && from.id !== target.id && peerAllowed(from, target) ? departmentWall?.refusal(from, target) : null;
   if (walled) return walled;
-  if (!target.hidden && !sameAudience(audienceOf(from), audienceOf(target))) {
+  if (!target.hidden && !sameAudience(storedVisibility(from.visibility), storedVisibility(target.visibility))) {
     const name = peerName(target.name);
     const who = lookedAfterBy?.(target);
     const ask = who ? `ask ${peerName(who)}, who looks after it` : "ask an admin";
@@ -235,7 +235,7 @@ export function namesTeammate(target: Pick<RosterMember, "id" | "name">, raw: st
 }
 
 /** Their audiences alone would let `from` reach `target`, whatever its own list of peers says. */
-export const reachesInAudience = (from: RosterMember, target: RosterMember): boolean => sameAudience(audienceOf(from), audienceOf(target));
+export const reachesInAudience = (from: RosterMember, target: RosterMember): boolean => sameAudience(storedVisibility(from.visibility), storedVisibility(target.visibility));
 
 /** The teammate `raw` names when `from` may not reach it. A person's own MausBot is never named to anyone else, nor a bot
  * `hides` keeps from `from`. */

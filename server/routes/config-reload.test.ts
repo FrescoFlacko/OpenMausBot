@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { DATA_DIR, engineLaunches, instanceConfigs, loadConfig, type AppConfig } from "../config.ts";
-import { desktopMainMover } from "../move-back.ts";
-import type { RequestAuth } from "../request-auth.ts";
+
+import { desktopMainAsks, type RequestAuth } from "../request-auth.ts";
 import { CONFIG_RELOAD_PATH, createConfigReloadRoutes } from "./config-reload.ts";
 import { PASS } from "./pass.ts";
 
@@ -17,11 +17,11 @@ const page: RequestAuth = { kind: "loopback", scopes: ["admin"] };
 beforeEach(() => mkdirSync(DATA_DIR, { recursive: true }));
 afterEach(() => rmSync(FILE, { force: true }));
 
-function route(cfg: AppConfig, place = { desktopManaged: true, managed: false }) {
+function route(cfg: AppConfig, desktopManaged = true) {
   const changed = vi.fn();
   const handler = createConfigReloadRoutes({
     cfg, file: FILE, load: loadConfig, engines: (config) => engineLaunches(instanceConfigs(config)),
-    allowed: (auth) => desktopMainMover(auth, place), changed,
+    allowed: (auth) => desktopManaged && desktopMainAsks(auth), changed,
   });
   const call = async (auth: RequestAuth, method = "POST", path = CONFIG_RELOAD_PATH) => {
     const json = vi.fn();
@@ -56,15 +56,14 @@ it("answers a bad file with 422 and its line, keeps the settings, and never echo
   expect(changed).not.toHaveBeenCalled();
 });
 
-it("refuses a page, a shared or hosted server and a server the desktop does not run", async () => {
+it("refuses a page, a bot's shell and a server the desktop does not run", async () => {
   writeFileSync(FILE, JSON.stringify({ everyBotRules: "Be brief." }));
   const cfg = loadConfig();
   writeFileSync(FILE, JSON.stringify({ everyBotRules: "Be kind." }));
   for (const [auth, place] of [
-    [page, { desktopManaged: true, managed: false }],
-    [{ ...desktopMain, trust: "service" } as RequestAuth, { desktopManaged: true, managed: false }],
-    [desktopMain, { desktopManaged: true, managed: true }],
-    [desktopMain, { desktopManaged: false, managed: false }],
+    [page, true],
+    [{ ...desktopMain, trust: "service" } as RequestAuth, true],
+    [desktopMain, false],
   ] as const) {
     expect((await route(cfg, place).call(auth)).status).toBe(403);
   }

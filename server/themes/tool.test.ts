@@ -90,7 +90,6 @@ describe("app_settings theme actions", () => {
     expect(someoneElse.body.error).toContain("Someone else wrote or answered in this conversation");
     expect(someoneElse.body.error).toContain("Settings → Appearance → Theme");
     expect(someoneElse.body.error).not.toContain("This turn was not started by them here");
-    expect((await fixture({ person: null, refusal: "memory-changed" }).call({ action: "set_theme", id: "midnight" })).body.error).toContain("Mark reviewed");
     expect((await fixture({ person: null, refusal: "shared" }).call({ action: "theme" })).body.error).toContain("This turn was not started by them here");
     const chatOnly = (await fixture({ person: null, refusal: "chat-only-device" }).call({ action: "theme" })).body.error;
     expect(chatOnly).toContain("A device signed in here with chat and approvals only");

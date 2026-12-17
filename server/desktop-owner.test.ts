@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cloudHomeLendingRefusal, type CloudLendingTurn } from "./cloud-lending.ts";
+import { ownerTurnRefusal, type OwnerTurn } from "./owner-turn.ts";
 import { adoptExistingRoutines, desktopLendingTurn, desktopOwnerOffered, NOT_THE_OWNER, type DesktopTurn } from "./desktop-owner.ts";
 
 const ADMIN = "p_admin", MEMBER = "p_member", ROUTINE = "routine-1", WEBHOOK = "webhook-1";
@@ -19,7 +19,7 @@ const deps = (overrides: { originIsUser?: boolean; written?: string[] } = {}) =>
   adminPersons: () => new Set([ADMIN]), originIsUser: () => overrides.originIsUser ?? true,
   ownerWrote: (id: string) => (overrides.written ?? [ROUTINE]).includes(id),
 });
-const owners = (turn: DesktopTurn, d = deps()) => cloudHomeLendingRefusal(desktopLendingTurn(turn, d)) === null;
+const owners = (turn: DesktopTurn, d = deps()) => ownerTurnRefusal(desktopLendingTurn(turn, d)) === null;
 
 describe("whose turn is the desktop owner's own", () => {
   it("a line typed at this machine, with no person on it, is the owner's", () => {
@@ -89,18 +89,18 @@ describe("whose turn is the desktop owner's own", () => {
     }), deps());
     for (const trigger of ["schedule", "startup"] as const) {
       expect(runTurn(trigger, { ownerStarted: false, ownerAuthored: true }).routineRun()).toEqual({ triggerSource: trigger, ownerStarted: true, ownerAuthored: true });
-      expect(cloudHomeLendingRefusal(runTurn(trigger, { ownerStarted: false, ownerAuthored: true }))).toBeNull();
+      expect(ownerTurnRefusal(runTurn(trigger, { ownerStarted: false, ownerAuthored: true }))).toBeNull();
       // Someone else wrote it, or changed it since: never the owner's, however it started.
-      expect(cloudHomeLendingRefusal(runTurn(trigger, { ownerStarted: true, ownerAuthored: false }))).toBe("not-owner");
+      expect(ownerTurnRefusal(runTurn(trigger, { ownerStarted: true, ownerAuthored: false }))).toBe("not-owner");
     }
     // By hand, only the owner's own start counts.
-    expect(cloudHomeLendingRefusal(runTurn("manual", { ownerStarted: true, ownerAuthored: true }))).toBeNull();
+    expect(ownerTurnRefusal(runTurn("manual", { ownerStarted: true, ownerAuthored: true }))).toBeNull();
     expect(runTurn("manual", { ownerStarted: false, ownerAuthored: true }).routineRun()).toEqual({ triggerSource: "manual", ownerStarted: false, ownerAuthored: true });
-    expect(cloudHomeLendingRefusal(runTurn("manual", { ownerStarted: false, ownerAuthored: true }))).toBe("not-owner");
-    expect(cloudHomeLendingRefusal(runTurn("manual", { ownerStarted: true, ownerAuthored: false }))).toBe("not-owner");
+    expect(ownerTurnRefusal(runTurn("manual", { ownerStarted: false, ownerAuthored: true }))).toBe("not-owner");
+    expect(ownerTurnRefusal(runTurn("manual", { ownerStarted: true, ownerAuthored: false }))).toBe("not-owner");
     expect(runTurn("webhook", { ownerStarted: true, ownerAuthored: true }).routineRun()).toMatchObject({ ownerStarted: false });
-    expect(cloudHomeLendingRefusal(runTurn("webhook", { ownerStarted: true, ownerAuthored: true }))).toBe("not-owner");
-    const none: CloudLendingTurn = desktopLendingTurn(base(), deps());
+    expect(ownerTurnRefusal(runTurn("webhook", { ownerStarted: true, ownerAuthored: true }))).toBe("not-owner");
+    const none: OwnerTurn = desktopLendingTurn(base(), deps());
     expect(none.routineRun()).toBeNull();
   });
 });

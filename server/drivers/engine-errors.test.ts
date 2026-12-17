@@ -4,7 +4,7 @@ import { engineFailure, engineFailureKind, engineFailureMessage, errorReplyFailu
 import { classifyError } from "./retry.ts";
 import { TRIAL_CREDIT_NAME } from "../../shared/trial-credit.ts";
 import { settingFix } from "../../shared/setting-fixes.ts";
-import { classifiedCode } from "../cloud-health.ts";
+
 import { setNoticePlan } from "../chat-notices.ts";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 
@@ -398,7 +398,6 @@ describe("a usage limit in plain words", () => {
     expect(timed.message).toBe('Your Codex usage limit is used up (Codex says: "usage limit"). It resets Oct 27, 7:22 AM (UTC). This is Codex\'s limit, not your MausBot plan. Until then, switch this bot to another AI.');
     for (const failure of [plain, timed]) {
       expect(classifyError({ text: failure.message })).toEqual({ transient: false, reason: "quota" });
-      expect(classifiedCode(failure.message)).toBe("quota");
       expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");
       expect(settingFix(failedTurnTool(failure.message)), "the words alone, as an older row or a phone has them").toBe("model");
     }

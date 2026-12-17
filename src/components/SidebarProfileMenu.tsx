@@ -1,32 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowUpRight,
-  Archive,
-  ArrowDownToLine,
-  ArrowLeftRight,
-  Check,
-  CreditCard,
-  Cloud,
-  FolderOpen,
-  Info,
-  HelpCircle,
-  Keyboard,
-  Laptop,
-  LifeBuoy,
-  Loader2,
-  LogOut,
-  Megaphone,
-  MessageSquare,
-  Sparkles,
-  FolderTree,
-  Hamburger,
-  RefreshCw,
-  Settings as SettingsIcon,
-  UserPlus,
-  UserRound,
-  UsersRound,
-  Zap,
-} from "lucide-react";
+import { ArrowUpRight, Archive, ArrowDownToLine, ArrowLeftRight, Check, Cloud, FolderOpen, Info, HelpCircle, Keyboard, Laptop, LifeBuoy, Loader2, LogOut, Megaphone, MessageSquare, Sparkles, FolderTree, Hamburger, RefreshCw, Settings as SettingsIcon, UserPlus, UserRound, UsersRound, Zap } from "lucide-react";
 
 import { accountMenuItems, AccountsSheet, useAccounts } from "./AccountMenu";
 import { accountLine, useAccountSummary } from "./settings/account-summary";
@@ -35,8 +8,8 @@ import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./Accou
 import { InitialsAvatar } from "./Avatar";
 import { AboutDialog, SignOutConfirm } from "./lazy-views";
 import { CloudTile } from "./sheet/parts";
-import { usageBridge } from "./CloudUsageMeter";
-import { useCloudPlanSnapshot } from "@/lib/cloud-plan-snapshot";
+
+
 import type { WorkspacePlace } from "./DesktopWorkspaceSwitcher";
 import { railShown, usePlaces, type RailState } from "@/lib/places";
 import { railTabsSupported } from "@/lib/chrome-rail";
@@ -52,7 +25,7 @@ import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/update
 import { productName } from "../lib/brand";
 import { cloudColor } from "@/lib/cloud-look";
 import { cn } from "@/lib/cn";
-import { includedUsePercent, meterPercent, resetLine } from "@/lib/usage-meter";
+import { meterPercent, resetLine } from "@/lib/usage-meter";
 import type { CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials, profileLabel } from "@/lib/profile-name";
@@ -61,10 +34,10 @@ import { useTeamPeople } from "@/state/team-people";
 import { useTeamInviteLink } from "./InvitePeople";
 import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLink } from "@/lib/app-links";
 import { pageIsThisComputer } from "@/lib/companion-bridge";
-import { cloudPlanLabel } from "@/lib/cloud-plan";
+
 import { shortcutLabel } from "./ShortcutHint";
 import { useOtherServerName } from "@/lib/other-server"; import { useFeature } from "@/lib/use-feature";
-import { isOwnerOrAdmin, profileForSession, readSessionState, type SessionState } from "@/lib/session";
+import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
 
 export { profileInitials, profileLabel };
 
@@ -405,7 +378,6 @@ export function profileMenuItems({
   move = [],
   header,
   invite = null,
-  plan = null,
   switchPlace = null,
   accounts = [],
   simple,
@@ -427,7 +399,6 @@ export function profileMenuItems({
   header: AccountHeader;
   /** a team's Invite people, for its Owner and Admins: under the header */
   invite?: (() => void) | null;
-  plan?: SidebarMenuItem | null;
   /** only when the rail is hidden and there is another place to go to */
   switchPlace?: SidebarMenuItem | null;
   /** who is signed in on this device, and Sign out: the last rows */
@@ -463,7 +434,6 @@ export function profileMenuItems({
   const support: SidebarMenuItem | null = sidebarShortcuts ? null : { key: "support", label: t("sidebar.menu.helpShort"), icon: <LifeBuoy size={16} />, submenu: help, onSelect: () => {} };
   const news: SidebarMenuItem | null = announcements && !sidebarShortcuts ? { key: "announcements", label: t("announcements.title"), icon: <Megaphone size={16} />, active: announcements.active,
     attention: announcements.unread, attentionTone: "accent", onSelect: announcements.onSelect } : null;
-  if (sidebarShortcuts) plan = null;
   const present = (...items: Array<SidebarMenuItem | null | false>) => items.filter((item): item is SidebarMenuItem => Boolean(item));
   const out: SidebarMenuItem[] = [...accounts.filter((item) => item.key !== "accounts-sign-out"),
     ...(signOut ? [{ key: "sign-out", label: t("accounts.signOut"), icon: <LogOut size={16} />, onSelect: signOut }]
@@ -473,8 +443,8 @@ export function profileMenuItems({
       : accounts.filter((item) => item.key === "accounts-sign-out"))];
   // Plan & billing follows Settings (Simple's own places sit between them); both modes end with Help, then Sign out.
   const groups = simple
-    ? [move, present(raised), present(account, inviting), present(settings), simple.tools, present(plan, switchPlace), present(news, support), out]
-    : [move, present(raised), present(account, inviting), present(settings, plan), present(switchPlace, news, support), out];
+    ? [move, present(raised), present(account, inviting), present(settings), simple.tools, present(switchPlace), present(news, support), out]
+    : [move, present(raised), present(account, inviting), present(settings), present(switchPlace, news, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));
 }
@@ -542,31 +512,6 @@ export function useHelpActions(refocus: () => void): { actions: HelpActions; dia
   };
 }
 
-export interface PlanEntry {
-  /** "Pro · 8% used this week", "Free · Add a Cloud" or the plan's name; none in a browser */
-  line?: string;
-  /** the paid Cloud plan's tightest meter, for the sidebar button's dial */
-  percent: number | null;
-  open: () => void;
-}
-
-/** Plan & billing, where this window can show it: the desktop app with a Cloud account or plan, or a Cloud's owner in a browser. */
-export function usePlanEntry(session: SessionState | null): PlanEntry | null {
-  const { cloudHome, hasTeam } = useStoreSelector((state) => ({ cloudHome: state.config?.cloudHome === true, hasTeam: Boolean(state.config?.team) }), sameFields);
-  const dispatch = useStoreDispatch();
-  const remote = window.ogb?.remoteClient?.active === true;
-  const desktop = Boolean(window.ogb);
-  const snapshot = useCloudPlanSnapshot(usageBridge(cloudHome) ?? (remote ? undefined : window.ogb?.cloudPlan));
-  const summary = useAccountSummary();
-  const here = !remote && (desktop ? Boolean(window.ogb?.cloudAccount || (window.ogb?.cloudPlan && cloudHome))
-    : cloudHome && !hasTeam && isOwnerOrAdmin(session));
-  if (!here) return null;
-  const percent = snapshot?.status === "paid" && snapshot.usage?.meters.length ? includedUsePercent(snapshot.usage) : null;
-  const line = !desktop ? undefined : percent !== null ? t("sidebar.menu.plan.used", { plan: summary.plan ?? cloudPlanLabel(snapshot?.tier), percent })
-    : summary.signedIn === false || summary.plan === t("settings.account.free") ? t("sidebar.menu.plan.free") : summary.plan ?? undefined;
-  return { ...(line ? { line } : {}), percent, open: () => dispatch({ type: "toggleAppSettings", open: true, section: "plan" }) };
-}
-
 /** Whether the window rail's foot holds Plan & billing, Announcements and Help, so the account menu leaves them out. Not
  * without a rail (a browser, or one the person hid), not on a phone's avatar (`circle`), not while the places are tabs in
  * the window's top bar (`tabs`), which have no foot, and not on an app too old for the foot, beside which a newer Cloud's
@@ -599,7 +544,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const session = useSessionState();
   const triggerRef = useRef<HTMLSpanElement>(null);
   const help = useHelpActions(() => triggerRef.current?.closest("button")?.focus());
-  const plan = usePlanEntry(session);
 
   const profile = profileForSession(configProfile, session);
   const name = profileLabel(profile);
@@ -609,7 +553,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const filesReady = useCloudFilesReady();
   const desktop = Boolean(window.ogb);
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
-  const move = useAccountMove(cloudHome, { onOpen: () => openSettings("plan") });
+  const move = useAccountMove(cloudHome, { onOpen: () => openSettings("overview") });
   const accounts = useAccounts();
   const openSource = desktop && !window.ogb?.cloudAccount && !window.ogb?.cloudPlan;
 
@@ -628,10 +572,9 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
       line: !desktop && place.kind === "server" ? profile?.email?.trim() ?? ""
         : accountLine({ ...summary, email: summary.email ?? (summary.plan ? profile?.email ?? null : null) }, { browser: !desktop, place: place.name, openSource }),
       avatar: <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={32} fontSize={13} className="bg-ink/[0.08]" />,
-      onOpen: () => openSettings("account"),
+      onOpen: () => openSettings("overview"),
     },
     invite: invite ? () => void openExternalLink(invite) : null,
-    plan: plan ? { key: "plan", label: t("settings.page.plan"), ...(plan.line ? { subtitle: plan.line } : {}), icon: <CreditCard size={16} />, onSelect: plan.open } : null,
     switchPlace: switchPlaceOffered(places) && desktop && !remote && window.ogb?.workspaces && account?.place.switchable
       ? { key: "switch-place", label: t("sidebar.menu.switchPlace"), icon: <ArrowLeftRight size={16} />, chevron: true, onSelect: account.place.openMenu } : null,
     accounts: accountMenuItems(accounts),
