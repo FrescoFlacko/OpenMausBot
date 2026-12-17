@@ -738,8 +738,6 @@ export function Composer({
         />
         <QueuedComposerMessages
           items={queuedMessages}
-          oneThreadPerBot={state.config?.cloudStarter === true}
-          onSeePlans={() => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" })}
           onSteer={canSteerQueued && (!group || roomSteers) ? steerQueued : undefined}
           steerInterrupts={!group && (!canSteer || queuedImagesNeedStop)}
           held={Boolean(group) && busy && !roomSteers}

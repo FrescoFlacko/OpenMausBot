@@ -13,7 +13,7 @@ import type { BotRecord } from "./store.ts";
  * not an approved library skill: a bot's own, imported, learned or engine skill, a saved workflow, or one on a stand-in. A library skill the
  * person assigned or took off this bot comes back fixed, which only the person changes. */
 export function teammateLibrarySkill(bot: BotRecord, name: string, current: SwitchableSkill | undefined, dataDir: string = DATA_DIR): SwitchableSkill | undefined {
-  if ((current && current.kind !== "fixed") || bot.home || listSkills(bot.id).some((skill) => skill.name === name)) return current;
+  if ((current && current.kind !== "fixed") || listSkills(bot.id).some((skill) => skill.name === name)) return current;
   const root = skillsLibraryRoot(dataDir);
   const entry = listLibrarySkills(root).find((skill) => skill.name === name);
   if (!entry || entry.source.startsWith(LEARN_SOURCE_PREFIX) || entry.tags.includes(WORKFLOW_TAG)) return current;

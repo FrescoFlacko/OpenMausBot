@@ -14,16 +14,12 @@ export interface WorkspaceBotLimit {
   ignored: string | null;
 }
 
-/** OMB_MAX_WORKSPACE_BOTS only raises the limit, and only on a self-hosted server (`selfHosted`: neither a Cloud home
- * nor a hosted workspace). A whole number from 100 to the ceiling; above the ceiling, the ceiling. Anything else, and
- * any value on a Cloud or a hosted workspace, leaves 100. The limit is checked only when a bot is made, so a lower
+/** OMB_MAX_WORKSPACE_BOTS only raises the limit: a whole number from 100 to the ceiling; above the ceiling, the
+ * ceiling. Anything else leaves 100. The limit is checked only when a bot is made, so a lower
  * limit than before never hides or removes a bot that already exists. */
-export function workspaceBotLimit(env: NodeJS.ProcessEnv, selfHosted: boolean): WorkspaceBotLimit {
+export function workspaceBotLimit(env: NodeJS.ProcessEnv): WorkspaceBotLimit {
   const raw = env.OMB_MAX_WORKSPACE_BOTS?.trim();
   if (!raw) return { limit: DEFAULT_MAX_WORKSPACE_BOTS, ignored: null };
-  if (!selfHosted) {
-    return { limit: DEFAULT_MAX_WORKSPACE_BOTS, ignored: `OMB_MAX_WORKSPACE_BOTS is ignored on a MausBot Cloud or hosted workspace; the plan's limit of ${DEFAULT_MAX_WORKSPACE_BOTS} bots applies` };
-  }
   const asked = /^\d+$/.test(raw) ? Number(raw) : NaN;
   if (!(asked >= DEFAULT_MAX_WORKSPACE_BOTS)) {
     return { limit: DEFAULT_MAX_WORKSPACE_BOTS, ignored: `OMB_MAX_WORKSPACE_BOTS must be a whole number from ${DEFAULT_MAX_WORKSPACE_BOTS} to ${MAX_WORKSPACE_BOTS_CEILING}; keeping ${DEFAULT_MAX_WORKSPACE_BOTS} bots` };

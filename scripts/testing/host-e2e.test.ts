@@ -37,6 +37,7 @@ describe("the e2e files every host runs", () => {
   it("leave every other test file to every host", () => {
     expect(isPortableE2e("server/room-coordination.e2e.test.ts")).toBe(true);
     expect(isPortableE2e("server/headless-cli.e2e.test.ts")).toBe(false);
+    expect(isPortableE2e("server/acp-shutdown.e2e.test.ts")).toBe(false);
     expect(isPortableE2e("server/steer-queue.test.ts")).toBe(false);
     const portable = portableE2eFiles(ROOT, INCLUDE);
     expect(portable.length).toBeGreaterThan(100);

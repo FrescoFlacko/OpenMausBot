@@ -281,52 +281,39 @@ describe("workspace-skills store, scopes, linked folders & computer scanning", (
     expect("ok" in removeLinkedSkillFolder(linked.id, dataDir)).toBe(true);
   });
 
-  it("discovers local, cloud, team cloud, and VPS devices and applies device-scoped skills", () => {
+  it("discovers this computer and applies device-scoped skills", () => {
     const dataDir = makeTempDir("omb-ws-devices-");
     const devices = listSkillDevices(
-      [
-        { id: "b-local", section: "Engineering", computer: "local" },
-        { id: "b-cloud", section: "Sales", computer: "cloud" },
-        { id: "b-vps", section: "Engineering", cloudBackend: "vps", vpsAlias: "prod-vps" },
-      ],
-      {
-        localAvailable: true,
-        cfg: { computerName: "MacBook Pro", vpsServers: [{ sshAlias: "prod-vps", name: "Prod VPS" }] },
-        teamComputers: [{ id: "tc-1", name: "Design Cloud", section: "Design", createdAt: 1 }],
-      },
+      [{ id: "b-local", computer: "local" }, { id: "b-browser", computer: "browser" }],
+      { localAvailable: true, cfg: { computerName: "MacBook Pro" } },
     );
-    expect(devices.map((d) => `${d.id}:${d.kind}:${d.label}`)).toEqual([
-      "local:local:MacBook Pro",
-      "cloud:tc-1:cloud:Design Cloud",
-      "cloud:cloud:Cloud",
-      "vps:prod-vps:vps:Prod VPS",
-    ]);
+    expect(devices.map((d) => `${d.id}:${d.kind}:${d.label}:${d.botIds.join(",")}`)).toEqual(["local:local:MacBook Pro:b-local"]);
+    expect(listSkillDevices([{ id: "b-local", computer: "local" }], { localAvailable: false })).toEqual([]);
 
     const created = createWorkspaceSkill({
-      name: "vps-health",
-      description: "Check VPS systemd units",
-      scope: { allBots: false, departments: [], bots: [], devices: ["vps:prod-vps"] },
+      name: "mac-health",
+      description: "Check this Mac",
+      scope: { allBots: false, departments: [], bots: [], devices: ["local"] },
       dataDir,
     });
     expect("error" in created).toBe(false);
-    const vpsBot = { id: "b-vps", section: "Engineering", deviceIds: ["vps:prod-vps"] };
     const localBot = { id: "b-local", section: "Engineering", deviceIds: ["local"] };
-    expect(workspaceSkillsForBot(vpsBot, new Set(), dataDir).map((s) => s.name)).toEqual(["vps-health"]);
-    expect(workspaceSkillsForBot(localBot, new Set(), dataDir)).toEqual([]);
-    expect(readWorkspaceSkillForBot(localBot, "vps-health", dataDir)).toBeNull();
-    expect(readWorkspaceSkillForBot(vpsBot, "vps-health", dataDir)).toContain("vps-health");
+    const browserBot = { id: "b-browser", section: "Engineering", deviceIds: [] };
+    expect(workspaceSkillsForBot(localBot, new Set(), dataDir).map((s) => s.name)).toEqual(["mac-health"]);
+    expect(workspaceSkillsForBot(browserBot, new Set(), dataDir)).toEqual([]);
+    expect(readWorkspaceSkillForBot(browserBot, "mac-health", dataDir)).toBeNull();
+    expect(readWorkspaceSkillForBot(localBot, "mac-health", dataDir)).toContain("mac-health");
 
-    toggleWorkspaceSkillForBot(vpsBot, "vps-health", false, dataDir);
-    expect(workspaceSkillsForBot(vpsBot, new Set(), dataDir)).toEqual([]);
-    expect(readWorkspaceSkillForBot(vpsBot, "vps-health", dataDir)).toContain("vps-health");
+    toggleWorkspaceSkillForBot(localBot, "mac-health", false, dataDir);
+    expect(workspaceSkillsForBot(localBot, new Set(), dataDir)).toEqual([]);
+    expect(readWorkspaceSkillForBot(localBot, "mac-health", dataDir)).toContain("mac-health");
   });
 
   it("gives each bot the devices it runs on", () => {
-    const source = { localAvailable: true, teamComputers: [{ id: "tc-1", name: "Design Cloud", section: "Design", createdAt: 1 }] };
-    expect(deviceIdsForBot({ id: "a", section: "Engineering" }, source)).toEqual(["local"]);
-    expect(deviceIdsForBot({ id: "b", section: "Engineering", computer: "cloud" }, source)).toEqual(["cloud"]);
-    expect(deviceIdsForBot({ id: "c", section: "Design" }, source)).toEqual(["cloud:tc-1", "cloud"]);
-    expect(deviceIdsForBot({ id: "d", section: "Engineering", computer: "off" }, source)).toEqual([]);
-    expect(deviceIdsForBot({ id: "e", section: "Engineering" }, { ...source, localAvailable: false, cloudHome: true })).toEqual(["cloud"]);
+    const source = { localAvailable: true };
+    expect(deviceIdsForBot({}, source)).toEqual(["local"]);
+    expect(deviceIdsForBot({ computer: "browser" }, source)).toEqual([]);
+    expect(deviceIdsForBot({ computer: "off" }, source)).toEqual([]);
+    expect(deviceIdsForBot({}, { localAvailable: false })).toEqual([]);
   });
 });

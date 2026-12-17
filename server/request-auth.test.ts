@@ -17,6 +17,7 @@ import {
   clientGroupPatchViolation,
   ipcPeer,
   isAllowedOrigin,
+  desktopMainAsks,
   isLoopbackHost,
   isProxied,
   isSameOrigin,
@@ -31,7 +32,6 @@ import {
   serializeSessionCookie,
   sessionCookieName,
 } from "./request-auth.ts";
-import { desktopMainMover } from "./move-back.ts";
 import { SESSION_TTL_MS, SessionRegistry } from "./sessions.ts";
 
 function request(headers: Record<string, string>, method = "GET"): IncomingMessage {
@@ -245,50 +245,6 @@ describe("scopes", () => {
       ["PUT", "/api/team/connection-scopes"], ["GET", "/api/team/my-connections/mcp/mail/key"], ["POST", "/api/team/my-connections/apps/gmail"],
       ["POST", "/api/connectors/gmail/authorize"], ["POST", "/api/mcp/servers/mail/sign-in"],
     ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
-  });
-
-  it("lets a desktop's own lending connector reach its device link only while lending is on, like its poll", () => {
-    for (const path of ["/api/shared-computers/c1/poll", "/api/shared-computers/c1/link"]) {
-      const method = path.endsWith("link") ? "GET" : "POST";
-      expect(requiredScope(method, path, { sharedComputers: true }), path).toBe("client");
-      expect(requiredScope(method, path, { sharedComputers: false }), path).toBe("admin");
-    }
-    expect(requiredScope("POST", "/api/shared-computers/c1/link", { sharedComputers: true })).toBe("admin");
-  });
-
-  it("lets a signed-in member reach only per-bot Local VM routes when perBotLocalVm is enabled, never chat-only pairings or shared/pool/VPS targets", () => {
-    const botHash = "a".repeat(64);
-    const allowed: ReadonlyArray<readonly [string, string]> = [
-      ["GET", "/api/bots/x/local-computer"],
-      ["POST", "/api/bots/x/local-computer/start"],
-      ["POST", "/api/bots/x/local-computer/screenshot"],
-      ["POST", "/api/bots/x/local-computer/join"],
-      ["GET", "/api/bots/x/computer/control"],
-      ["POST", "/api/bots/x/computer/control"],
-      ["POST", "/api/bots/x/computer/viewer-close"],
-      ["GET", `/api/desktop-viewer/local/bot-${botHash}`],
-      ["GET", `/api/desktop-viewer/local/bot-${botHash}/websockify`],
-    ];
-    for (const [method, path] of allowed) {
-      expect(requiredScope(method, path, { perBotLocalVm: true }, true), `${method} ${path} (member)`).toBe("client");
-      expect(requiredScope(method, path, { perBotLocalVm: true }, false), `${method} ${path} (chat-only)`).toBe("admin");
-      expect(requiredScope(method, path, { perBotLocalVm: false }, true), `${method} ${path} (not per-bot)`).toBe("admin");
-    }
-    for (const [method, path] of [
-      ["GET", "/api/local-computer"],
-      ["POST", "/api/local-computer/start"],
-      ["POST", "/api/bots/x/local-computer/run"],
-      ["POST", "/api/bots/x/local-computer/stop"],
-      ["POST", "/api/bots/x/local-computer/remove"],
-      ["POST", "/api/bots/x/computer/exec"],
-      ["POST", "/api/bots/x/computer/join"],
-      ["GET", "/api/desktop-viewer/local/shared"],
-      ["GET", "/api/desktop-viewer/local/shared/websockify"],
-      ["GET", "/api/desktop-viewer/local/pool-0"],
-      ["GET", "/api/desktop-viewer/vps/x"],
-    ] as const) {
-      expect(requiredScope(method, path, { perBotLocalVm: true }, true), `${method} ${path} stays admin`).toBe("admin");
-    }
   });
 
   it("limits a client's bot and room edits to display fields, naming the field it refused", () => {
@@ -880,46 +836,33 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
 
   it("marks the desktop app's own main process apart from its pages, a paired phone and any other program here", () => {
     const desktop = { desktopToken: "owner-token" };
-    const main = check("PUT", "/api/cloud-send/kind", { ...desktop, headers: { "x-openmausbot-desktop-owner": "owner-token", "sec-fetch-mode": "cors" } }).auth;
+    const main = check("PUT", "/api/config/reload", { ...desktop, headers: { "x-openmausbot-desktop-owner": "owner-token", "sec-fetch-mode": "cors" } }).auth;
     expect(main).toEqual({ kind: "loopback", scopes: ["admin", "client"], desktopMain: true, desktopViewer: true });
-    const page = check("PUT", "/api/cloud-send/kind", { ...desktop, headers: { "x-openmausbot-desktop-owner": "owner-token", origin: "http://127.0.0.1:8799", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty" } }).auth;
+    const page = check("PUT", "/api/config/reload", { ...desktop, headers: { "x-openmausbot-desktop-owner": "owner-token", origin: "http://127.0.0.1:8799", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty" } }).auth;
     expect(page).toEqual({ kind: "loopback", scopes: ["admin", "client"], desktopViewer: true });
-    expect(check("GET", "/api/cloud-send", desktop).auth, "a program here without the capability").toEqual({ kind: "loopback", scopes: ["admin", "client"] });
-    expect(check("PUT", "/api/cloud-send/kind", desktop).auth, "and it may not write").toBeNull();
-    expect(check("GET", "/api/cloud-send", { headers: { "x-openmausbot-desktop-owner": "owner-token" } }).auth, "no desktop on this server").toEqual({ kind: "loopback", scopes: ["admin", "client"] });
-    const place = { desktopManaged: true, managed: false };
-    expect(desktopMainMover(main!, place)).toBe(true);
-    expect([desktopMainMover(page!, place), desktopMainMover(main!, { desktopManaged: false, managed: false }), desktopMainMover(main!, { desktopManaged: true, managed: true })]).toEqual([false, false, false]);
-    expect(desktopMainMover({ kind: "loopback", scopes: ["client"], trust: "service", desktopMain: true } as never, place), "nor a shared workspace's program").toBe(false);
+    expect(check("GET", "/api/config", desktop).auth, "a program here without the capability").toEqual({ kind: "loopback", scopes: ["admin", "client"] });
+    expect(check("PUT", "/api/config/reload", desktop).auth, "and it may not write").toBeNull();
+    expect(check("GET", "/api/config", { headers: { "x-openmausbot-desktop-owner": "owner-token" } }).auth, "no desktop on this server").toEqual({ kind: "loopback", scopes: ["admin", "client"] });
+    expect(desktopMainAsks(main!)).toBe(true);
+    expect(desktopMainAsks(page!)).toBe(false);
+    expect(desktopMainAsks({ kind: "loopback", scopes: ["client"], trust: "service", desktopMain: true }), "nor a bot's shell").toBe(false);
   });
 
-  it("defaults to service on a hosted workspace, owner elsewhere, and lets the operator choose", () => {
-    const pick = (env: NodeJS.ProcessEnv, flags: { desktopManaged?: boolean; hostedWorkspace?: boolean } = {}) =>
-      resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, ...flags });
+  it("defaults to owner, and lets the operator choose", () => {
+    const pick = (env: NodeJS.ProcessEnv, flags: { desktopManaged?: boolean } = {}) =>
+      resolveLoopbackTrust({ env, desktopManaged: false, ...flags });
     expect(pick({})).toEqual({ trust: "owner", reason: "self-hosted default", localBrowsers: false });
-    expect(pick({}, { hostedWorkspace: true })).toEqual({ trust: "service", reason: "hosted workspace", localBrowsers: false });
     expect(pick({ OMB_LOOPBACK_TRUST: "service" })).toEqual({ trust: "service", reason: "OMB_LOOPBACK_TRUST", localBrowsers: false });
     expect(pick({ OMB_LOOPBACK_TRUST: " Service " }).trust).toBe("service");
-    const forced = pick({ OMB_LOOPBACK_TRUST: "owner" }, { hostedWorkspace: true });
-    expect(forced.trust).toBe("owner");
-    expect(forced.warning).toMatch(/shared workspace/);
+    expect(pick({ OMB_LOOPBACK_TRUST: "owner" }).trust).toBe("owner");
     const typo = pick({ OMB_LOOPBACK_TRUST: "own3r\n" });
     expect(typo.trust).toBe("service");
     expect(typo.warning).toMatch(/not owner or service/);
     expect(typo.warning).not.toContain("\n");
     expect(pick({ OMB_LOOPBACK_TRUST: "" }).trust).toBe("owner");
-    const desktop = pick({ OMB_LOOPBACK_TRUST: "service" }, { desktopManaged: true, hostedWorkspace: true });
+    const desktop = pick({ OMB_LOOPBACK_TRUST: "service" }, { desktopManaged: true });
     expect(desktop.trust).toBe("owner");
     expect(desktop.warning).toMatch(/ignored in the desktop app/);
-  });
-
-  it("is always service on an OMB Cloud home, where a local request is only ever a process on the machine", () => {
-    const pick = (env: NodeJS.ProcessEnv) => resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, cloudHome: true });
-    expect(pick({})).toEqual({ trust: "service", reason: "MausBot Cloud home", localBrowsers: false });
-    expect(pick({ OMB_LOOPBACK_TRUST: "service" })).toEqual({ trust: "service", reason: "MausBot Cloud home", localBrowsers: false });
-    const forced = pick({ OMB_LOOPBACK_TRUST: "owner" });
-    expect(forced.trust).toBe("service");
-    expect(forced.warning).toMatch(/ignored on a MausBot Cloud home/);
   });
 
   it("lets only the CLI that started the server, holding its secret, mint a pairing code under service trust", () => {
@@ -1041,16 +984,14 @@ describe("a browser on this machine is not the owner", () => {
     expect(check(page, "/api/bots", "GET", { localBrowsers: true }).auth).toEqual({ kind: "loopback", scopes: ["admin", "client"], desktopViewer: true });
     // The desktop owner header is still required for desktop mutations.
     expect(check(page, "/api/bots/bot-1", "PATCH", { localBrowsers: true, desktopToken: "owner-token-123" }).status).toBe(403);
-    const pick = (env: NodeJS.ProcessEnv, flags: { fromSource?: boolean; desktopManaged?: boolean; hostedWorkspace?: boolean } = {}) =>
-      resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, ...flags });
+    const pick = (env: NodeJS.ProcessEnv, flags: { fromSource?: boolean; desktopManaged?: boolean } = {}) =>
+      resolveLoopbackTrust({ env, desktopManaged: false, ...flags });
     const dev = { OMB_DEV_TRUST_LOCAL_BROWSER: "1" };
     expect(pick(dev, { fromSource: true })).toMatchObject({ trust: "owner", localBrowsers: true, warning: expect.stringMatching(/development only/) });
     expect(pick(dev, { fromSource: false })).toMatchObject({ localBrowsers: false, warning: expect.stringMatching(/ignored/) });
     expect(pick(dev, { fromSource: true, desktopManaged: true })).toMatchObject({ localBrowsers: false, warning: expect.stringMatching(/ignored/) });
-    expect(pick(dev, { fromSource: true, hostedWorkspace: true })).toMatchObject({ trust: "service", localBrowsers: false });
     expect(pick({ ...dev, OMB_LOOPBACK_TRUST: "service" }, { fromSource: true }).localBrowsers).toBe(false);
     expect(pick({ OMB_DEV_TRUST_LOCAL_BROWSER: "true" }, { fromSource: true })).toEqual({ trust: "owner", reason: "self-hosted default", localBrowsers: false });
-    expect(resolveLoopbackTrust({ env: dev, desktopManaged: false, hostedWorkspace: false, cloudHome: true, fromSource: true }).localBrowsers).toBe(false);
   });
 
   it("counts as signed in, for the public descriptor, only what the gate lets in signed in", () => {

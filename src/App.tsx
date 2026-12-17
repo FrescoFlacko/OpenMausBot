@@ -1,23 +1,20 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Loader2, Menu } from "lucide-react";
-import { CLOUD_LINK_SETTINGS, openBot, StoreProvider } from "@/state/store";
+import { openBot, StoreProvider } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useWelcomeViewer } from "@/components/onboarding/welcome-viewer";
-import { PageViewerContext } from "@/lib/cloud-sign-in";
 import {
-  LazyAppNotices, LazyConversationShareDialogs, LazyFirstConversationTour, LazyGuidedTour,
+  LazyAppNotices, LazyFirstConversationTour, LazyGuidedTour,
   LazyMausBotWelcome, LazyPublishTemplateHost, LazyWelcomeGate,
 } from "@/components/lazy-overlays";
 import { NewBotNameHost } from "@/components/NewBotName";
-import { CloudTimeZoneSync } from "@/components/CloudTimeZone";
-import { cloudSignInDue, noEnginesDue, spotlightsQuiet, workedEarlier, type WelcomeViewer } from "@/lib/onboarding";
+import { noEnginesDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboarding";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { useAutomationsSeenOnLeave } from "@/lib/use-automations-seen";
 import { useAppLoadSignal } from "@/lib/app-load";
-import { cloudAccountBridge, openCloudOnWeb } from "@/lib/cloud-add-web";
 import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
 import { HandoffExchangeHost } from "@/components/HandoffExchange";
@@ -27,10 +24,10 @@ import { PHONE_LAYOUT, SIDEBAR_AND_BOT_PANEL_FIT, SIDEBAR_AND_NARROW_PANEL_FIT, 
 import { anySidePanel, botPanelFloats, panelsMovingSidebar, sidebarFoldsForPanel, type OpenSidePanels } from "@/lib/sidebar-fold";
 import {
   ActivityPanel, BotSettingsDialog, FilesView, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
-  preloadScreens, RemoteAgentSettingsPanel, SkillBurgersPage, SkillsFinderPage, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
+  preloadScreens, RemoteAgentSettingsPanel, SkillBurgersPage, SkillsFinderPage, RoomPanel, SettingsModal, TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
-  CloudIntent, ForkPanel, GroupView, NoEngines, RoomFeedView, TeamWelcome,
+  ForkPanel, GroupView, NoEngines, RoomFeedView,
 } from "@/components/lazy-views";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { closeRoomPanel, useRoomPanelShown } from "@/lib/room-panel";
@@ -41,29 +38,17 @@ import { useNotificationFeed } from "@/lib/notification-preferences";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { CliLoginCard } from "@/components/CliLoginCard";
 import { BotLimitPopup } from "@/components/BotLimitPopup";
-import { CloudAsleepStrip } from "@/components/CloudAsleepStrip";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
-import { CloudSendStrip } from "@/components/CloudSendStrip";
 import { HomeLine } from "@/components/HomeLine";
-import { useTeamChats } from "@/state/team-chats";
-import { needsYouVersion, useTeamPeopleLoader } from "@/state/team-people";
+import { needsYouVersion } from "@/state/team-people";
 import { newChatBot } from "@/state/new-chat";
-import { useTeamPresence } from "@/state/team-presence";
 import { closeInbox, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady } from "@/state/inbox";
-import { PlacesRail } from "@/components/PlacesRail";
 import { RailFootRelay } from "@/components/RailFoot";
-import { NewLocalFromMenu } from "@/components/PlaceAddSheet";
-import { CloudHowTo } from "@/components/CloudHowTo";
 import { DesktopCapabilitiesProvider, useCaptionChrome, useDesktopCapabilities, WindowDragStrip, windowFramed } from "@/components/DesktopCapabilities";
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
 import { WindowFrameBar } from "@/components/WindowFrameBar";
 import { EdgePull } from "@/components/EdgePull";
 import { cn } from "@/lib/cn";
-import { cloudIntentDue, cloudIntentShown, useCloudIntent } from "@/lib/cloud-intent";
-import { CloudSetup } from "@/components/CloudSetup";
-import { invitedToTeam, teamWelcomeDue, useTeamWelcomeRecord } from "@/lib/team-welcome";
-import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud-welcome";
-import { engineReady } from "@/components/EngineLibrary";
 import { CommandPalette } from "@/components/CommandPalette";
 import { t } from "@/lib/i18n";
 import { botCycleStep, isFocusComposerShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
@@ -72,7 +57,6 @@ import { useThreadCycleKeys } from "@/components/thread-cycle";
 import { usePanelKeys } from "@/hooks/use-panel-keys";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { botUnreadCount, showBrowserUnread } from "@/lib/bot-unread";
-import { useConnectLink } from "@/lib/use-connect-link";
 import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useSwitchHold } from "@/hooks/use-switch-hold";
@@ -97,7 +81,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const store = useStoreRef();
   const dispatch = store.dispatch;
   const {
-    config, bots, groups, notifications, forkPanel, hydrated, connected, cloudAdd,
+    config, bots, groups, notifications, forkPanel, hydrated, connected,
     activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, appSettingsOpen, notice, skillsFocusBotId,
@@ -109,7 +93,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     forkPanel: s.forkPanel,
     hydrated: s.hydrated,
     connected: s.connected,
-    cloudAdd: s.cloudAdd,
     activeView: s.activeView,
     skillsFocusBotId: s.skillsFocusBotId,
     selectedId: s.selectedId,
@@ -125,9 +108,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     appSettingsOpen: s.appSettingsOpen,
     notice: s.notice,
   }), sameFields);
-  useTeamChats(config);
   const needsYou = needsYouVersion(bots, groups, notifications);
-  useTeamPeopleLoader(config, needsYou);
   useInboxLoader(`${inboxVersion(bots) ?? ""}|${needsYou}`);
   const inboxReady = useInboxReady();
   const inboxPanel = useInboxPanel();
@@ -162,33 +143,19 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     };
     const url = new URL(window.location.href);
     const requestedSettings = url.searchParams.get("desktop-settings");
-    const cloud = ["cloud", "cloud-settings", "cloud-add", "cloud-add-howto"].includes(requestedSettings ?? "");
-    if (requestedSettings === "workspaces" || (requestedSettings === "organization" && window.ogb.organization && !remoteClient) ||
-      (cloud && window.ogb.cloudAccount && !remoteClient)) {
+    if (requestedSettings === "workspaces") {
       url.searchParams.delete("desktop-settings");
       replaceUrl(`${url.pathname}${url.search}${url.hash}`);
-      if (requestedSettings === "organization") dispatch({ type: "toggleAppSettings", open: true, section: "organization" });
-      else if (requestedSettings === "cloud") dispatch(CLOUD_LINK_SETTINGS);
-      else if (requestedSettings === "cloud-settings") dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
-      else if (requestedSettings === "cloud-add" || requestedSettings === "cloud-add-howto") dispatch({ type: "openCloudAdd", source: requestedSettings === "cloud-add" ? "app_menu" : "app_howto" });
-      else open();
+      open();
     }
     return window.ogb.environments.onOpenSettings?.(open);
   }, [dispatch]);
-  useConnectLink(dispatch, Boolean(config?.team));
   useExternalChatLinks({ hydrated, read: store.state }, dispatch);
   useDesktopNotificationOpens({ hydrated, read: store.state }, dispatch);
   useNewBotFromOtherPlace(hydrated === true, useCallback(() => dispatch({ type: "newBot" }), [dispatch]));
   usePresence({ hydrated, language: config?.language, read: store.state }, dispatch);
-  useTeamPresence({ activeView, selectedId, bots, groups, newChat });
   usePageLanguage(effectiveLanguage(useLanguageChoice(), config?.language), true);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  // A layout effect runs inside the tap that asked, so a browser lets it open a tab.
-  useLayoutEffect(() => {
-    if (!cloudAdd || cloudAccountBridge()) return;
-    openCloudOnWeb(cloudAdd, { cloudHome: config?.cloudHome === true, teamCloudPage: config?.team?.cloudPage });
-    dispatch({ type: "closeCloudAdd" });
-  }, [cloudAdd]);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const previousViewRef = useRef(activeView);
   const freshPending = useRef(new Set<string>());
@@ -242,21 +209,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
 
   // Only engines truly absent, never status checks that could not finish on a busy machine (onboarding.ts).
   const noEngines = noEnginesDue({ connected, instances });
-  const cloudSignIn = cloudSignInDue(viewer, { connected, instances }, (instance) => engineReady(instance) || instance.snapshot.busy === true || (workedEarlier(instance) && instance.snapshot.authenticated !== false));
-  const cloudIntent = useCloudIntent();
-  const cloudAsk = cloudIntentShown(cloudIntentDue({
-    viewer, connected, enginesKnown: instances.length > 0,
-    onboarding: config?.onboarding, reopened: false,
-  }), cloudIntent);
-  const cloudJobWaiting = Boolean(viewer?.cloudHome && viewer.canSave && cloudIntent.pending);
-  const welcome = useCloudWelcome();
-  const welcomeOnScreen = cloudWelcomeVisible({ viewer, connected, enginesKnown: instances.length > 0, onboarding: config?.onboarding }, welcome)
-    && activeView === "chat";
-  const firstRun = cloudFirstRun({ welcome: welcomeOnScreen, intent: cloudAsk, signIn: cloudSignIn || cloudJobWaiting });
-  const team = config?.team ?? null;
-  const invited = invitedToTeam(viewer);
-  const teamWelcomeRecord = useTeamWelcomeRecord(team && invited ? team.id : null);
-  const teamWelcomeOn = teamWelcomeDue({ team, invited, record: teamWelcomeRecord }) && activeView === "chat";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -353,13 +305,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   }, [dispatch]);
 
   useEffect(() => {
-    return window.ogb?.onOpenAppSettings?.(section => dispatch((section === "cloud-add" || section === "cloud-add-howto") && window.ogb?.cloudAccount && !remoteClient
-      ? { type: "openCloudAdd", source: section === "cloud-add" ? "app_menu" : "app_howto" }
-      : section === "cloud" && window.ogb?.cloudAccount && !remoteClient
-        ? CLOUD_LINK_SETTINGS
-        : section === "cloud-settings" && (window.ogb?.cloudAccount || window.ogb?.cloudPlan) && !remoteClient
-          ? { type: "toggleAppSettings", open: true, section: "cloudAccount" }
-          : { type: "toggleAppSettings", open: true, ...((section === "organization" && window.ogb?.organization && !remoteClient) || isSettingsPage(section) ? { section } : {}) }));
+    return window.ogb?.onOpenAppSettings?.(section => dispatch({ type: "toggleAppSettings", open: true, ...(isSettingsPage(section) ? { section } : {}) }));
   }, [dispatch]);
 
   const framed = windowFramed(capabilities);
@@ -367,9 +313,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const sidebarShown = !calendarFocus && (sidebarInline || drawerOpen);
   const strips = <>
     <UpdateBanner sidebarIndicator={framed || sidebarShown} />
-    <CloudAsleepStrip />
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} />
-    <CloudSendStrip cloudHome={config?.cloudHome === true} />
     <HomeLine />
     <LazyAppNotices quiet={paletteOpen || drawerOpen} viewer={viewer} />
     <CliLoginCard />
@@ -378,7 +322,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     <div data-look="app" className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       <WindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} />
       <BotLimitPopup />
-      <LazyConversationShareDialogs />
       <LazyPublishTemplateHost />
       {!framed && strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip">
@@ -400,9 +343,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           className="absolute inset-0 z-30 bg-black/50 md:hidden"
         />
       )}
-      {!calendarFocus && <PlacesRail />}
       <RailFootRelay />
-      <NewLocalFromMenu />
       {/* A framed window: the sidebar sits on the frame with the top bar and the rail, one field in one colour, and the
           chat or page sits in a rounded card beside it. The sidebar and the frame share a colour, so a card around the
           sidebar too would round corners nobody can see. The card runs to the window's right and bottom edges. */}
@@ -424,16 +365,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <SkillBurgersPage />
       ) : activeView === "skills" ? (
         <SkillsFinderPage initialBotId={skillsFocusBotId} />
-      ) : activeView === "team-files" && config?.team ? (
-        <TeamFilesPage />
       ) : activeView === "routines" ? (
         <TriggersPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
-      ) : teamWelcomeOn && team ? (
-        <TeamWelcome team={team} invitedBy={teamWelcomeRecord?.invitedBy ?? null} />
-      ) : firstRun === "intent" ? (
-        <CloudIntent />
-      ) : firstRun === "sign-in" ? (
-        <NoEngines />
       ) : group && roomFeed ? (
         feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} />
       ) : group ? (
@@ -475,8 +408,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       </div>
       </div>
       {appSettingsOpen && <SettingsModal />}
-      <CloudHowTo />
-      <CloudSetup viewer={viewer} welcomeShown={welcomeOnScreen} />
       {shortcutsOpen && (
         <KeyboardShortcutsModal
           open={shortcutsOpen}
@@ -516,12 +447,11 @@ function Application() {
       <StoreProvider>
         <AppLoadSignal />
         <ThreadRefsProvider>
-          <PageViewerContext value={viewer}><Shell viewer={viewer} /></PageViewerContext>
+          <Shell viewer={viewer} />
         </ThreadRefsProvider>
         <LazyWelcomeGate viewer={viewer} />
         <LazyMausBotWelcome viewer={viewer} />
         <NewBotNameHost />
-        <CloudTimeZoneSync viewer={viewer} />
         <LazyGuidedTour />
         <LazyFirstConversationTour quiet={spotlightsQuiet(viewer)} />
       </StoreProvider>

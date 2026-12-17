@@ -8,17 +8,11 @@ export const E2E = /\.e2e\.test\.[cm]?[jt]s$/;
 
 export const HOST_E2E: Readonly<Record<string, string>> = {
   "server/acp-shutdown.e2e.test.ts": "Windows ends an engine on SIGTERM at once, without its exit handlers",
-  "server/desktop-computer.e2e.test.ts": "the desktop app's own server still using this computer, which Linux validates per runtime",
-  "server/group-local-vm.e2e.test.ts": "This computer behind the control gate and the macOS permission failure, which Linux has not",
   "server/headless-cli.e2e.test.ts": "the omb command line as a real process on each OS",
-  "server/host-lazy-claim.e2e.test.ts": "Auto on the person's own desktop, which only macOS and Windows have",
   "server/long-running-chief.e2e.test.ts": "a teammate's screen call on the person's own desktop, macOS and Windows only",
   "server/portable-hermes.e2e.test.ts": "a portable Hermes install's launcher shims, which only Windows has",
-  "server/room-roots.e2e.test.ts": "the host desktop fallback, macOS and Windows only",
-  "server/runtime-roots.e2e.test.ts": "the host desktop fallback, macOS and Windows only",
   "server/saved-login.e2e.test.ts": "a sign-in started on the person's own desktop screen, which only macOS and Windows have",
   "server/setup-import.e2e.test.ts": "importing through links, which Windows makes as junctions",
-  "server/surface-pins.e2e.test.ts": "the desktop's own computer connection, validated per OS and absent on Linux",
 };
 
 /** True on the CI shards that run only HOST_E2E of the e2e files. */

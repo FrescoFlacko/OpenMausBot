@@ -15,14 +15,11 @@ import {
   isCredentialTargetId,
   isPendingCredentialRequest,
   isPendingCustomSecretRequest,
-  isProviderCredentialTarget,
   type CredentialTargetId,
   type SecretDelivery,
 } from "../../shared/credential-request.ts";
 import type { SecretRequestCardData } from "../../shared/wire.ts";
 import type { AppConfig } from "../config.ts";
-import { perBotLocalVmTarget, poolLocalVmTarget, SHARED_LOCAL_VM_TARGET, VM_WORKSPACE_GUEST } from "../container-computer.ts";
-import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
 import { addHeldSecretScrubber } from "../redact.ts";
 import { SecretVault, type SavedSecret, type SecretFileHome } from "../secret-vault.ts";
 import type { BotLogins } from "../bot-logins.ts";
@@ -50,11 +47,9 @@ export interface SecretCardsDeps {
   followCard(threadId: string, from: string, to: string): void;
   dataDir: string;
   /** Admin manages this server's models: an AI provider key cannot be saved here. */
-  providerKeysRefused: boolean;
   /** The bot's own folder a turn in this conversation writes to (on a Team Cloud, the member's or room's layer). */
   layerFolder(botId: string, threadId: string): string;
   /** The Local VM (its target key) this conversation's turn holds right now, if any. */
-  turnVm(threadId: string): string | undefined;
   /** The language a line in this conversation is written in for its person (server/server-lines.ts). */
   threadLanguage?(threadId: string): string | undefined;
 }
@@ -78,15 +73,6 @@ export function savedSecretText(label: string, saved: SavedSecret | null): strin
 
 function deliveryNote(botName: string, delivery: SecretDelivery, language: string | undefined): string {
   return `${serverLine(language, delivery === "file" ? "server.connect.secretFile" : "server.connect.secretRef", { bot: botName })} ${serverLine(language, "server.connect.secretKept", { bot: botName })}`;
-}
-
-/** Where a file secret goes: the Local VM workspace its card names, else the bot's own folder. */
-function vmFileHome(botId: string, vm: string): SecretFileHome | null {
-  const pool = /^pool:(\d{1,4})$/.exec(vm);
-  const target = vm === SHARED_LOCAL_VM_TARGET.key ? SHARED_LOCAL_VM_TARGET
-    : pool ? poolLocalVmTarget(Number(pool[1]))
-      : perBotLocalVmTarget(botId).key === vm ? perBotLocalVmTarget(botId) : null;
-  return target ? { host: target.workspaceDir, shown: VM_WORKSPACE_GUEST } : null;
 }
 
 /** What the bot hears when the mailbox card settles; it never hears the password. */
@@ -135,7 +121,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
         return [];
       }
     };
-    return [...under(join(deps.dataDir, "workspaces")), join(deps.dataDir, "vm-home"), ...under(join(deps.dataDir, "vm-homes"))];
+    return under(join(deps.dataDir, "workspaces"));
   }
   const threadExists = (threadId: string) => Boolean(store.botByThread(threadId) || store.groupByThread(threadId));
   const savedAt = (threadId: string, messageId: string) =>
@@ -153,8 +139,8 @@ export function createSecretCards(deps: SecretCardsDeps) {
     if (change.type === "thread.deleted" || change.type === "bot.deleted" || change.type === "group.deleted") sweep();
   });
 
-  const fileHome = (botId: string, threadId: string, vm: string | undefined): SecretFileHome =>
-    (vm ? vmFileHome(botId, vm) : null) ?? { host: deps.layerFolder(botId, threadId), shown: deps.layerFolder(botId, threadId) };
+  const fileHome = (botId: string, threadId: string): SecretFileHome =>
+    ({ host: deps.layerFolder(botId, threadId), shown: deps.layerFolder(botId, threadId) });
 
   /** Saves a custom card's value to the Vault for the asking bot, then hands it over. */
   function storeCustomSecret(message: Message, botId: string, threadId: string, value: string): void {
@@ -169,7 +155,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
     const secret = message.secret!;
     const owner = { botId, threadId };
     if (secret.delivery === "file") {
-      vault.saveFile(owner, message.id, value, fileHome(botId, threadId, secret.vm));
+      vault.saveFile(owner, message.id, value, fileHome(botId, threadId));
     } else {
       vault.saveRef(owner, message.id, secret.label, value, item);
     }
@@ -327,7 +313,6 @@ export function createSecretCards(deps: SecretCardsDeps) {
     if (credentialIsConfigured(cfg, credentialId)) {
       return { status: 200, body: { alreadyConfigured: true, label: target.label } };
     }
-    if (deps.providerKeysRefused && isProviderCredentialTarget(credentialId)) return { status: 403, body: { error: HOSTED_PROVIDER_SETTINGS_ERROR } };
     // A later request supersedes pending cards; the fresh card is appended FIRST, so a failed save leaves the prior cards actionable.
     const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 240) : "";
     const language = deps.threadLanguage?.(fromThreadId);
@@ -366,7 +351,6 @@ export function createSecretCards(deps: SecretCardsDeps) {
   async function requestCustomSecret(from: BotRecord, threadId: string, room: boolean, body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
     const asked = customRequest(body);
     if ("error" in asked) return { status: 400, body: asked };
-    const vm = asked.delivery === "file" ? deps.turnVm(threadId) : undefined;
     const reader = deps.vaultReader(threadId);
     const saved = asked.replace ? null : vaultStore.usableSecret(asked.label, from.id, asked.delivery, reader);
     let item: { id: string; name: string; value: string } | null = saved;
@@ -380,7 +364,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
     if (item) {
       const owner = { botId: from.id, threadId };
       try {
-        const handed = asked.delivery === "file" ? { file: vault.mintFile(owner, item.id, item.value, fileHome(from.id, threadId, vm)) } : { ref: vault.mintRef(owner, item.name, item.value, item.id) };
+        const handed = asked.delivery === "file" ? { file: vault.mintFile(owner, item.id, item.value, fileHome(from.id, threadId)) } : { ref: vault.mintRef(owner, item.name, item.value, item.id) };
         if (saved) vaultStore.markUsed(saved.id);
         return { status: 200, body: { label: asked.label, text: savedSecretText(asked.label, handed) } };
       } catch (error) {
@@ -405,7 +389,6 @@ export function createSecretCards(deps: SecretCardsDeps) {
         placeholder: asked.placeholder,
         helpUrl: "",
         delivery: asked.delivery,
-        ...(vm ? { vm } : {}),
         requestKey: randomUUID(),
       },
     });

@@ -23,7 +23,6 @@ function fixture(options: { refuse?: (name: string) => string | undefined; keys?
     cfg,
     sessions: { isLive: () => true },
     mcpOAuth,
-    cloudHome: null,
     fallbackPublicUrl: null,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpServerResponse: () => ({ servers: listMcpServers(cfg.mcpServers) }),

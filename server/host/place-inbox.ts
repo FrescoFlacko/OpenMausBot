@@ -58,10 +58,8 @@ type AskRow = InboxRow & { copyOf?: string | null };
  * belongs to (a bot's shell on a Cloud, a local service). */
 export type InboxViewer = { kind: "owner" } | { kind: "guest"; key: string } | { kind: "nobody" };
 
-/** Who is asking on this server. Security: on someone's Cloud loopback is a bot's shell, never its owner, and a session that
- * isn't the owner's is a guest; a local service is nobody's either. */
-export function placeInboxViewer(auth: RequestAuth, cloud: { personal: boolean; owner(auth: RequestAuth): boolean; personOf(session: Extract<RequestAuth, { kind: "session" }>["session"]): string }): InboxViewer {
-  if (cloud.personal && !cloud.owner(auth)) return auth.kind === "session" ? { kind: "guest", key: cloud.personOf(auth.session) } : { kind: "nobody" };
+/** Who is asking on this server. Security: a local service is nobody's. */
+export function placeInboxViewer(auth: RequestAuth): InboxViewer {
   return auth.kind === "loopback" && auth.trust === "service" ? { kind: "nobody" } : { kind: "owner" };
 }
 

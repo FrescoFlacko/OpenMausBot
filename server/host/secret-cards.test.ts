@@ -44,8 +44,8 @@ function fixture(language?: string, linked?: (vaultStore: VaultStore) => SecretC
   const cards = createSecretCards({
     store: store as never, cfg: {} as never, vaultStore, vaultReader: (threadId) => ({ person: privateTo[threadId] ?? null, team: true }),
     botLogins: linked?.(vaultStore) ?? { linkedSecret: async () => null },
-    connectorThread: () => ({ bot, group: undefined }), answerCardNode: (_thread, _id, text) => { resumed.push(text); return true; }, followCard: () => {}, dataDir, providerKeysRefused: false,
-    layerFolder: () => dataDir, turnVm: () => undefined, ...(language ? { threadLanguage: () => language } : {}),
+    connectorThread: () => ({ bot, group: undefined }), answerCardNode: (_thread, _id, text) => { resumed.push(text); return true; }, followCard: () => {}, dataDir,
+    layerFolder: () => dataDir, ...(language ? { threadLanguage: () => language } : {}),
   });
   return { cards, lines, bot, vaultStore, resumed, dataDir };
 }

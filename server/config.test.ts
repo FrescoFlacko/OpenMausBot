@@ -8,41 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { botThreadLimitText, defaultBotThreads, maxConcurrentBotThreads, maxConcurrentChildThreads } from "./bot-thread-limits.ts";
 import type { JsonValue } from "./schema.ts";
 
-import { cacheUntilConfigChanges,
-  changedInstanceIds,
-  customMcpServers,
-  engineLaunches,
-  DATA_DIR,
-  ensureDirs,
-  instanceConfigs,
-  isValidSshAlias,
-  loadConfig,
-  localVmIdleTimeoutMinutes,
-  localVmMaxInstances,
-  localVmMode,
-  parseConfigPatch,
-  perBotLocalVmLimitProblem,
-  parseStoredConfig,
-  persistableInstanceConfigs,
-  roomTurnTimeoutMinutes,
-  mcpCallTimeoutMinutes,
-  threadEventLogMaxBytes,
-  threadEventLogRetentionDays,
-  showToolCallsEnabled,
-  saveConfig,
-  skillAuthoringEnabled,
-  sharedComputersEnabled,
-  stripControlPlaneEnv,
-  stripWorkspaceCredentialEnv,
-  syncCredentialEnv,
-  vpsSshAlias,
-  withInstanceCli,
-  WORKSPACE_CREDENTIAL_ENV,
-  PROVIDER_CREDENTIAL_ENV,
-  mergeOpenCodeProviderKeys,
-  OPENCODE_PROVIDER_KEY_LIMIT,
-  type AppConfig,
-} from "./config.ts";
+import { cacheUntilConfigChanges, changedInstanceIds, customMcpServers, engineLaunches, DATA_DIR, ensureDirs, instanceConfigs, loadConfig, parseConfigPatch, parseStoredConfig, persistableInstanceConfigs, roomTurnTimeoutMinutes, mcpCallTimeoutMinutes, threadEventLogMaxBytes, threadEventLogRetentionDays, showToolCallsEnabled, saveConfig, skillAuthoringEnabled, sharedComputersEnabled, stripControlPlaneEnv, stripWorkspaceCredentialEnv, syncCredentialEnv, withInstanceCli, WORKSPACE_CREDENTIAL_ENV, PROVIDER_CREDENTIAL_ENV, mergeOpenCodeProviderKeys, OPENCODE_PROVIDER_KEY_LIMIT, type AppConfig } from "./config.ts";
 
 const reloaded = (patch: object, cfg: AppConfig = {}) =>
   changedInstanceIds(engineLaunches(instanceConfigs(cfg)), engineLaunches(instanceConfigs({ ...cfg, ...patch } as AppConfig)));
@@ -281,35 +247,6 @@ describe("configuration boundaries", () => {
     });
   });
 
-  it("accepts only a simple VPS SSH config alias and exposes no credentials", () => {
-    expect(isValidSshAlias("production-vps")).toBe(true);
-    expect(isValidSshAlias("prod; reboot")).toBe(false);
-    expect(() => parseConfigPatch({ vps: { sshAlias: "prod; reboot" } })).toThrow("vps.sshAlias");
-    expect(parseConfigPatch({ vps: { sshAlias: "production-vps" } })).toEqual({
-      vps: { sshAlias: "production-vps" },
-    });
-    expect(vpsSshAlias({ vps: { sshAlias: "production-vps" } })).toBe("production-vps");
-    expect(vpsSshAlias({ vps: { sshAlias: "-bad" } })).toBeNull();
-  });
-
-  it("keeps named VPS servers apart from the default and accepts only plain names and simple aliases", () => {
-    const servers = [{ name: "Home lab", sshAlias: "home-lab" }, { name: "Office", sshAlias: "office.vps" }];
-    expect(parseConfigPatch({ vpsServers: servers })).toEqual({ vpsServers: servers });
-    expect(parseConfigPatch({ vpsServers: [{ name: "  Home lab ", sshAlias: "home-lab" }] })).toEqual({ vpsServers: [{ name: "Home lab", sshAlias: "home-lab" }] });
-    expect(() => parseConfigPatch({ vpsServers: [{ name: "Bad", sshAlias: "prod; reboot" }] })).toThrow("vpsServers");
-    expect(() => parseConfigPatch({ vpsServers: [{ name: " ", sshAlias: "home-lab" }] })).toThrow("vpsServers");
-    expect(() => parseConfigPatch({ vpsServers: [{ name: "Line\nbreak", sshAlias: "home-lab" }] })).toThrow("vpsServers");
-    expect(() => parseConfigPatch({ vpsServers: [...servers, { name: "Again", sshAlias: "home-lab" }] })).toThrow("own SSH alias");
-    expect(() => parseConfigPatch({ vpsServers: Array.from({ length: 21 }, (_, index) => ({ name: `S${index}`, sshAlias: `s${index}` })) })).toThrow("vpsServers");
-    // A hand-edited bad entry is dropped on load, never the whole file.
-    expect(parseStoredConfig({ vpsServers: [...servers, { name: "Bad", sshAlias: "-bad" }, "junk"] })).toEqual({ vpsServers: servers });
-    expect(parseStoredConfig({ vpsServers: "home-lab" })).toEqual({});
-    expect(parseStoredConfig({ vpsServers: Array.from({ length: 25 }, (_, index) => ({ name: `S${index}`, sshAlias: `s${index}` })) }).vpsServers).toHaveLength(20);
-    expect(() => parseConfigPatch({ vpsServers: [{ name: "Lab\u202e", sshAlias: "home-lab" }] })).toThrow("vpsServers");
-    expect(parseStoredConfig({ vpsServers: [...servers, { name: "Copy", sshAlias: "home-lab" }] })).toEqual({ vpsServers: servers });
-    expect(parseStoredConfig({})).toEqual({});
-  });
-
   it("accepts a persisted global room turn timeout and supplies the legacy default", () => {
     expect(parseStoredConfig({ rooms: { turnTimeoutMinutes: 20 } })).toEqual({
       rooms: { turnTimeoutMinutes: 20 },
@@ -346,39 +283,6 @@ describe("configuration boundaries", () => {
 
   it("rejects unknown keys under the mcp config section", () => {
     expect(() => parseConfigPatch({ mcp: { callTimeoutMinutes: 10, surprise: 1 } })).toThrow("mcp");
-  });
-
-  it("preserves shared Local VM behavior by default and accepts bounded per-bot mode", () => {
-    expect(localVmMode({})).toBe("shared");
-    expect(localVmMaxInstances({})).toBe(2);
-    expect(parseConfigPatch({ localVm: { mode: "per-bot", maxInstances: 4 } })).toEqual({
-      localVm: { mode: "per-bot", maxInstances: 4 },
-    });
-    expect(parseConfigPatch({ localVm: { maxInstances: 5 } })).toEqual({
-      localVm: { maxInstances: 5 },
-    });
-    expect(parseConfigPatch({ localVm: { mode: "per-bot", maxInstances: 8 } })).toEqual({
-      localVm: { mode: "per-bot", maxInstances: 8 },
-    });
-    expect(localVmMode({ localVm: { mode: "per-bot" } })).toBe("per-bot");
-    expect(localVmMaxInstances({ localVm: { maxInstances: 3 } })).toBe(3);
-  });
-
-  it("names the per-bot desktop limit once every allowed desktop exists", () => {
-    const cfg = { localVm: { mode: "per-bot" as const, maxInstances: 8 } };
-    expect(perBotLocalVmLimitProblem(cfg, 7)).toBeNull();
-    expect(perBotLocalVmLimitProblem(cfg, 8)).toBe("The per-bot Local VM limit is 8 — delete an unused bot VM");
-    expect(perBotLocalVmLimitProblem({}, 2)).toBe(
-      "The per-bot Local VM limit is 2 — delete an unused bot VM or raise the limit in App Settings",
-    );
-  });
-
-  it("accepts pool mode with the same bounded seat count", () => {
-    expect(parseConfigPatch({ localVm: { mode: "pool", maxInstances: 4 } })).toEqual({
-      localVm: { mode: "pool", maxInstances: 4 },
-    });
-    expect(localVmMode({ localVm: { mode: "pool" } })).toBe("pool");
-    expect(localVmMode({})).toBe("shared");
   });
 
   it("keeps skill authoring on by default with an explicit opt-out", () => {
@@ -426,32 +330,6 @@ describe("configuration boundaries", () => {
       features: { showToolCalls: true },
     });
     expect(showToolCallsEnabled({ features: { showToolCalls: true } })).toBe(true);
-  });
-
-  it.each([0, 1.5, 9, "2", null])("rejects an invalid per-bot VM limit: %j", (maxInstances) => {
-    expect(() => parseConfigPatch({ localVm: { maxInstances } })).toThrow("localVm.maxInstances");
-  });
-
-  it("keeps the 8-hour Local VM idle timeout by default and accepts a bounded override", () => {
-    expect(localVmIdleTimeoutMinutes({})).toBe(480);
-    expect(localVmIdleTimeoutMinutes({ localVm: { mode: "per-bot" } })).toBe(480);
-    expect(parseStoredConfig({ localVm: { mode: "per-bot", maxInstances: 3 } })).toMatchObject({
-      localVm: { mode: "per-bot", maxInstances: 3 },
-    });
-    for (const idleTimeoutMinutes of [5, 30, 1_440]) {
-      expect(parseConfigPatch({ localVm: { idleTimeoutMinutes } })).toEqual({ localVm: { idleTimeoutMinutes } });
-      expect(localVmIdleTimeoutMinutes({ localVm: { idleTimeoutMinutes } })).toBe(idleTimeoutMinutes);
-    }
-    expect(parseStoredConfig({ localVm: { idleTimeoutMinutes: 30 } })).toMatchObject({ localVm: { idleTimeoutMinutes: 30 } });
-  });
-
-  it.each([0, 4, 1.5, 1_441, "30", null])("rejects an invalid Local VM idle timeout: %j", (idleTimeoutMinutes) => {
-    expect(() => parseConfigPatch({ localVm: { idleTimeoutMinutes } })).toThrow("localVm.idleTimeoutMinutes");
-    expect(() => parseStoredConfig({ localVm: { idleTimeoutMinutes } })).toThrow("localVm.idleTimeoutMinutes");
-  });
-
-  it.each(["one-per-bot", "windows", 1, null])("rejects an invalid Local VM mode: %j", (mode) => {
-    expect(() => parseConfigPatch({ localVm: { mode } })).toThrow("localVm.mode");
   });
 });
 
@@ -677,7 +555,6 @@ describe("Instance CLI override", () => {
   it("never persists the credential env instanceConfigs injects", () => {
     const cfg: AppConfig = {
       xai: { key: "SECRET-XAI" },
-      box: { token: "SECRET-BOAT" },
       opencodeGo: { apiKey: "SECRET-OCG" },
       instances: {
         claude: { driver: "claudeAgent" },
@@ -756,8 +633,8 @@ describe("saving OpenCode provider keys", () => {
 
 describe("credential env narrowing", () => {
 
-  it("hands no credential to any default-fleet CLI engine, and the Boat key to none at all", () => {
-    const cfg: AppConfig = { xai: { key: "SECRET-XAI" }, box: { token: "SECRET-BOAT" } };
+  it("hands no credential to any default-fleet CLI engine", () => {
+    const cfg: AppConfig = { xai: { key: "SECRET-XAI" } };
     const instances = instanceConfigs(cfg);
     for (const [id, entry] of Object.entries(instances)) {
       if (id === "xaiApi") expect(entry.environment).toEqual({ XAI_API_KEY: "SECRET-XAI" });
@@ -871,44 +748,10 @@ describe("credential env preference", () => {
       }),
     );
     process.env.XAI_API_KEY = "env-xai";
-    process.env.BOX_TOKEN = "env-box";
     process.env.OPENCODE_API_KEY = "env-ocg";
     const cfg = loadConfig();
     expect(cfg.xai).toEqual({ key: "env-xai", url: "https://api.example.test/v1" });
-    expect(cfg.box).toEqual({ token: "env-box" });
     expect(cfg.opencodeGo).toEqual({ apiKey: "env-ocg" });
-  });
-
-  it("never takes Cloud Pro's included tokens for the person's own keys, in config or an engine's environment", () => {
-    const included = {
-      OMB_CLOUD_BOAT_URL: "https://cloud.example.test/api/cloud/services/boat/api/box/v1",
-      OMB_CLOUD_BOAT_TOKEN: "box_omb_included-relay-token",
-      OMB_CLOUD_VOICE_URL: "https://cloud.example.test/api/cloud/services/voice/v1",
-      OMB_CLOUD_VOICE_TOKEN: "omb_voice_included-relay-token",
-      OMB_CLOUD_DECIDER_URL: "https://cloud.example.test/api/cloud/services/decider",
-      OMB_CLOUD_DECIDER_TOKEN: "omb_decide_included-relay-token",
-    };
-    for (const [name, value] of Object.entries(included)) vi.stubEnv(name, value);
-    try {
-      const cfg = loadConfig();
-      expect(cfg.box?.token).toBeUndefined();
-      expect(cfg.decider?.key).toBeUndefined();
-      for (const entry of Object.values(instanceConfigs(cfg))) {
-        for (const value of Object.values(entry.environment ?? {})) expect(Object.values(included)).not.toContain(value);
-      }
-      saveConfig({ box: { token: "" }, decider: { enabled: true, jobs: { roomRouting: true } } });
-      const disk = readFileSync(join(DATA_DIR, "config.json"), "utf8");
-      const runtime = JSON.stringify([loadConfig(), instanceConfigs(loadConfig()), persistableInstanceConfigs(loadConfig())]);
-      for (const token of [included.OMB_CLOUD_BOAT_TOKEN, included.OMB_CLOUD_VOICE_TOKEN, included.OMB_CLOUD_DECIDER_TOKEN]) {
-        expect(disk).not.toContain(token);
-        expect(runtime).not.toContain(token);
-      }
-      process.env.BOX_TOKEN = "box_own";
-      expect(loadConfig()).toMatchObject({ box: { token: "box_own" } });
-      expect(JSON.stringify(instanceConfigs(loadConfig()))).not.toContain("box_own");
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 
   it("saves and removes the verified domain without replacing existing settings", () => {
@@ -1095,17 +938,14 @@ describe("credential env preference", () => {
 
   it("syncCredentialEnv keeps process.env in step with a credential save", () => {
     process.env.XAI_API_KEY = "boot-injected";
-    process.env.BOX_TOKEN = "boot-injected";
     process.env.COMPOSIO_API_KEY = "boot-injected";
     syncCredentialEnv({
       xai: { key: "just-saved" },
       composio: { apiKey: "ak_just_saved" },
-      box: { token: "" },
       profile: { name: "Ada" },
     });
     expect(process.env.XAI_API_KEY).toBe("just-saved");
     expect(process.env.COMPOSIO_API_KEY).toBe("ak_just_saved");
-    expect(process.env.BOX_TOKEN).toBeUndefined();
   });
 
   it("saves and clears the built-in Groq key without changing an operator's Groq key", () => {

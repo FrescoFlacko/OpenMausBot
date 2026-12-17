@@ -17,7 +17,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(() => new Promise(() => {})),
-  useStore: () => ({ state: { appSettingsSection: fixture.section, appSettingsPhonePairing: 0, appSettingsCloudLink: 0, instances: [], bots: [], config: fixture.config, activeView: "chat" }, dispatch: fixture.dispatch }),
+  useStore: () => ({ state: { appSettingsSection: fixture.section, appSettingsPhonePairing: 0, instances: [], bots: [], config: fixture.config, activeView: "chat" }, dispatch: fixture.dispatch }),
 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: fixture.setAdvancedMode }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
@@ -229,25 +229,13 @@ describe("the outer menu", () => {
   const items = (simple: boolean) => profileMenuItems({
     update: null,
     header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
-    plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
     ...(simple ? { simple: { tools: [{ key: "automations", label: "Automations", onSelect: () => {} }] } } : {}),
     onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
   }).map((item) => item.key);
 
   it("puts your account first, then Settings, in both modes", () => {
-    expect(items(false)).toEqual(["account", "settings", "plan", "support"]);
-    expect(items(true)).toEqual(["account", "settings", "automations", "plan", "support"]);
-  });
-
-  it("keeps Plan & billing in Settings' group in Advanced, with no divider between them", () => {
-    const rows = profileMenuItems({
-      update: null,
-      header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
-      plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
-      onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
-    });
-    expect(rows.find((item) => item.key === "plan")?.separatorBefore).toBeFalsy();
-    expect(rows.find((item) => item.key === "support")?.separatorBefore).toBe(true);
+    expect(items(false)).toEqual(["account", "settings", "support"]);
+    expect(items(true)).toEqual(["account", "settings", "automations", "support"]);
   });
 });
 

@@ -39,8 +39,6 @@ describe("a Chief switching library skills for a teammate", () => {
     expect(teammateLibrarySkill(ada, "routine", undefined)).toBeUndefined();
     expect(teammateLibrarySkill(ada, "made-up", undefined)).toBeUndefined();
     expect(skillSwitchTarget("made-up", "enable", teammateLibrarySkill(ada, "made-up", undefined))).toEqual({ error: 'no skill named "made-up"; copy the exact name from skills_list' });
-    // A stand-in's skills live where the bot does.
-    expect(teammateLibrarySkill(bot("standin", { home: { place: "p", placeName: "P", botId: "x" } }), "brief", undefined)).toBeUndefined();
   });
 
   it("turns a skill on and off apart from the person's choices, and turning it back leaves nothing behind", () => {

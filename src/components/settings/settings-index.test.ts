@@ -129,10 +129,6 @@ describe("old links", () => {
     expect(resolveSettingsTarget("updates", PEOPLE["My Cloud in a browser (owner)"])).toEqual({ page: "overview" });
     expect(where("usage")).toEqual({ page: "usage" });
   });
-
-  it("opens Overview, saying so, when the page can't exist on this place", () => {
-    expect(resolveSettingsTarget("botAccess", PEOPLE["a team member"])).toEqual({ page: "overview", missing: "people" });
-  });
 });
 
 describe("search", () => {
@@ -193,12 +189,6 @@ describe("search", () => {
 
   it("finds Advanced rows from Simple too, so they can be used in place", () => {
     expect(find("parallel threads", fullContext({ advanced: false }))[0]?.advanced).toBe(true);
-  });
-
-  it("lists This computer's rows under On your other places on My Cloud's rail, and never with one place", () => {
-    const copy = find("copy my bots", PEOPLE["My Cloud's page in the desktop window"]);
-    expect(copy.find((hit) => hit.entry.id === "copy-to-cloud")?.elsewhere).toBe(true);
-    expect(find("copy my bots", PEOPLE["My Cloud in a browser (owner)"]).some((hit) => hit.entry.id === "copy-to-cloud")).toBe(false);
   });
 
   it("finds nothing for nonsense, and never a row whose page can't show here", () => {

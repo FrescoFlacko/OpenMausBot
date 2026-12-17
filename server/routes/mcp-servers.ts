@@ -1,11 +1,9 @@
 import { userError, userErrorFields } from "../user-errors.ts";
-import { hostedWorkspaceConfiguration } from "../enterprise.ts";
 import { runsElsewhere, type McpConfig, type McpConfigDeps, type McpConfigResult } from "../host/mcp-config.ts";
 import { McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp-oauth.ts";
-import { isRemoteMcpServer, mcpServerBody, mcpServerNotFound, mcpServerServes, parseMcpServerMutation, parseMcpServersImport, parseStoredMcpServer, type StoredMcpServer } from "../mcp-registry.ts";
+import { isRemoteMcpServer, mcpServerBody, mcpServerNotFound, mcpServerServes, parseMcpServerMutation, parseMcpServersImport, parseStoredMcpServer} from "../mcp-registry.ts";
 import type { McpProbeResult } from "../mcp-probe.ts";
 import { isVaultItemId } from "../mcp-keys.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { toolBudgetOf } from "../tool-budgets.ts";
 import { isLoopbackHost, isProxied, provesSameOrigin, requestOrigin } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -32,15 +30,11 @@ const vaultKeysOf = (body: unknown, ownsVault: boolean): string[] | undefined =>
   return ownsVault && Array.isArray(keys) ? keys.filter(isVaultItemId) : undefined;
 };
 
-export interface McpServerRouteDeps extends Pick<McpConfigDeps, "cfg" | "sessions" | "mcpOAuth" | "cloudHome" | "fallbackPublicUrl" | "savedCustomDomain"> {
+export interface McpServerRouteDeps extends Pick<McpConfigDeps, "cfg" | "sessions" | "mcpOAuth" | "fallbackPublicUrl" | "savedCustomDomain"> {
   config: McpConfig;
   bot(id: string): { id: string; mcpServers?: readonly string[] | null } | null;
   /** Secrets as booleans, sign-in state attached. */
   mcpServerResponse(): { servers: readonly ListedMcpServer[] };
-  /** Whose lent computers this request may test a server on; null: nobody's. */
-  lender?(auth: RequestAuth): string | null;
-  /** A server the person adds that needs their own computer, marked as running on the one of theirs lent now. */
-  place?(server: StoredMcpServer, auth: RequestAuth): Promise<{ ok: true; server: StoredMcpServer } | { ok: false; error: string }>;
   /** Whoever may change servers here owns every Vault item (not a Team Cloud or a hosted workspace), so a server arriving
    * in a move may be given the items its `vault:<id>` keys name. */
   ownsVault?(): boolean;
@@ -62,7 +56,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
     };
   };
   const {
-    cfg, sessions, mcpOAuth, cloudHome: CLOUD_HOME, fallbackPublicUrl: FALLBACK_PUBLIC_URL,
+    cfg, sessions, mcpOAuth, fallbackPublicUrl: FALLBACK_PUBLIC_URL,
     mcpServerResponse, savedCustomDomain, config,
   } = deps;
   const ownsVault = () => deps.ownsVault?.() === true;
@@ -100,7 +94,6 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
         const name = mcpTest[1]!;
         const result = await config.test(name, {
           signal: controller.signal,
-          lender: deps.lender?.(auth) ?? null,
         });
         if ("body" in result && result.status === 200) void deps.connectionHealth?.tested(name, result.body as McpProbeResult).catch(() => {});
         return answer(res, json, result);
@@ -146,7 +139,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
           const remote = auth.kind === "session" && (isProxied(req) || !isLoopbackHost(req.headers.host));
           const origin = remote
             ? mcpCallbackOrigin(provesSameOrigin(req) ? requestOrigin(req) : null,
-              [CLOUD_HOME?.publicOrigin, hostedWorkspaceConfiguration()?.tenant.origin, savedCustomDomain(), FALLBACK_PUBLIC_URL])
+              [savedCustomDomain(), FALLBACK_PUBLIC_URL])
             : null;
           const started = await mcpOAuth.start(name!, url, undefined, owner, { remote, origin });
           if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
@@ -172,9 +165,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
       const name = typeof body?.name === "string" ? body.name : "";
       const parsed = parseMcpServerMutation(name, mcpServerBody(body));
       if (!parsed.ok) return json(res, 400, { error: parsed.error });
-      const placed = deps.place ? await deps.place(parsed.server, auth) : { ok: true as const, server: parsed.server };
-      if (!placed.ok) return json(res, 409, { error: placed.error });
-      const added = config.add(name, placed.server, vaultKeysOf(body, ownsVault()));
+      const added = config.add(name, parsed.server, vaultKeysOf(body, ownsVault()));
       if (added.status < 300) deps.connectionHealth?.added("mcp", name, auth.kind === "session" ? auth.session.email ?? null : null);
       return answer(res, json, added);
     }
@@ -193,13 +184,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
         if (!text.trim()) return { status: 400, error: "Paste the JSON block first." };
         const parsed = parseMcpServersImport(text);
         if (!parsed.ok) return { status: 400, error: parsed.error };
-        const servers: Record<string, StoredMcpServer> = {};
-        for (const [name, server] of Object.entries(parsed.servers)) {
-          const placed = deps.place ? await deps.place(server, auth) : { ok: true as const, server };
-          if (!placed.ok) return { status: 409, error: placed.error };
-          servers[name] = placed.server;
-        }
-        return { servers };
+        return { servers: parsed.servers };
       }));
     }
 

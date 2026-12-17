@@ -7,9 +7,6 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import type { IncomingMessage, ServerResponse } from "node:http";
-import type { RequestAuth } from "./request-auth.ts";
-import type { SessionRegistry } from "./sessions.ts";
 
 import { licenseStateProof } from "./license-proof.ts";
 import { LAST_GOOD_FILE, LICENSE_FILE, licenseFilePath, readLicenseFile, writeLastGood, type LicenseFileRead, type LicenseSource } from "./license-source.ts";
@@ -64,7 +61,6 @@ function layerEntry(dir: string): string | undefined {
 }
 
 let current: EditionStatus = { edition: "oss", features: [] };
-let workspaceAccessFactory: ((options: WorkspaceAccessOptions) => WorkspaceAccess) | undefined;
 type Register = (options: { licenseKey: string; graceDays: number }) => unknown;
 /** What the last load saw, so a re-read uses the same layer, data folder and environment key. */
 let loaded: { entry: string | undefined; dataDir: string | undefined; envKey: string | undefined; keyAtStart: boolean; register?: Register } | null = null;
@@ -78,68 +74,6 @@ let lastChangeLog = Number.NEGATIVE_INFINITY;
 /** The last licence problem logged, so an hourly re-read of the same bad file logs it once. */
 let lastProblem: string | undefined;
 let rereading: Promise<unknown> = Promise.resolve();
-
-export interface WorkspaceAccessOptions {
-  sessions: SessionRegistry;
-  cookieName: string;
-  closeSessionStreams(sessionId: string): void;
-  entitled(): boolean;
-  /** The `chrome-extension://` origins whose copy of MausBot may redeem an app grant here. */
-  extensionOrigins?(): ReadonlySet<string>;
-  /** This workspace's description, returned with an app session. */
-  environment?(): unknown;
-  env?: NodeJS.ProcessEnv;
-  fetchImpl?: typeof fetch;
-  now?: () => number;
-}
-
-export interface WorkspaceAccess {
-  handlePublic(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean>;
-  authorize(req: IncomingMessage, auth: RequestAuth): Promise<{ status: 401 | 403 | 503; error: string } | null>;
-  revalidate(): Promise<void>;
-}
-
-export function hostedWorkspaceConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.OMB_ADMIN_URL !== undefined || env.OMB_ADMIN_WORKSPACE !== undefined || env.OMB_ADMIN_MEMBERSHIP !== undefined;
-}
-
-/** A partial setting is never standalone. */
-export function hostedWorkspaceConfiguration(env: NodeJS.ProcessEnv = process.env): { admin: URL; tenant: URL; workspace: string; portalMembership: boolean } | null {
-  try {
-    const origin = (raw: string | undefined) => {
-      if (!raw || raw !== raw.trim()) throw new Error("missing origin");
-      const url = new URL(raw);
-      if (url.protocol !== "https:" || (raw !== url.origin && raw !== `${url.origin}/`)) throw new Error("invalid origin");
-      return url;
-    };
-    if (!/^[a-z][a-z0-9-]{1,30}$/.test(env.OMB_ADMIN_WORKSPACE ?? "")) return null;
-    if (env.OMB_ADMIN_MEMBERSHIP !== undefined && !["local", "portal"].includes(env.OMB_ADMIN_MEMBERSHIP)) return null;
-    return { admin: origin(env.OMB_ADMIN_URL), tenant: origin(env.OMB_PUBLIC_URL), workspace: env.OMB_ADMIN_WORKSPACE!, portalMembership: env.OMB_ADMIN_MEMBERSHIP === "portal" };
-  } catch { return null; }
-}
-
-/** A hosted workspace never issues pairing codes or email sign-in: people come in through the portal. */
-export function workspaceMembership(env: NodeJS.ProcessEnv = process.env):
-  { authority: "local" | "portal"; pairingCodes: boolean; peopleUrl?: string } {
-  const hosted = hostedWorkspaceConfiguration(env);
-  const pairingCodes = !hostedWorkspaceConfigured(env);
-  if (!hosted?.portalMembership) return { authority: "local", pairingCodes };
-  const people = new URL("/people", hosted.admin);
-  people.search = new URLSearchParams({ workspace: hosted.workspace }).toString();
-  return { authority: "portal", pairingCodes, peopleUrl: people.href };
-}
-
-/** Only on a dedicated, portal-managed server; never an HTTP setting or a desktop grant. */
-export function sharedWorkspaceFullAccessConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.OMB_SHARED_WORKSPACE_FULL_ACCESS === "1" && env.OMB_DESKTOP_PARENT !== "1" &&
-    hostedWorkspaceConfiguration(env)?.portalMembership === true;
-}
-
-/** A configured server without this hook must refuse hosted access, never fall back to email or QR credentials. */
-export function createWorkspaceAccess(options: Omit<WorkspaceAccessOptions, "entitled">): WorkspaceAccess | null {
-  if (!hostedWorkspaceConfigured(options.env)) return null;
-  return workspaceAccessFactory?.({ ...options, entitled: () => entitled("admin") }) ?? null;
-}
 
 function oss(notice?: string): EditionStatus {
   current = notice ? { edition: "oss", features: [], notice } : { edition: "oss", features: [] };
@@ -155,13 +89,12 @@ const LAYER_WITHOUT_KEY = "enterprise layer present but there is no licence: nei
 const keyName = () => held && held.source !== "env" ? "license.key" : "OMB_LICENSE_KEY";
 
 /** Never throws: a broken layer or key degrades to the open-source edition with a notice saying what to fix. With no key
- * and no hosted workspace nothing of the layer can be used, so it is not loaded. `dataDir`: where license.key and
- * license.last-good are; server/index.ts leaves it out on a desktop, a Cloud home and a hosted workspace, which read
+ * nothing of the layer can be used, so it is not loaded. `dataDir`: where license.key and
+ * license.last-good are; server/index.ts leaves it out on a desktop, which reads
  * OMB_LICENSE_KEY alone. */
 export async function loadEnterpriseLayer(
   options: { dir?: string; licenseKey?: string; env?: NodeJS.ProcessEnv; serverRoot?: string; dataDir?: string; serverInstall?: boolean } = {},
 ): Promise<EditionStatus> {
-  workspaceAccessFactory = undefined;
   lastProblem = undefined;
   lastChangeLog = Number.NEGATIVE_INFINITY;
   const dirs = options.dir ? [options.dir] : enterpriseLayerDirs(options.env, options.serverRoot);
@@ -175,13 +108,12 @@ export async function loadEnterpriseLayer(
     const named = reads.file.state !== "absent" ? `${licenseFilePath(options.dataDir!)} holds a licence` : "OMB_LICENSE_KEY is set";
     return oss(keyGiven ? `${named} but no enterprise layer exists at ${dirs.join(" or ")}` : undefined);
   }
-  if (!keyGiven && !hostedWorkspaceConfigured(options.env)) return oss(LAYER_WITHOUT_KEY);
+  if (!keyGiven) return oss(LAYER_WITHOUT_KEY);
   try {
     loaded.register = await importLayer(entry);
   } catch (error) {
     return oss(`enterprise layer disabled: ${message(error)}`);
   }
-  if (!keyGiven) return oss(LAYER_WITHOUT_KEY);
   return grant(reads, false, (line) => console.warn(line));
 }
 
@@ -199,8 +131,6 @@ async function readSources(dataDir: string | undefined): Promise<{ file: License
 
 async function importLayer(entry: string): Promise<Register> {
   const imported: unknown = await import(pathToFileURL(entry).href);
-  const access: unknown = Reflect.get(Object(imported), "createWorkspaceAccess");
-  if (typeof access === "function") workspaceAccessFactory = access as (options: WorkspaceAccessOptions) => WorkspaceAccess;
   const register: unknown = Reflect.get(Object(imported), "register");
   if (typeof register !== "function") throw new Error(`${entry} does not export register()`);
   return register as Register;
@@ -408,7 +338,7 @@ export function licenseState(now: number = Date.now()): LicenseState {
 }
 
 /** Whether this server reads licence files (a server install, or a server run from a checkout or npm), so has a licence
- * card and soft seats; false on a desktop, a Cloud home and a hosted workspace, which read OMB_LICENSE_KEY alone. */
+ * card and soft seats; false on a desktop, which reads OMB_LICENSE_KEY alone. */
 export function licenseFilesUsed(): boolean {
   return Boolean(loaded?.dataDir);
 }

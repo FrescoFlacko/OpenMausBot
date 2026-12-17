@@ -4,7 +4,6 @@ import { brokeredServer, type BrokerPath } from "../bot-box/broker-probe.ts";
 import { probeMcpServer, type McpProbeOptions, type McpProbeResult } from "../mcp-probe.ts";
 import { isRemoteMcpServer, mcpServerLimitError, mcpServerNotFound, parseStoredMcpServer, type McpRunsOn, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
 import type { AppConfig } from "../config.ts";
-import type { CloudHomeConfig } from "../cloud-home.ts";
 import type { BusyFlag } from "../routes/config.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { McpKeys } from "../mcp-keys.ts";
@@ -13,7 +12,6 @@ export interface McpConfigDeps {
   cfg: Pick<AppConfig, "mcpServers">;
   sessions: Pick<SessionRegistry, "isLive">;
   mcpOAuth: McpOAuthManager;
-  cloudHome: Pick<CloudHomeConfig, "publicOrigin"> | null;
   fallbackPublicUrl: string | null;
   mcpConfigBusy: BusyFlag;
   /** Secrets as booleans, sign-in state attached. */
@@ -27,8 +25,6 @@ export interface McpConfigDeps {
   botsPath?(): BrokerPath | null;
   /** How Test starts a command server when no bot asks: as the turns of its bot, or of any bot (server/mcp-probe.ts `asBot`). */
   probeAs?(server: { bot?: string }): NonNullable<McpProbeOptions["asBot"]>;
-  /** Test for a server that runs on another computer: on that computer, through lending, for whoever tests (`lender`). */
-  testElsewhere?(name: string, server: StoredMcpServer & { runsOn: McpRunsOn }, lender: string | null, signal: AbortSignal): Promise<McpConfigResult>;
   /** A server's `vault:<id>` keys, read when it is tested and given only to the server a move or a redeemed ref names. */
   keys?: McpKeys;
 }
@@ -52,8 +48,6 @@ export interface McpConfig {
   test(name: string, options: {
     asBot?: { id: string; cwd: string };
     signal: AbortSignal;
-    /** Whose lent computers a server that runs elsewhere is tested on; null or absent: nobody's. */
-    lender?: string | null;
   }): Promise<McpConfigResult>;
   /** The one flag every writer of `cfg.mcpServers` takes: two writers must not interleave a read with a save. */
   busy: BusyFlag;
@@ -209,13 +203,13 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       mcpOAuth.forget(name);
       return saved(200);
     }),
-    test: async (name, { signal, asBot, lender }) => {
+    test: async (name, { signal, asBot }) => {
       const raw = cfg.mcpServers?.[name];
       if (raw === undefined) return { status: 404, error: mcpServerNotFound(name) };
       const parsed = parseStoredMcpServer(name, raw);
       if (!parsed.ok) return { status: 400, error: parsed.error };
       const { runsOn } = parsed.server;
-      if (runsOn) return deps.testElsewhere ? deps.testElsewhere(name, { ...parsed.server, runsOn }, lender ?? null, signal) : { status: 409, error: runsElsewhere(runsOn) };
+      if (runsOn) return { status: 409, error: runsElsewhere(runsOn) };
       if (mcpProbesInFlight >= MAX_CONCURRENT_MCP_PROBES) {
         return { status: 429, error: "Two MCP connection tests are already running." };
       }

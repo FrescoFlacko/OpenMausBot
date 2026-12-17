@@ -4,7 +4,6 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, un
 import { dirname } from "node:path";
 import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
-import { teamSessionExpiresAt, type TeamMember, type TeamRole } from "./cloud-team.ts";
 import {
   formatPairingCode,
   normalizePairingCode,
@@ -20,6 +19,11 @@ import { userError, type UserError } from "./user-errors.ts";
 import { inferSessionDeviceKind, type SessionClientPlatform, type SessionDeviceKind } from "../shared/session-device.ts";
 import { INSTALLATION_PATTERN, isInstallation, type SessionEndCode, type SessionEndReason } from "../shared/session-end.ts";
 import { EndedSessions, endedSchema, installationGroup, InstallationRemovals, personEmail, removedSchema } from "./session-ends.ts";
+
+type TeamRole = "owner" | "admin" | "member";
+interface TeamMember { email: string; role: TeamRole }
+/** A member's session never outlives an hour without the member list vouching for it again. */
+const teamSessionExpiresAt = (createdAt: number, proposed: number): number => Math.min(proposed, createdAt + 60 * 60_000);
 export { ENDED_KEEP_MS, ENDED_MAX } from "./session-ends.ts";
 
 export type Scope = "admin" | "client";

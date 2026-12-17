@@ -3,9 +3,7 @@ import { join } from "node:path";
 
 import { skillCalls, skillCommandTurnText } from "../../shared/skill-command.ts";
 import { isSkillSwitchAction, type SkillRequestCardData, type SkillShareRecord } from "../../shared/skill-request.ts";
-import { allowsTool } from "../../shared/tool-scope.ts";
-import { audienceWithin, narrowestAudience, intersectAudience } from "../bot-visibility.ts";
-import { audienceOf, type DepartmentBot } from "../department-access.ts";
+import { audienceWithin, intersectAudience, narrowestAudience, storedVisibility } from "../bot-visibility.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
@@ -79,7 +77,6 @@ export interface SkillsLibraryHostDeps {
   /** The engine instance a bot's new turns run on, for listings made outside a turn. */
   instanceOf?(instanceId: string): TurnInstance | undefined;
   /** A configured Local VM workspace for the Skills page, without starting or reserving a VM. */
-  projectVmWorkspace?(bot: BotRecord, threadId: string): string | undefined;
   /** The computers and clouds a bot runs on by default, which device-scoped workspace skills follow. */
   skillDeviceIds?(bot: BotRecord): string[];
   /** False for a folder on a drive macOS would ask about first: a listing never reads it until a turn has asked. */
@@ -159,19 +156,19 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
   };
 
   const shareBotsNow = (): ShareBot[] =>
-    store.bots.map((bot) => ({ id: bot.id, name: bot.name, section: bot.section, assignedSkills: bot.assignedSkills, visibility: audienceOf(bot) }));
+    store.bots.map((bot) => ({ id: bot.id, name: bot.name, section: bot.section, assignedSkills: bot.assignedSkills, visibility: storedVisibility(bot.visibility) }));
   const patchAssigned = (botId: string, assignedSkills: string[]) => {
     store.patchBot(botId, { assignedSkills });
   };
   /** The bot's audience, narrowed to the room's (its bots and its floor) when the conversation is a room. */
-  const sourceAudience = (bot: DepartmentBot, threadId?: string): unknown => {
+  const sourceAudience = (bot: { visibility?: unknown }, threadId?: string): unknown => {
     const room = threadId ? store.groupByThread(threadId) : undefined;
-    if (!room) return audienceOf(bot);
+    if (!room) return storedVisibility(bot.visibility);
     const members = room.memberIds.flatMap((id) => {
       const member = store.bot(id);
-      return member ? [audienceOf(member)] : [];
+      return member ? [storedVisibility(member.visibility)] : [];
     });
-    return intersectAudience(audienceOf(bot), narrowestAudience([room.audienceFloor, ...members]));
+    return intersectAudience(storedVisibility(bot.visibility), narrowestAudience([room.audienceFloor, ...members]));
   };
   const conversationStartedAt = (threadId: string): number | undefined => store.messagesFor(threadId)[0]?.at;
   // The bot record predates awaited setup work; an assignment PUT in that window must still reach this prompt.
@@ -229,18 +226,13 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
 
   /** What the project a turn works in ships for any agent; none for an engine that cannot read files. `cwd` undefined:
    * the thread's own folder. */
-  const vmExecAllowed = (bot: BotRecord) => allowsTool(bot.toolScope, { kind: "mcp", server: "agents", name: "vm_exec" });
-  const projectFor = (bot: BotRecord, threadId: string, cwd?: string | null, instance = deps.instanceOf?.(bot.modelSelection.instanceId), vmWorkspace?: string): NativeSkill[] => {
+  const projectFor = (bot: BotRecord, threadId: string, cwd?: string | null, instance = deps.instanceOf?.(bot.modelSelection.instanceId)): NativeSkill[] => {
     const engine = engineOf(instance);
-    if (!engine || (!supportsWorkspaceFiles(engine.driverKind) && (!vmWorkspace || !vmExecAllowed(bot)))) return [];
+    if (!engine || !supportsWorkspaceFiles(engine.driverKind)) return [];
     const folder = cwd === undefined ? threadFolder(bot, threadId) : cwd;
-    return folder ? projectSkills(engine, { cwd: folder, dataDir: DATA_DIR, vmWorkspace }) : [];
+    return folder ? projectSkills(engine, { cwd: folder, dataDir: DATA_DIR }) : [];
   };
-  const projectForListing = (bot: BotRecord, threadId: string): NativeSkill[] => {
-    const instance = deps.instanceOf?.(bot.modelSelection.instanceId);
-    const vmWorkspace = instance && !supportsWorkspaceFiles(instance.driverKind) ? deps.projectVmWorkspace?.(bot, threadId) : undefined;
-    return projectFor(bot, threadId, undefined, instance, vmWorkspace);
-  };
+  const projectForListing = (bot: BotRecord, threadId: string): NativeSkill[] => projectFor(bot, threadId);
   /** The project's skills a turn's prompt and `/` menu use, found by themselves as Claude Code finds `.claude/skills`: none
    * of a name the bot already has or its engine loads by itself. */
   const projectInUse = (bot: BotRecord, threadId: string, cwd: string | null | undefined, instance: TurnInstance | undefined, assigned: readonly string[] | undefined): NativeSkill[] => {
@@ -413,9 +405,6 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
 
     /** A turn's skills index, or the preview's without a thread: the bot's own and library skills, then the ones from
      * this computer, then the ones the project in `cwd` ships, each with a budget of its own. */
-    vmProjectIndex(bot: BotRecord, threadId: string, instance: TurnInstance, vmWorkspace?: string, cwd?: string | null): string {
-      return vmWorkspace ? projectSkillsPrompt(projectFor(bot, threadId, cwd, instance, vmWorkspace), vmWorkspace) : "";
-    },
 
     skillsIndex(bot: BotRecord, threadId: string | undefined, instance?: TurnInstance, cwd?: string | null): string {
       const assigned = threadId === undefined ? (skillsLibraryEnabled(cfg) ? bot.assignedSkills ?? [] : undefined) : conversationSkills(bot, threadId);

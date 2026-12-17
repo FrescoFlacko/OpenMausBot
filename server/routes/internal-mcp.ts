@@ -5,7 +5,7 @@ import type { McpChangeRequest } from "../../shared/mcp-request.ts";
 import type { WireMessage as Message } from "../../shared/wire.ts";
 import type { AppConfig } from "../config.ts";
 import { audienceWithin } from "../bot-visibility.ts";
-import { audienceOf } from "../department-access.ts";
+import { storedVisibility } from "../bot-visibility.ts";
 import { SERVER_PREFIXES } from "../drivers/agents-bridge.ts";
 import { MCP_CONFIG_BUSY, runsElsewhere, type McpConfig, type McpConfigRefusal } from "../host/mcp-config.ts";
 import { MCP_KEY_EXPIRED, type McpApplied, type McpCardAction, type McpUpdateFields } from "../host/mcp-requests.ts";
@@ -26,7 +26,6 @@ const ACTIONS = ["list", "add", "update", "enable", "disable", "restart", "test"
 type McpAction = (typeof ACTIONS)[number];
 const MAX_TOOL_NAMES = 100;
 
-const OWNER_ONLY = "MCP servers are managed by the owner.";
 const ASK_ADMIN = "Ask a workspace admin to add it.";
 
 /** When a change reaches the bot's tools: a turn's servers are fixed when it starts, and the person's answer to a card
@@ -47,8 +46,6 @@ export interface InternalMcpDeps {
   sender: { id: string; mcpServers?: string[] };
   threadId: string;
   fullAccess(): boolean;
-  /** Refuses every action, list included. */
-  guestDriven(): boolean;
   /** True off a Team Cloud; on one, the person this turn acts for is an owner or admin. */
   teamAdmin(): boolean;
   /** The bot's tool selection reaches this server; never widened here. */
@@ -57,10 +54,6 @@ export interface InternalMcpDeps {
   cfg(): AppConfig;
   personal(): string[];
   authState(name: string, url: string): McpAuthState;
-  managedBy(name: string, server: StoredMcpServer): string | undefined;
-  policyRefusal(name: string, server: StoredMcpServer): string | undefined;
-  /** A team that uses only the servers its admins add: no server is added from a chat, whoever asks. */
-  addRefusal?(): string | undefined;
   signOut(name: string, url: string): Promise<unknown>;
   /** `server`: the name the redeemed keys are for. A ref kept in the Vault comes back as a `vault:<id>` pointer, never its value. */
   redeem(body: Record<string, unknown>, server: string): { ok: true; value: Record<string, unknown>; commit(): void } | { ok: false; error: string };
@@ -80,11 +73,6 @@ export interface InternalMcpDeps {
   /** Shows the person a Sign in card for a server reached by URL; the bot ends its turn and OpenMausBot resumes it when
    * they finish or set the card aside. */
   requestSignIn(name: string, server: StoredRemoteMcpServer): { posted: true } | { status: number; error: string };
-  /** Whose lent computers this turn may use; null: nobody's. */
-  lender?(): string | null;
-  /** A server this bot adds that needs the person's own computer, marked as running on the one of theirs lent now
-   * (`computer`: the one the bot names, by its name), or why it can't be added yet. */
-  place?(server: StoredMcpServer, computer: string | undefined): Promise<{ ok: true; server: StoredMcpServer } | { ok: false; error: string }>;
   /** Resolves a server's host name to tell a public address from the person's own network; DNS when left out. */
   lookupHost?: HostLookup;
 }
@@ -100,13 +88,12 @@ export type McpCall = { action: McpAction; name?: string };
 /** The names of the other bots `given` holds, leaving out hidden ones and any whose audience is narrower than the
  * sender's: everyone who sees the sender's chat or room may see the names, so a restricted bot's name stays with its own audience. */
 export function otherBotsGiven(bots: readonly BotRecord[], sender: BotRecord, given: (bot: BotRecord) => boolean): string[] {
-  return bots.filter((bot) => bot.id !== sender.id && !bot.hidden && audienceWithin(audienceOf(sender), audienceOf(bot)) && given(bot)).map((bot) => bot.name);
+  return bots.filter((bot) => bot.id !== sender.id && !bot.hidden && audienceWithin(storedVisibility(sender.visibility), storedVisibility(bot.visibility)) && given(bot)).map((bot) => bot.name);
 }
 
 export function createInternalMcpRoutes(deps: InternalMcpDeps): RouteHandler {
   return async ({ res, path, method, json }) => {
     if (path !== PATH || (method !== "GET" && method !== "POST")) return PASS;
-    if (deps.guestDriven()) return json(res, 403, { error: OWNER_ONLY });
     const controller = new AbortController();
     const disconnect = () => { if (!res.writableEnded) controller.abort(); };
     res.once("close", disconnect);
@@ -157,14 +144,14 @@ export function showMcpActivity(
 
 async function act(deps: Ctx, body: unknown, signal: AbortSignal): Promise<Outcome> {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { status: 400, error: "request body must be a JSON object" };
-  const { action, name, computer, ...rest } = body as Record<string, unknown>;
+  const { action, name, computer: _computer, ...rest } = body as Record<string, unknown>;
   if (!ACTIONS.includes(action as McpAction)) return { status: 400, error: `mcp_server needs action: one of ${ACTIONS.join(", ")}.` };
   if (action === "list") return list(deps);
   if (typeof name !== "string" || !name) return { status: 400, error: `mcp_server ${String(action)} needs name.` };
   const fields = Object.fromEntries(Object.entries(rest).filter(([key]) => !BOT_STRIPPED_KEYS.includes(key)));
   // Security: a pointer in a bot's own text would read a Vault item it was never given; only a redeemed secretRef makes one.
   if (holdsVaultPointer(fields)) return { status: 400, error: `Use a secretRef from request_credential (delivery ref), not a vault: value.` };
-  if (action === "add") return add(deps, name, fields, signal, typeof computer === "string" ? computer : undefined);
+  if (action === "add") return add(deps, name, fields, signal);
 
   const servers = deps.cfg().mcpServers ?? {};
   if (!Object.hasOwn(servers, name)) {
@@ -192,7 +179,7 @@ async function act(deps: Ctx, body: unknown, signal: AbortSignal): Promise<Outco
   if (!deps.fullAccess()) return propose(deps, action as McpCardAction, name, server, fields);
   if (action === "update") return update(deps, name, server, fields, signal);
   if (action === "enable") return enable(deps, name, server, signal);
-  return remove(deps, name, server);
+  return remove(deps, name);
 }
 
 function list(deps: Deps): Outcome {
@@ -207,25 +194,20 @@ function list(deps: Deps): Outcome {
       owner,
       authState: isRemoteMcpServer(server) ? deps.authState(name, server.url) : "none",
       forThisBot: (!deps.sender.mcpServers || deps.sender.mcpServers.includes(name)) && deps.canUse(name),
-      managedBy: deps.managedBy(name, server),
     })];
   });
   say(deps, { action: "list" }, ["server.mcp.listed"]);
   return { status: 200, text: `MCP servers you can see (${rows.length}):\n${JSON.stringify(rows)}` };
 }
 
-async function add(deps: Deps, name: string, fields: Record<string, unknown>, signal: AbortSignal, computer?: string): Promise<Outcome> {
-  const managed = deps.addRefusal?.();
-  if (managed) return { status: 403, error: managed };
+async function add(deps: Deps, name: string, fields: Record<string, unknown>, signal: AbortSignal): Promise<Outcome> {
   if (!deps.teamAdmin()) return { status: 403, error: ASK_ADMIN };
   if (Object.hasOwn(deps.cfg().mcpServers ?? {}, name)) return { status: 409, error: `${name} already exists. Use update, or pick another name.` };
   const redeemed = deps.redeem(trimmedRefs({ name, ...fields }), name);
   if (!redeemed.ok) return { status: 400, error: redeemed.error };
   const added = deps.botAdd(deps.cfg().mcpServers ?? {}, redeemed.value);
   if (!added.ok) return { status: added.status, error: added.error };
-  const placed = deps.place ? await deps.place(added.server, computer) : { ok: true as const, server: added.server };
-  if (!placed.ok) return { status: 409, error: placed.error };
-  const server = placed.server;
+  const server = added.server;
   const saved = deps.config.add(name, server);
   if ("error" in saved) return refused(saved);
   redeemed.commit();
@@ -361,9 +343,7 @@ async function signOut(deps: Deps, name: string, server: StoredMcpServer): Promi
   return { status: 200, text: `Signed out of MCP server ${name}. It stays ${server.enabled ? "on" : "off"}; call mcp_server with action sign_in to sign in again.` };
 }
 
-function remove(deps: Ctx, name: string, server: StoredMcpServer): Outcome {
-  const refusal = deps.policyRefusal(name, server);
-  if (refusal) return { status: 403, error: refusal };
+function remove(deps: Ctx, name: string): Outcome {
   const gone = deps.config.remove(name);
   if ("error" in gone) return refused(gone);
   deps.decide(`Removed MCP server ${name}`, "full-access");
@@ -396,8 +376,6 @@ function propose(deps: Deps, action: McpCardAction, name: string, server: Stored
   if (action === "update") {
     const planned = planUpdate(deps, name, server, fields);
     if ("error" in planned) return planned;
-    const refusal = deps.policyRefusal(name, planned.server);
-    if (refusal) return { status: 403, error: refusal };
     const { lines, keys, clientSecret } = botChangeLines(server, planned.server, fields);
     if (!lines.length && !keys.length && !clientSecret && !planned.dropped.length) return { status: 200, text: `${name} already has these settings, so nothing changed.` };
     const language = deps.language();
@@ -406,8 +384,6 @@ function propose(deps: Deps, action: McpCardAction, name: string, server: Stored
       ...(planned.dropped.length ? [serverLine(language, "server.mcp.card.cleared", { items: planned.dropped.join(", ") })] : [])].join("\n");
     return ask(deps, { action, name, subtitle, targetHash: targetHash(server), fields });
   }
-  const refusal = deps.policyRefusal(name, server);
-  if (refusal) return { status: 403, error: refusal };
   if (action === "remove") {
     const others = deps.usedBy(name);
     const language = deps.language();
@@ -445,7 +421,6 @@ async function probe(deps: Deps, name: string, server: StoredMcpServer, signal: 
   const result = await deps.config.test(name, {
     signal,
     asBot: { id: deps.sender.id, cwd: deps.ownCwd() },
-    lender: deps.lender?.() ?? null,
   });
   if ("error" in result) return { text: `Not tested: ${result.error}`, line: ["server.mcp.testFailed"] };
   const probed = result.body as McpProbeResult;

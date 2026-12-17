@@ -187,20 +187,6 @@ export interface VisibilityGroup {
   crossDepartment?: boolean;
 }
 
-/** What a department's people list gives (department-access.ts): read at check time, never stored on a bot. */
-export interface DepartmentRule {
-  /** Who sees the bot: its own sharing widened by its department's people. */
-  audience(bot: VisibilityBot): BotVisibility;
-  /** What the bot's department gives this address: none, chat, or edit for a Lead. */
-  level(bot: VisibilityBot, email: string | undefined): BotAccessLevel;
-  /** Whether this address is on the department's list. */
-  member(email: string | undefined, section: string | undefined): boolean;
-  /** Whether the bot's department gives it to anyone but whoever looks after it. */
-  shares(bot: VisibilityBot): boolean;
-  /** Whether individual people outside the bot's department were also added to it. */
-  extraPeople?(bot: VisibilityBot): boolean;
-}
-
 export type ThreadOwner = { bot: string; group?: undefined } | { group: string; bot?: undefined };
 
 export class VisibleSet {
@@ -210,7 +196,6 @@ export class VisibleSet {
   private readonly viewer: Viewer;
   private readonly ownerOf: (threadId: string) => ThreadOwner | undefined;
   private readonly audiences: ThreadAudiences | null;
-  private readonly department: DepartmentRule | null;
   private threads: Map<string, ThreadOwner> | null = null;
   private readonly botMemo = new Map<string, boolean>();
 
@@ -220,11 +205,9 @@ export class VisibleSet {
     viewer: Viewer,
     ownerOf?: (threadId: string) => ThreadOwner | undefined,
     audiences?: ThreadAudiences,
-    department?: DepartmentRule,
   ) {
     this.viewer = viewer;
     this.audiences = audiences ?? null;
-    this.department = department ?? null;
     // On a Team Cloud nobody's view is everything, an admin's included: each conversation has its own audience.
     this.everything = this.audiences === null && (viewer.kind === "all" ||
       (!bots.some((bot) => isRestricted(bot.visibility)) && !groups.some((group) => isRestricted(group.audienceFloor))));
@@ -246,19 +229,7 @@ export class VisibleSet {
     if (this.viewer.kind === "all") return "edit";
     const bot = this.audiences ? this.bots.get(id) : undefined;
     if (!bot) return "chat";
-    return higherLevel(memberLevel(bot, this.viewer.email), this.department?.level(bot, this.viewer.email) ?? "none");
-  }
-
-  /** The bot's department has people who see it: its shared chats are read by them. */
-  departmentShared(id: string): boolean {
-    const bot = this.bots.get(id);
-    return Boolean(bot && this.department?.shares(bot));
-  }
-
-  /** Besides its department, individual people outside that department were also added to the bot. */
-  departmentPlusPeople(id: string): boolean {
-    const bot = this.bots.get(id);
-    return Boolean(bot && this.department?.extraPeople?.(bot));
+    return memberLevel(bot, this.viewer.email);
   }
 
   bot(id: string): boolean {
@@ -266,7 +237,7 @@ export class VisibleSet {
     let seen = this.botMemo.get(id);
     if (seen === undefined) {
       const bot = this.bots.get(id);
-      seen = bot && this.someoneElsesOwn(bot) ? false : this.viewer.kind === "all" || Boolean(bot && viewerSees(this.viewer, this.department ? this.department.audience(bot) : bot.visibility));
+      seen = bot && this.someoneElsesOwn(bot) ? false : this.viewer.kind === "all" || Boolean(bot && viewerSees(this.viewer, bot.visibility));
       this.botMemo.set(id, seen);
     }
     return seen;
@@ -288,8 +259,7 @@ export class VisibleSet {
     const memberMatch = group.crossDepartment ? members.some((member) => this.bot(member)) : members.every((member) => this.bot(member));
     // "Everyone" with no bot everyone sees is a room for people alone; any other room without a bot it knows stays hidden.
     if (members.length === 0 ? group.defaultKind !== "team" || group.memberIds.length > 0 : !memberMatch) return false;
-    // A department's own group is its people's: they see every bot in it, whatever the room's older floor says.
-    return viewerSees(this.viewer, group.audienceFloor) || (group.defaultKind === "department" && this.department?.member(this.viewer.email, group.section) === true);
+    return viewerSees(this.viewer, group.audienceFloor);
   }
 
   /** A conversation's unread mark and read line as this viewer read it; the task as it is where everyone reads alike. */
@@ -483,7 +453,7 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
   if (typeof record.id !== "string") return bot;
   const yourAccess = visible.level(record.id);
   const { access: _access, ...rest } = record;
-  const audience = { ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
+  const audience = isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {};
   return (yourAccess === "edit" ? { ...rest, access: accessOf(record), yourAccess, ...audience } : { ...rest, yourAccess, ...audience }) as T;
 }
 

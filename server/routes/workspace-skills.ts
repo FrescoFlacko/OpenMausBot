@@ -6,7 +6,6 @@ import { fetchSkillFromSource } from "../skill-fetch.ts";
 import { SKILL_FOLDER_LIMITS, type SkillFolderFile } from "../skill-folder.ts";
 import { removeSkill, setSkillEnabled } from "../skills.ts";
 import type { Store } from "../store.ts";
-import type { TeamComputerRecord } from "../team-computers.ts";
 import { listSkillDevices } from "../workspace-skills-devices.ts";
 import {
   addLinkedSkillFolder,
@@ -58,22 +57,18 @@ const PLUGIN_CHANGED = "The plugin changed after you reviewed it. Review it agai
 export interface WorkspaceSkillsRouteDeps {
   store: Pick<Store, "bots" | "bot">;
   localAvailable: boolean;
-  cloudHome?: boolean;
   cfg?: AppConfig;
-  teamComputers?: () => readonly TeamComputerRecord[];
   dataDir?: string;
 }
 
 export function createWorkspaceSkillsRoutes(deps: WorkspaceSkillsRouteDeps): RouteHandler {
-  const { store, localAvailable, cloudHome, cfg, teamComputers, dataDir } = deps;
+  const { store, localAvailable, cfg, dataDir } = deps;
 
   return async ({ req, res, url, path, method, json, readBody }) => {
     if (!path.startsWith("/api/workspace-skills")) return PASS;
 
     if (path === "/api/workspace-skills" && method === "GET") {
-      let teamList: readonly TeamComputerRecord[] = [];
-      try { teamList = teamComputers?.() ?? []; } catch {}
-      const devices = listSkillDevices(store.bots, { cfg, localAvailable, cloudHome, teamComputers: teamList });
+      const devices = listSkillDevices(store.bots, { cfg, localAvailable });
       return json(res, 200, listWorkspaceSkillsSnapshot(store.bots, { dataDir, localAvailable, devices }));
     }
 

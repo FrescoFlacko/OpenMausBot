@@ -6,7 +6,6 @@
 import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve as resolvePath, sep } from "node:path";
 
-import { OTHER_COMPUTER, STDERR_TAIL_CHARS, STDOUT_TAIL_CHARS, UNKNOWN_PROCESS } from "../cloud-computer-background.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { unsafeFileNameProblem } from "../skill-folder.ts";
 import { runComputerStep } from "./computer-step.ts";
@@ -16,6 +15,11 @@ import type { ExecResult, JobExecutors, JobFinished, JobStatus, StepExecutors } 
 const FILE_OUTSIDE = "a saved step writes files only inside this conversation's folder";
 const FILE_NAME = "a saved step's file name must be one the folders store as an ordinary file";
 const NO_FOLLOW = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
+const STDOUT_TAIL_CHARS = 4_000;
+const STDERR_TAIL_CHARS = 2_000;
+/** The cloud computer's own words for a process it does not know (its exec_status tool). */
+const OTHER_COMPUTER = "That process_id is not from this cloud computer.";
+const UNKNOWN_PROCESS = "This cloud computer has no background command with that process_id";
 
 function isInside(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);

@@ -28,7 +28,6 @@ import { fitToolList, withoutDanglingReferences } from "../mcp-tool-schema.ts";
 import { listsComputerTool } from "../computer-tool-list.ts";
 import { HOST_COMPUTER_QUICK_MS, HOST_COMPUTER_READY, hostComputerDidNotStart, hostComputerFailure, hostComputerKey, hostComputerNotice, hostComputerStandIn, hostComputerStarted,
   hostComputerStartupMs, startHostComputer, watchHostComputerStart, type HostComputerStart } from "./chat-host-computer.ts";
-import { withHostFiles } from "../local-computer.ts";
 import { planToolMenu } from "../mcp-tool-menu.ts";
 import { skippedServerNotice } from "./chat-mcp-notices.ts";
 import type { ToolSchemaProfile } from "../tool-schema-profile.ts";
@@ -928,9 +927,4 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       return "answer" in call ? answer(call.answer) : run(catalog.get(call.name)!, call.arguments, callSignal);
     },
   };
-}
-
-/** A chat runtime has no file tools of its own, so on this desktop's own computer its bridge answers them (host-file-tools.ts). */
-export function withHostFileTools(integrations: SendTurnInput["integrations"]): SendTurnInput["integrations"] {
-  return integrations?.localComputer ? { ...integrations, localComputer: withHostFiles(integrations.localComputer) } : integrations;
 }

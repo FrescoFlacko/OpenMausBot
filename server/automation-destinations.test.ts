@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createAutomationDestinations, type AutomationDestinationDeps } from "./automation-destinations.ts";
-import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
+
 import type { Routine } from "./routines.ts";
 
 function world(writer: string, cloud = true, earlier: ReturnType<AutomationDestinationDeps["runs"]> = []) {
@@ -48,12 +48,6 @@ describe("personal routine report destinations", () => {
 describe("where an automation reports on a Cloud", () => {
   it("keeps the chat a person's routine chose", () => {
     expect(world("p_someone").destinations.routine(routine, false)).toEqual({ threadId: "person-chat" });
-  });
-
-  it("gives a routine outside work wrote a chat of its own, whatever chat it names", () => {
-    const w = world(CLOUD_OUTSIDE_KEY);
-    expect(w.destinations.routine(routine, false)).toEqual({ threadId: "made-1" });
-    expect(w.opened).toEqual([["made-1", CLOUD_OUTSIDE_KEY]]);
   });
 
   it("gives an event a chat of its own", () => {

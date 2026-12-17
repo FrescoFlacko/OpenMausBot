@@ -1,7 +1,6 @@
 // Auto-managed default groups (per-department and all-team/cross-department) plus cross-department sync room helper.
 import { canCoordinateAcrossDepartments, departmentSectionKey } from "../shared/departments.ts";
-import { narrowestAudience, sameAudience } from "./bot-visibility.ts";
-import { audienceOf } from "./department-access.ts";
+import { narrowestAudience, sameAudience, storedVisibility } from "./bot-visibility.ts";
 import { readDepartmentCoordination, writeEveryoneRemoved } from "./section-context.ts";
 import type { BotRecord, GroupRecord, Store } from "./store.ts";
 
@@ -26,16 +25,16 @@ function compatibleMembers(
   if (bots.length === 0) return { memberIds: [], crossDepartment: false };
   const allIds = bots.map((b) => b.id);
   const coordination = readDepartmentCoordination();
-  const hasMixedAudience = bots.some((a) => bots.some((b) => a.id !== b.id && !sameAudience(audienceOf(a), audienceOf(b))));
+  const hasMixedAudience = bots.some((a) => bots.some((b) => a.id !== b.id && !sameAudience(storedVisibility(a.visibility), storedVisibility(b.visibility))));
   if (!roomAudienceConflict(allIds)) {
     const crossDept = hasMixedAudience && bots.some((a) =>
-      bots.some((b) => a.id !== b.id && !sameAudience(audienceOf(a), audienceOf(b)) && canCoordinateAcrossDepartments(a, b, coordination)));
+      bots.some((b) => a.id !== b.id && !sameAudience(storedVisibility(a.visibility), storedVisibility(b.visibility)) && canCoordinateAcrossDepartments(a, b, coordination)));
     return { memberIds: allIds, crossDepartment: crossDept };
   }
   // Fallback when some bots have incompatible audiences: pick the largest same-audience cluster (preferring chiefs/first bot).
   let best: BotRecord[] = [];
   for (const seed of bots) {
-    const cluster = bots.filter((b) => sameAudience(audienceOf(seed), audienceOf(b)));
+    const cluster = bots.filter((b) => sameAudience(storedVisibility(seed.visibility), storedVisibility(b.visibility)));
     if (cluster.length > best.length) best = cluster;
   }
   return { memberIds: best.map((b) => b.id), crossDepartment: false };
@@ -101,7 +100,7 @@ export function ensureDepartmentDefaultGroup(
       bulletin: `Default team group for the ${section} department. Start a new thread for each project, request, or discussion.`,
     },
   );
-  const floor = narrowestAudience(memberBots.map((b) => audienceOf(b)));
+  const floor = narrowestAudience(memberBots.map((b) => storedVisibility(b.visibility)));
   if (floor !== "everyone") deps.store.patchGroup(group.id, { audienceFloor: floor });
   const fresh = deps.store.group(group.id) ?? group;
   deps.afterChange?.(fresh, true);
@@ -111,7 +110,7 @@ export function ensureDepartmentDefaultGroup(
 /** The bots everyone on the team can see, the only ones "Everyone" seats: a room is seen only by people who see every
  * bot in it, so one restricted bot would narrow it. Past 8, each department's Chiefs (else its first two). */
 function teamWideBots(store: Store): BotRecord[] {
-  const open = eligibleTeamBots(store).filter((bot) => audienceOf(bot) === "everyone");
+  const open = eligibleTeamBots(store).filter((bot) => storedVisibility(bot.visibility) === "everyone");
   if (open.length <= 8) return open;
   const bySection = new Map<string, BotRecord[]>();
   for (const bot of open) bySection.set(departmentSectionKey(bot.section), [...(bySection.get(departmentSectionKey(bot.section)) ?? []), bot]);
@@ -124,7 +123,7 @@ function teamWideBots(store: Store): BotRecord[] {
 function narrowedEarlier(store: Store, group: GroupRecord): boolean {
   if (group.audienceFloor !== undefined && group.audienceFloor !== "everyone") return true;
   const bots = group.memberIds.map((id) => store.bot(id)).filter((bot): bot is BotRecord => Boolean(bot));
-  return Boolean(group.crossDepartment) && bots.length > 0 && !bots.some((bot) => audienceOf(bot) === "everyone");
+  return Boolean(group.crossDepartment) && bots.length > 0 && !bots.some((bot) => storedVisibility(bot.visibility) === "everyone");
 }
 
 /** Ensures the Organization's all-team default group ("Everyone") exists and stays everyone's: it seats only bots everyone
@@ -147,7 +146,7 @@ export function ensureTeamDefaultGroup(
   if (existing) {
     const kept = existing.memberIds.filter((id) => {
       const bot = deps.store.bot(id);
-      return Boolean(bot && !bot.hidden && !bot.defaultBot && audienceOf(bot) === "everyone");
+      return Boolean(bot && !bot.hidden && !bot.defaultBot && storedVisibility(bot.visibility) === "everyone");
     });
     const desired = [...new Set([...memberIds, ...kept])];
     const current = existing;
@@ -221,7 +220,7 @@ export function createCrossDepartmentGroup(
   const conflict = deps.roomAudienceConflict(memberIds);
   if (conflict) return { error: conflict, status: 409 };
 
-  const hasMixedAudience = requested.some((a) => requested.some((b) => a.id !== b.id && !sameAudience(audienceOf(a), audienceOf(b))));
+  const hasMixedAudience = requested.some((a) => requested.some((b) => a.id !== b.id && !sameAudience(storedVisibility(a.visibility), storedVisibility(b.visibility))));
   const preferredName = input.name?.trim() || sections.join(" ↔ ");
   const group = deps.store.createGroup(
     uniqueRoomName(deps.store, preferredName),
@@ -236,7 +235,7 @@ export function createCrossDepartmentGroup(
     },
   );
   if (!hasMixedAudience) {
-    const floor = narrowestAudience(requested.map((b) => audienceOf(b)));
+    const floor = narrowestAudience(requested.map((b) => storedVisibility(b.visibility)));
     if (floor !== "everyone") deps.store.patchGroup(group.id, { audienceFloor: floor });
   }
   const fresh = deps.store.group(group.id) ?? group;

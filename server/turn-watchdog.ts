@@ -231,7 +231,6 @@ export class TurnWatchdog {
       if (sleptMs) turn.lastEventAt = Math.min(at, turn.lastEventAt + sleptMs);
       const limit = this.silenceLimit(turn);
       if (limit === null) continue;
-      // server/testing/group-local-vm-hooks.mjs rewrites the silentMs comparison below: keep that name.
       const { ms: silentMs, reason } = limit;
       if (at - turn.lastEventAt >= this.opts.stallMs) this.readCommandCpu(turn);
       if (at - turn.lastEventAt < silentMs) continue;

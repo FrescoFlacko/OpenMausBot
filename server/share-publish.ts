@@ -1,12 +1,10 @@
 // Sends a template folder to the MausBot Admin (openmaus-cloud server/community-submissions.ts), which opens a pull
-// request on the community repository from its own GitHub App: nobody needs a GitHub account. The request is signed the
-// way page publishing signs its token request: a desktop's MausBot sign-in token, or a Cloud home's machine signature
-// over the label `omb-community-v1`.
+// request on the community repository from its own GitHub App: nobody needs a GitHub account. The request carries the
+// desktop's MausBot sign-in token, as page publishing does.
 import { COMMUNITY_REPOSITORY_URL } from "../shared/share-card.ts";
 import { pagesAuthHeaders, type PagesAccess } from "./admin-access.ts";
 
 export const COMMUNITY_SUBMISSIONS_PATH = "/api/cloud/community/submissions";
-export const COMMUNITY_SIGNATURE_LABEL = "omb-community-v1";
 /** The Admin's caps on one folder. */
 export const COMMUNITY_MAX_FILES = 200, COMMUNITY_MAX_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_MS = 60_000;
@@ -39,8 +37,8 @@ const said = (body: Record<string, unknown>, fallback: string) =>
   typeof body.message === "string" && body.message.trim() ? body.message.trim().slice(0, 300)
     : typeof body.error === "string" && body.error.trim() ? body.error.trim().slice(0, 300) : fallback;
 
-export function createCommunityPublisher(options: { access: () => PagesAccess | null; notOffered?: () => boolean; selfHosted?: boolean; fetch?: typeof fetch; now?: () => number }) {
-  const http = options.fetch ?? fetch, now = options.now ?? Date.now;
+export function createCommunityPublisher(options: { access: () => PagesAccess | null; notOffered?: () => boolean; selfHosted?: boolean; fetch?: typeof fetch }) {
+  const http = options.fetch ?? fetch;
   /** Why Publish can't be offered here, before trying; null when it can. */
   const availability = (): "sign_in" | "unavailable" | null => {
     if (options.access()) return null;
@@ -59,7 +57,7 @@ export function createCommunityPublisher(options: { access: () => PagesAccess | 
       try {
         response = await http(`${new URL(access.url).origin}${COMMUNITY_SUBMISSIONS_PATH}`, {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS), body,
-          headers: { "content-type": "application/json", accept: "application/json", ...pagesAuthHeaders(access, body, now(), COMMUNITY_SIGNATURE_LABEL) },
+          headers: { "content-type": "application/json", accept: "application/json", ...pagesAuthHeaders(access) },
         });
       } catch {
         return { ok: false, reason: "failed", message: UNAVAILABLE };

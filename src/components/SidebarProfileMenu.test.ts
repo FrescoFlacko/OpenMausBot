@@ -202,21 +202,16 @@ describe("profileMenuItems", () => {
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
     update: null,
     header: { name: "Ada Lovelace", line: "Pro · ada@example.com", avatar: null, onOpen: noop },
-    plan: { key: "plan", label: "Plan & billing", onSelect: noop },
     onSettings: noop, onShortcuts: noop, onAbout: noop, onHelp: noop, onFeedback: noop,
     ...patch,
   });
 
-  it("starts with your account, then Settings and Plan & billing, then Help after a divider", () => {
+  it("starts with your account, then Settings, then Help after a divider", () => {
     const items = build();
-    expect(items.map((item) => item.key)).toEqual(["account", "settings", "plan", "support"]);
+    expect(items.map((item) => item.key)).toEqual(["account", "settings", "support"]);
     expect(items.filter((item) => item.separatorBefore).map((item) => item.key)).toEqual(["settings", "support"]);
     expect(items.find((item) => item.key === "support")!.submenu!.map((item) => item.key)).toEqual(["help", "shortcuts", "feedback", "about"]);
     expect(items[0]).toMatchObject({ label: "Ada Lovelace", subtitle: "Pro · ada@example.com", large: true, chevron: true });
-  });
-
-  it("only offers what this window has: no Plan & billing without a plan", () => {
-    expect(build({ plan: null }).map((item) => item.key)).toEqual(["account", "settings", "support"]);
   });
 
   it("keeps Check for updates in Help in both modes, and raises a ready update to the top", () => {
@@ -246,7 +241,6 @@ describe("Announcements in the profile menu", () => {
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
     update: null,
     header: { name: "Ada", line: "Not signed in", avatar: null, onOpen: noop },
-    plan: { key: "plan", label: "Plan & billing", onSelect: noop },
     onSettings: noop, onShortcuts: noop, onAbout: noop, onHelp: noop, onFeedback: noop,
     ...patch,
   });
@@ -254,13 +248,13 @@ describe("Announcements in the profile menu", () => {
   it("sits first in Help's group, in Simple and in Advanced, red-dotted while one is new, lit while its page is open", () => {
     const open = vi.fn();
     const advanced = build({ announcements: { unread: true, active: false, onSelect: open } });
-    expect(advanced.map((item) => item.key)).toEqual(["account", "settings", "plan", "announcements", "support"]);
+    expect(advanced.map((item) => item.key)).toEqual(["account", "settings", "announcements", "support"]);
     expect(advanced.find((item) => item.key === "announcements")).toMatchObject({ label: "Announcements", attention: true, active: false, separatorBefore: true });
     advanced.find((item) => item.key === "announcements")!.onSelect();
     expect(open).toHaveBeenCalledOnce();
     const simple = build({ simple: { tools: toolMenuItems({ activeView: "announcements", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop }) },
       announcements: { unread: false, active: true, onSelect: noop } });
-    expect(simple.map((item) => item.key)).toEqual(["account", "settings", "automations", "team-map", "plan", "announcements", "support"]);
+    expect(simple.map((item) => item.key)).toEqual(["account", "settings", "automations", "team-map", "announcements", "support"]);
     expect(simple.find((item) => item.key === "announcements")).toMatchObject({ attention: false, active: true, separatorBefore: true });
   });
 
@@ -326,7 +320,6 @@ describe("Simple mode's account menu", () => {
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
     update: { key: "update", label: "Check for updates", onSelect: noop },
     header: { name: "Ada", line: "Not signed in", avatar: null, onOpen: noop },
-    plan: { key: "plan", label: "Plan & billing", onSelect: noop },
     simple: { tools },
     onSettings: noop, onShortcuts: noop, onAbout: noop, onHelp: noop, onFeedback: noop,
     ...patch,
@@ -337,13 +330,12 @@ describe("Simple mode's account menu", () => {
     return all;
   }, []);
 
-  it("is the same menu as Advanced, with Automations and Team map in their own group between Settings and Plan & billing, and Help on its own", () => {
+  it("is the same menu as Advanced, with Automations and Team map in their own group after Settings, and Help on its own", () => {
     const items = build();
     expect(groups(items)).toEqual([
       ["account"],
       ["settings"],
       ["automations", "team-map"],
-      ["plan"],
       ["support"],
     ]);
     expect(items.find((item) => item.key === "support")!.submenu!.map((item) => item.key)).toEqual(["help", "shortcuts", "feedback", "update", "about"]);
@@ -437,7 +429,6 @@ describe("Simple mode's account menu", () => {
       ["account"],
       ["settings"],
       ["automations", "team-map"],
-      ["plan"],
       ["support"],
     ]);
     expect(groups(build({ move, update, updateTop: { label: "Update ready", action: "Restart" } })).slice(0, 2)).toEqual([["cloud-move"], ["update"]]);
@@ -459,8 +450,8 @@ describe("Simple mode's account menu", () => {
 
   it("puts the move's row first in Advanced's account menu too, under its own divider", () => {
     const move = [{ key: "cloud-move", label: "Moving to My Cloud…", title: "Moving your bots to My Cloud… 34 of 120 chats", onSelect: noop }];
-    expect(groups(build({ simple: undefined, move }))).toEqual([["cloud-move"], ["account"], ["settings", "plan"], ["support"]]);
-    expect(groups(build({ simple: undefined }))).toEqual([["account"], ["settings", "plan"], ["support"]]);
+    expect(groups(build({ simple: undefined, move }))).toEqual([["cloud-move"], ["account"], ["settings"], ["support"]]);
+    expect(groups(build({ simple: undefined }))).toEqual([["account"], ["settings"], ["support"]]);
   });
 
   it("draws a person instead of a question mark for someone with no name, at the trigger's own size", () => {

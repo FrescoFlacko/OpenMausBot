@@ -16,7 +16,7 @@ const REFUSAL: Record<string, LocaleKey> = {
   "too-broad": "files.refusal.tooBroad", "app-data": "files.refusal.appData", "already-shared": "files.refusal.alreadyShared",
   "not-a-folder": "files.refusal.notAFolder", private: "files.refusal.private",
 };
-const SETTINGS = { type: "toggleAppSettings", open: true, section: "cloudAccount" } as const;
+const SETTINGS = { type: "toggleAppSettings", open: true } as const;
 type Run = (action: () => Promise<CloudFilesState | void>) => Promise<void>;
 type Ask = { kind: "share"; check: FolderCheck } | { kind: "stop"; folder: SharedFolder } | { kind: "suggest"; checks: FolderCheck[]; chosen: string[] };
 

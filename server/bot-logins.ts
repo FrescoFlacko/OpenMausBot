@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { browserMatesOf, loginPageCheck, loginPlace, loginSite, loginUsableBy, type LoginBots, type LoginPlace } from "../shared/logins.ts";
 import type { LinkedSecret } from "../shared/vault.ts";
 import type { FillCandidate } from "./login-candidate.ts";
-import { receiveLoginHandoff, type ConnectionHandoffAnswer, type ConnectionHandoffWhat, type LoginHandoffResult } from "./login-handoff.ts";
 import type { VaultReader, VaultStore } from "./vault-store.ts";
 import { savedSecretsPrompt } from "./system-prompt.ts";
 import { findLinkedSecret, linkedCandidates, linkedSecretNames, linkedSecrets, linkedSites, readLinkedSecret, type LinkedSecretUse, type VaultProvider } from "./vault-providers.ts";
@@ -73,11 +72,6 @@ export class BotLogins {
    * to, since a sign-in there reaches all of them. */
   cardBots(botId: string): string[] {
     return [botId, ...browserMatesOf(this.bots(), botId)];
-  }
-
-  /** The desktop main process's private ask for one login, for Send to My Cloud, or for a connection a move carries. */
-  receiveHandoff(message: unknown, post: (reply: LoginHandoffResult) => boolean, connections?: (what: ConnectionHandoffWhat) => Promise<ConnectionHandoffAnswer>): boolean {
-    return receiveLoginHandoff(message, this.store, post, connections);
   }
 
   /** Where each login the bot may use fills, with its username. */

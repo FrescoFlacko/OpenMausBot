@@ -1,35 +1,15 @@
 // Who this server publishes pages as: the MausBot account it is signed in to. One mechanism on every surface: ask the
-// Admin for a short-lived upload token, then send the page to the pages Worker with it. Only the credential differs:
-//   a Cloud home signs its request with the bootstrap secret it already shares with the Admin;
-//   a desktop's main process fetches its sign-in's own pages token and hands it over on the private parent port.
-// Neither is ever written to config, sent to a client, or given to an engine. No Cloudflare credential is held here.
-import { createHash, createHmac, randomBytes } from "node:crypto";
-import { cloudSignedTimestamp } from "./cloud-clock.ts";
+// Admin for a short-lived upload token, then send the page to the pages Worker with it. The desktop's main process fetches
+// its sign-in's own pages token and hands it over on the private parent port. It is never written to config, sent to a
+// client, or given to an engine. No Cloudflare credential is held here.
 
-export const PAGES_TOKEN_PATH = "/api/cloud/pages/token";
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-export type PagesAccess =
-  | { kind: "desktop"; url: string; token: string }
-  | { kind: "home"; url: string; machineId: string; secret: string };
-
-/** Must match openmaus-cloud server/cloud-pages.ts `homeSignature`: each Admin route signs over a label of its own
- * (`omb-pages-v1` for page tokens, `omb-community-v1` for community submissions). */
-export function pagesHomeSignature(secret: string, machineId: string, timestamp: string, nonce: string, body: string, label = "omb-pages-v1"): string {
-  const bodyHash = createHash("sha256").update(body).digest("base64url");
-  return createHmac("sha256", secret).update(`${label}\n${machineId}\n${timestamp}\n${nonce}\n${bodyHash}`).digest("base64url");
-}
+export type PagesAccess = { kind: "desktop"; url: string; token: string };
 
 /** The headers that prove a request to an Admin route comes from this account. */
-export function pagesAuthHeaders(access: PagesAccess, body: string, now = Date.now(), label = "omb-pages-v1"): Record<string, string> {
-  if (access.kind === "desktop") return { authorization: `Bearer ${access.token}` };
-  const timestamp = cloudSignedTimestamp(now), nonce = randomBytes(18).toString("base64url");
-  return {
-    "x-omb-cloud-machine": access.machineId,
-    "x-omb-cloud-timestamp": timestamp,
-    "x-omb-cloud-nonce": nonce,
-    "x-omb-cloud-signature": `v1=${pagesHomeSignature(access.secret, access.machineId, timestamp, nonce, body, label)}`,
-  };
+export function pagesAuthHeaders(access: PagesAccess): Record<string, string> {
+  return { authorization: `Bearer ${access.token}` };
 }
 
 let desktopPages: { url: string; token: string } | null = null;
@@ -66,12 +46,11 @@ export function applyIncludedPagesMessage(message: unknown): boolean {
 }
 
 /** True when this desktop is signed in but its Admin offers no pages yet: the bot says so instead of asking to sign in. */
-export function pagesNotOffered(home: unknown): boolean {
-  return !home && !desktopPages && desktopPagesNotOffered;
+export function pagesNotOffered(): boolean {
+  return !desktopPages && desktopPagesNotOffered;
 }
 
-/** A Cloud home's own credential, else a signed-in desktop's; null when this server is signed in to no MausBot account. */
-export function pagesAccess(home: { adminOrigin: string; machineId: string; bootstrapSecret: string } | null): PagesAccess | null {
-  if (home) return { kind: "home", url: `${home.adminOrigin}${PAGES_TOKEN_PATH}`, machineId: home.machineId, secret: home.bootstrapSecret };
+/** A signed-in desktop's credential; null when this server is signed in to no MausBot account. */
+export function pagesAccess(): PagesAccess | null {
   return desktopPages ? { kind: "desktop", ...desktopPages } : null;
 }

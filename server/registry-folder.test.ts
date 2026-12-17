@@ -38,7 +38,6 @@ const RAW_LAYOUT_TEST_ALLOWLIST = new Set([
   "server/registry-store.test.ts",
   "server/registry-threads.test.ts",
   "server/store.test.ts",
-  "server/workspace-backup-team-private.test.ts",
   "server/workspace-backup-thread-rows.test.ts",
   "server/workspace-backup.test.ts",
 ]);

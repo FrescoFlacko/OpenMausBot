@@ -2,8 +2,6 @@ import type { Surface } from "../shared/wire.ts";
 import { canWorkOnCloud, type CloudEngine } from "../shared/cloud-computer.ts";
 import { canUseMcpServer } from "../shared/tool-scope.ts";
 import { placeRowText, type PlaceRow, type PlaceSource } from "../shared/place-view.ts";
-import { PLAIN_WORDS } from "./local-computer-guidance.ts";
-import { theirComputer, type LentPlatform } from "./lent-computers.ts";
 export type { Surface, PlaceSource };
 
 /** The bot's "Works on" setting; undefined = Auto. */
@@ -171,14 +169,17 @@ export function surfaceLabel(surface: Surface): string {
   }
 }
 
+const PLAIN_WORDS =
+  "When you tell the person about any of this, use plain words: say what you could not do and what they can do, and never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers.";
+
 /** This computer is the person's own: web work goes elsewhere first, and their first-use question is the harness's to ask. */
 const WEB_WORK_ORDER = "For web work such as finding, booking or looking something up, use, in this order:";
 const YOUR_COMPUTER_LAST =
   " Use their own browser or screen only when the task needs their own signed-in session and nothing else works. Before your first action on it in a request, OpenMausBot asks them once whether you may, at every approval level except Full access: do not ask in chat yourself, and if they say no, finish another way. " + PLAIN_WORDS;
 const YOUR_COMPUTER_BESIDE_BROWSER =
-  ` This computer is the person's own: their screen, their apps and the browsers they are signed in to. ${WEB_WORK_ORDER} a connected app that does it, your built-in browser, a cloud computer if select_computer offers one.${YOUR_COMPUTER_LAST}`;
+  ` This computer is the person's own: their screen, their apps and the browsers they are signed in to. ${WEB_WORK_ORDER} a connected app that does it, your built-in browser.${YOUR_COMPUTER_LAST}`;
 const YOUR_COMPUTER_ALONE =
-  ` Everything you do on screen happens on this computer, which is the person's own: their screen, their apps and the browsers they are signed in to; there is no built-in browser of yours this turn. ${WEB_WORK_ORDER} a connected app that does it, web search and fetching pages, a cloud computer if select_computer offers one.${YOUR_COMPUTER_LAST} If you need the user to sign in, tell them it is on this computer.`;
+  ` Everything you do on screen happens on this computer, which is the person's own: their screen, their apps and the browsers they are signed in to; there is no built-in browser of yours this turn. ${WEB_WORK_ORDER} a connected app that does it, web search and fetching pages.${YOUR_COMPUTER_LAST} If you need the user to sign in, tell them it is on this computer.`;
 
 /** A connected app does a task more cheaply and surely than any screen, and one that is refused or broken is the person's
  * to fix: worked around on a screen, it stays broken and they never hear why. */
@@ -245,44 +246,12 @@ export function failedOnHostPath(command: unknown, result: { exitCode?: unknown;
   return Number(result.exitCode ?? 0) !== 0 && result.timedOut !== true && namesHostPath(command, platform);
 }
 
-/** On a server where This computer can be picked: a host path (or "my PC", when nothing is lent) is this computer, never the mounted place. */
-function ownFilesSentence(own: { bot: string; botId?: string; platform: NodeJS.Platform; desktopApp?: boolean }, place: Surface | null, canSelect: boolean,
-  lent?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>): string {
+/** On a server where This computer can be picked: a host path (or "my PC") is this computer, never the mounted place. */
+function ownFilesSentence(own: { bot: string; botId?: string; platform: NodeJS.Platform }, place: Surface | null, canSelect: boolean): string {
   const example = HOST_PATHS[own.platform]?.example;
   const unreachable = place ? `, which ${surfaceLabel(place)} cannot reach` : "";
   const switchLine = thisComputerSwitch({ place, bot: own.bot, canSelect, ...(own.botId ? { botId: own.botId } : {}) });
-  // A person who lends this server a computer has their own files there too: "my PC" no longer names this computer. A
-  // server no desktop app runs (a VPS) can never be switched to This computer, so the lent computer is the only way.
-  if (lent?.length) {
-    return ` A file or folder at a path of this computer${example ? ` (a path such as ${example})` : ""} is on this computer${unreachable}. A file or folder on ${theirComputer(lent).theirs} is on that computer: reach it only through shared_computer, as above. When they don't say which computer a file is on, ask in one line.${own.desktopApp === false ? "" : ` ${switchLine}`}`;
-  }
   return ` A file or folder on the person's own computer (${example ? `a path such as ${example}, ` : ""}their Desktop, Documents, Downloads or OneDrive, or "my PC") is on this computer${unreachable}, and it is never one of the shared computers. ${switchLine}`;
-}
-
-/** A Cloud home without the shared-computer tools cannot reach the person's own computer at all. */
-const UNREACHABLE_OWN = "the user's own computer cannot be reached from here";
-
-/** With the shared-computer tools, what the wording above says of every screen holds only for this turn's places. */
-const OWN_COMPUTER_WORDING: ReadonlyArray<readonly [RegExp | string, string]> = [
-  [/ Everything you do on screen happens (on|in) /, " The screen tools mounted this turn work $1 "],
-  ["there is no desktop computer this turn", "no desktop computer is mounted this turn"],
-  ["You cannot open apps, click, or inspect a screen through OpenMausBot.", "No place's tools can open apps, click, or inspect a screen this turn."],
-];
-
-/** A Cloud home has neither this computer nor a Local VM; each pair rewrites one phrase of the wording above. */
-const CLOUD_HOME_WORDING: ReadonlyArray<readonly [string, string]> = [
-  ["this computer is the user's host, Local VM is an isolated desktop, the cloud computer is remote, and the built-in browser is a separate browser",
-    `the cloud computer is remote, the built-in browser is a separate browser, and ${UNREACHABLE_OWN}`],
-  [" or describe a host window as a VM", ""],
-  ["select an available Local VM without asking", "select an available cloud computer without asking"],
-  [" Never silently replace an explicitly requested VM with the host desktop.", ""],
-];
-
-/** On a Cloud home the person's own computer is never one of the places above: shared_computer reaches it, whatever
- * place the conversation has. Saying it can't be reached there turned a bot away from a PC lent with its screen. */
-function ownComputerSentence(lent: ReadonlyArray<{ name: string; platform: LentPlatform | null }>, place: string | null): string {
-  const { theirs } = theirComputer(lent);
-  return ` ${theirs[0]!.toUpperCase()}${theirs.slice(1)} is reached only through shared_computer, never select_computer: when they ask for something on it, check list_shared_computers, then use shared_computer on it (computer_tools, then computer_call, for its apps and screen), whatever this conversation is pinned to. If list_shared_computers says this conversation can't use it, or that it doesn't lend what you need, say so in one sentence${place ? ` and don't do it on ${place} instead unless they ask` : ""}.`;
 }
 
 /** How to choose a computer on a turn that may: the same for every such turn, so it can sit in the cached half of the
@@ -291,30 +260,21 @@ const SELECTION_RULES = " For a screen task, use select_computer with no argumen
 const SELECTION_HERE = " This turn you may choose where to work with select_computer, by your rules for choosing a computer.";
 
 /** The standing half of choosing a computer, for a bot whose turns may choose; SELECTION_HERE says which turns do. */
-export function computerSelectionPrompt(opts: { cloudHome?: boolean } = {}): string {
-  let text = ` Choosing a computer, on a turn that says you may:${SELECTION_RULES}`;
-  if (opts.cloudHome) for (const [desktop, cloudHome] of CLOUD_HOME_WORDING) text = text.replace(desktop, cloudHome);
-  return text;
+export function computerSelectionPrompt(): string {
+  return ` Choosing a computer, on a turn that says you may:${SELECTION_RULES}`;
 }
 
-/** Built from what was actually mounted, never from the setting, so the model is only told about tools it can call.
- * `ownComputer`: on a Cloud home, the person's lent computers (newest first) when this turn has the shared-computer tools.
- * `lentToServer`: the same on any other server, for a person who lends it a computer. */
+/** Built from what was actually mounted, never from the setting, so the model is only told about tools it can call. */
 export function surfacePrompt(
   mounted: MountedSurfaces,
-  opts: { pinned?: Surface | null; note?: string; canSelect?: boolean; selectionRules?: boolean; cloudHome?: boolean; botOpened?: boolean;
-    ownComputer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
-    lentToServer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
-    /** The bot's Works on is Auto: no place of its own was chosen (Off refuses the lent screen, and a chosen place is the person's). */
-    worksOnAuto?: boolean;
-    /** This computer can be picked for this bot here: its name, the platform this server runs on, and whether the desktop
-     * app runs this server (false: a server no app launched, whose This computer no bot can use). */
-    thisComputer?: { bot: string; botId?: string; platform: NodeJS.Platform; desktopApp?: boolean } } = {},
+  opts: { pinned?: Surface | null; note?: string; canSelect?: boolean; selectionRules?: boolean; botOpened?: boolean;
+    /** This computer can be picked for this bot here: its name and the platform this server runs on. */
+    thisComputer?: { bot: string; botId?: string; platform: NodeJS.Platform } } = {},
 ): string {
   const reportBack = opts.botOpened && !opts.canSelect;
   const computer = mounted.computer ? surfaceLabel(mounted.computer) : null;
   let text = "";
-  if (mounted.computer === "local" && !opts.cloudHome) {
+  if (mounted.computer === "local") {
     text = mounted.browser
       ? ` Two surfaces are mounted this turn: the built-in browser (the browser server's browser_navigate, browser_snapshot, browser_click, browser_fill and friends) and this computer (the computer server's tools). Web tasks → the built-in browser. Desktop apps, files and shell → this computer tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — the Browser tab or this computer.${YOUR_COMPUTER_BESIDE_BROWSER}`
       : YOUR_COMPUTER_ALONE;
@@ -343,21 +303,8 @@ export function surfacePrompt(
   if (opts.canSelect && !computer && !mounted.browser) text += " No computer or browser tools are mounted yet; select_computer is the way to connect them before screen work, not a reason to claim you already performed it.";
   if (computer || mounted.browser) text += CONNECTED_APP_FIRST;
   if (computer || mounted.browser) text += " For online research, use the selected OpenMausBot browser when a search service is unavailable. A failed tool proves only that this attempt failed, not that every browser is unavailable. Inspect the current page after navigation; report a sign-in page, redirect or error as such. A completed model turn is not proof that the user's task succeeded.";
-  if (opts.cloudHome) for (const [desktop, cloudHome] of CLOUD_HOME_WORDING) text = text.replace(desktop, cloudHome);
-  if (opts.cloudHome && opts.ownComputer) {
-    // What this turn's places reach, never every screen: their own computer is reachable too, through shared_computer.
-    for (const [nowhere, places] of OWN_COMPUTER_WORDING) text = text.replace(nowhere, places);
-    text = text.replace(UNREACHABLE_OWN, `${theirComputer(opts.ownComputer).theirs} is not one of these places`) + ownComputerSentence(opts.ownComputer, computer);
-  }
-  if (!opts.cloudHome && opts.lentToServer?.length) {
-    for (const [nowhere, places] of OWN_COMPUTER_WORDING) text = text.replace(nowhere, places);
-    text += ownComputerSentence(opts.lentToServer, computer);
-    // With no place chosen, "select_computer is the way to connect them" read as the way to the lent computer too, and a
-    // bot asked for desktop apps selected a Local VM that was never set up.
-    if (opts.worksOnAuto && !computer && !opts.pinned) text += ` No other computer is set for this conversation: for desktop apps, use ${theirComputer(opts.lentToServer).theirs} through shared_computer, and don't select a Local VM or another place for it unless they ask.`;
-  }
-  if (opts.thisComputer && !opts.cloudHome && !reportBack && mounted.computer !== "local") {
-    text += ownFilesSentence(opts.thisComputer, mounted.computer, Boolean(opts.canSelect), opts.lentToServer);
+  if (opts.thisComputer && !reportBack && mounted.computer !== "local") {
+    text += ownFilesSentence(opts.thisComputer, mounted.computer, Boolean(opts.canSelect));
   }
   return text + (opts.note ?? "");
 }

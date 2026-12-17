@@ -6,8 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PlaceBotRow, PlacesTogetherState } from "@/lib/places-together";
 import { resetPlacesTogetherForTest } from "@/lib/places-together";
 import { OtherPlaceLine } from "./OtherPlaceBots";
-import { PlacesTogetherSwitch } from "./PlacesTogetherSwitch";
-import { SettingsLook } from "./SettingsPrimitives";
+
+
 
 let container: HTMLDivElement, root: Root, said: PlacesTogetherState, changed: () => void;
 const row = (home: "computer" | "cloud", id: string, name: string, over: Partial<PlaceBotRow> = {}): PlaceBotRow => ({ home, id, threadId: `t-${id}`, name, color: "blue", ...over });
@@ -114,27 +114,4 @@ it("a line is no search result: hidden while the sidebar is searched", async () 
   said = state({ other: { home: "cloud", state: "signin", bots: [] } });
   await render(createElement(OtherPlaceLine, { key: "line", query: "scout" }));
   expect(q("[data-other-place]")).toBeNull();
-});
-
-it("My Cloud's page's switch: no Early tag, says it is on by default, and is hidden where main does not offer it", async () => {
-  said = state({ here: "cloud", home: "computer", other: { home: "computer", state: "ready", bots: [] } });
-  await render(createElement(SettingsLook.Provider, { key: "switch", value: true }, createElement(PlacesTogetherSwitch)));
-  expect(q("[data-places-together]")!.getAttribute("data-places-together")).toBe("on");
-  expect(q("[data-places-together]")!.textContent).toContain("This computer and My Cloud together");
-  expect(q("[data-places-together]")!.textContent).toContain("On by default.");
-  expect(q("[data-places-together] [data-settings-tag]")).toBeNull();
-  said = state({ here: "cloud", home: "computer", available: false, on: false, other: null });
-  await act(async () => changed());
-  expect(q("[data-places-together]")).toBeNull();
-});
-
-it("My Cloud's page shows the switch only to turn it off: turning it on is this computer's", async () => {
-  said = state({ here: "cloud", on: false, other: null });
-  await render(createElement(SettingsLook.Provider, { key: "switch", value: true }, createElement(PlacesTogetherSwitch)));
-  expect(q("[data-places-together]")).toBeNull();
-  said = state({ here: "cloud", home: "computer", other: { home: "computer", state: "ready", bots: [] } });
-  await act(async () => changed());
-  expect(q("[data-places-together]")!.getAttribute("data-places-together")).toBe("on");
-  await act(async () => q("[data-places-together] [role=switch]")!.click());
-  expect(page.set.mock.calls).toEqual([[false]]);
 });

@@ -202,7 +202,7 @@ describe("who a link is for", () => {
     if (!paired.ok) throw new Error("pairing failed");
     return paired.session;
   };
-  const facts = () => ({ managed: false, shared: false, guests: sessions.hasGuests(), admins: [] });
+  const facts = () => ({ shared: false, admins: [] });
   const asSession = (session: { id: string; scopes: string[] }) => ({ kind: "session" as const, via: "cookie" as const, scopes: session.scopes as never, session: { id: session.id } as never });
   const owns = (session: { id: string; scopes: string[] }) => ownServerOwner(facts(), asSession(session));
 
@@ -214,20 +214,16 @@ describe("who a link is for", () => {
     expect(owns(friend)).toBe(false);
   });
 
-  it("keeps the owner the owner with a friend paired, but takes no moves or lending while a friend can sign in", async () => {
+  it("keeps the owner the owner with a friend paired", async () => {
     const mine = signIn((await make({ address: "http://192.168.1.23:8799", audience: "own" })).body.link);
     expect(mine.scopes).toEqual(["admin", "client"]);
-    const home = createOwnHome({ dataDir: dir, facts });
+    const home = createOwnHome(facts);
     expect(owns(mine)).toBe(true);
-    expect(home.takesMove()).toBe(true);
     const friend = signIn((await make({ address: "http://192.168.1.23:8799", audience: "guest" })).body.link);
     expect(sessions.hasGuests()).toBe(true);
-    expect(home.owner(asSession(mine)), "the owner's own computer still links bots, moves them and reads its places").toBe(true);
+    expect(home.owner(asSession(mine)), "the owner's own computer is still its owner").toBe(true);
     expect(home.ownServer(), "who owns it doesn't change").not.toBeNull();
     expect(home.owner(asSession(friend))).toBe(false);
-    expect(home.takesMove(), "no computer adopts it as a single-owner home, and none is lent to it, while a friend's turns run here").toBe(false);
-    sessions.revoke(friend.id);
-    expect(home.takesMove()).toBe(true);
   });
 
   it("treats a link that doesn't say who it is for as someone else's", async () => {

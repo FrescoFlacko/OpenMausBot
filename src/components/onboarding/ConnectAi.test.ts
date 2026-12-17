@@ -2,12 +2,12 @@
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ManagedDesktopBridge } from "../../../shared/runtime/managed-desktop.d.mts";
+
 import { setLocale } from "@/lib/i18n";
 import type { InstanceInfo } from "@/state/store";
 
 const f = vi.hoisted(() => ({
-  instances: [] as InstanceInfo[], dispatch: vi.fn(), row: null as null | { bridge: unknown; onOpenSettings: () => void },
+  instances: [] as InstanceInfo[], dispatch: vi.fn(),
   check: (): Promise<object> => Promise.resolve({ ok: true }), checks: [] as string[], fail: false, config: {} as Record<string, unknown>, brand: "default", opened: [] as string[],
 }));
 vi.mock("@/state/store", () => ({
@@ -28,7 +28,6 @@ vi.mock("@/components/EngineSetup", async () => {
     h("div", { "data-engine-setup": instance.instanceId, "data-intent": intent, "data-description": description }) };
 });
 // The row has its own tests; here only whether the first screen offers it.
-vi.mock("./beats/OrganisationRow", () => ({ OrganisationRow: (props: NonNullable<typeof f.row>) => { f.row = props; return null; } }));
 const { ConnectAi, ConnectAiDialog } = await import("./ConnectAi");
 const { useWelcomeAi } = await import("./welcome-ai");
 const { useStore } = await import("@/state/store");
@@ -38,7 +37,7 @@ const { track } = await import("@/lib/analytics");
 function FirstScreenAi({ hosted = false }: { hosted?: boolean }) {
   const { state } = useStore();
   const [chosen, setChosen] = useState<string | null>(null);
-  return createElement(ConnectAi, { hosted, tested: useWelcomeAi(state.instances, !hosted, chosen), onChoose: setChosen });
+  return createElement(ConnectAi, { tested: useWelcomeAi(state.instances, !hosted, chosen), onChoose: setChosen });
 }
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,7 +45,6 @@ const engine = (instanceId: string, driverKind: string, displayName: string, rea
   instanceId, driverKind, displayName, install: { docsUrl: "https://example.test" },
   snapshot: { state: ready ? "available" : "unavailable", authenticated: ready }, models: { default: "m", options: [] },
 });
-const bridge = { onState: vi.fn(), state: vi.fn() } as unknown as ManagedDesktopBridge;
 let host: HTMLDivElement, root: Root;
 const text = () => host.textContent ?? "";
 const show = async (extra: { hosted?: boolean } = {}) => {
@@ -64,7 +62,6 @@ beforeEach(() => {
   f.instances = [engine("grokBuild", "grokBuild", "Grok Build", false), engine("claude", "claudeAgent", "Claude", false), engine("codex", "codex", "Codex", false)];
   f.dispatch.mockReset(); f.config = {}; f.brand = "default"; f.opened = [];
   vi.mocked(track).mockClear();
-  f.row = null;
   f.fail = false;
   vi.stubGlobal("ogb", undefined);
   host = document.createElement("div");
@@ -202,21 +199,6 @@ describe("connecting an AI on the first screen", () => {
     f.instances = [{ ...engine("claude", "claudeAgent", "Claude", true), aiTest: "failed" }];
     await show();
     expect(host.querySelector("[data-ai-reason]")?.textContent).toBe("Claude is signed in but didn't answer. Try another way.");
-  });
-
-  it("offers the organization sign-in under Other ways on this computer's own window only", async () => {
-    await show();
-    await otherWays();
-    expect(f.row).toBeNull();
-    vi.stubGlobal("ogb", { organization: bridge });
-    window.ogb = { organization: bridge } as unknown as typeof window.ogb;
-    await show({ hosted: true });
-    expect(f.row).toBeNull();
-    await show();
-    expect(f.row?.bridge).toBe(bridge);
-    f.row!.onOpenSettings();
-    expect(f.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "organization" });
-    delete window.ogb;
   });
 
   it("opens as the Connect an AI dialog, which Escape and a click outside close", async () => {
