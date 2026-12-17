@@ -3,10 +3,10 @@
 // here, or the first one on this computer's own sheet), or connect to another computer of the person's own.
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, CircleAlert, Copy, Laptop, Loader2, Server, UserRound, X } from "lucide-react";
-import type { CloudSwatch } from "../../electron/cloud-list.mjs";
-import type { RailAddChoices, RailPlace } from "../../electron/cloud-rail.mjs";
-import { EXAMPLE_ADDRESS, parseServerInput } from "../../electron/server-address.mjs";
-import { CONNECT_PROBLEM_KEYS, type ServerProbe, type ServerProbeProblem } from "../../electron/server-probe.mjs";
+import type { CloudSwatch } from "../../shared/runtime/cloud-list.d.mts";
+import type { RailAddChoices, RailPlace } from "../../shared/runtime/cloud-rail.d.mts";
+import { EXAMPLE_ADDRESS, parseServerInput } from "../../shared/runtime/server-address.mjs";
+import { CONNECT_PROBLEM_KEYS, type ServerProbe, type ServerProbeProblem } from "../../shared/runtime/server-probe.mjs";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { CLOUD_LIST_NAME_LIMIT, CLOUD_SWATCH_ORDER, SWATCH_COLOR, swatchFill } from "@/lib/cloud-extra";

@@ -1,6 +1,6 @@
 // One bot moved from this computer to a server of the person's own, as this computer's page knows it: the servers main
 // says a bot can move to (and why not, for one that can't take it now), the moves under way, and the words for each.
-// Main runs the move and decides everything (electron/place-move-main.mjs); the page names a bot and a place's key.
+// Main runs the move and decides everything; the page names a bot and a place's key.
 import { useSyncExternalStore } from "react";
 import { t } from "./i18n";
 

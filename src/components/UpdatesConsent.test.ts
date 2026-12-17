@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UpdatesConsentState } from "../../electron/updates-consent.mjs";
+import type { UpdatesConsentState } from "../../shared/runtime/updates-consent.d.mts";
 import { setLocale } from "@/lib/i18n";
 import { UpdatesConsentRow } from "./UpdatesConsent";
 

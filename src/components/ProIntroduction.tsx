@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useStoreDispatch } from "@/state/store-select";
 import { Cloud, Crown } from "lucide-react";
-import type { CloudAccountState } from "../../electron/cloud-account.mjs";
+import type { CloudAccountState } from "../../shared/runtime/cloud-account.d.mts";
 
 import { buyOfferAllowed, cloudPlanLine, cloudPlanView, moneyBackLine, offerTrialDays, usd, type CloudPlanView } from "@/lib/cloud-plan";
 import { useCloudOffer } from "@/lib/use-cloud-offer";

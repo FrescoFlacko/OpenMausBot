@@ -1,7 +1,7 @@
 // cua-driver 0.28.2 refuses browser_prepare's existing_profile strategy in standard mode unless its daemon was launched with
 // --grant existing-profile or an authorization host, and its embedded host (SDK through 0.37.0) takes neither. The refusal
 // names only those two, so a bot relays them to the person, who has no way to act on either.
-import { typeOneCharacterAtATime, typesInOneBurst } from "../electron/paced-typing.mjs";
+import { typeOneCharacterAtATime, typesInOneBurst } from "../shared/runtime/paced-typing.mjs";
 import { describeComputerCall } from "../shared/your-computer.ts";
 import { HOST_FILE_TOOL_NAMES } from "./host-file-tools.ts";
 import type { ChildCalls, ToolCall } from "./mcp-bridge.ts";

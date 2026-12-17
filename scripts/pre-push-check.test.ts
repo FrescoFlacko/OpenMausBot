@@ -13,8 +13,8 @@ const guards = (files: string[]) => checksFor(files).find((check: { name: string
 
 describe("what a push's changed files call for", () => {
   it("lints only the changed code", () => {
-    const [lint] = checksFor(["server/a.ts", "docs/a.md", "src/b.tsx", "electron/c.mjs"]);
-    expect(lint.args).toEqual(["--deny-warnings", "server/a.ts", "src/b.tsx", "electron/c.mjs"]);
+    const [lint] = checksFor(["server/a.ts", "docs/a.md", "src/b.tsx", "shared/c.mjs"]);
+    expect(lint.args).toEqual(["--deny-warnings", "server/a.ts", "src/b.tsx", "shared/c.mjs"]);
   });
 
   it("checks nothing for docs alone", () => {
@@ -28,7 +28,7 @@ describe("what a push's changed files call for", () => {
 
   it("runs a guard only when a source it reads changed", () => {
     expect(guards(["server/index.ts"])).toEqual(["scripts/testing/file-size-ratchet.test.ts", "src/locales/vocabulary.test.ts"]);
-    expect(guards(["scripts/release-ci.mjs"])).toEqual(["scripts/testing/file-size-ratchet.test.ts"]);
+    expect(guards(["scripts/clean.mjs"])).toEqual(["scripts/testing/file-size-ratchet.test.ts"]);
     expect(guards(["src/locales/en.json"])).toEqual(["src/locales/vocabulary.test.ts"]);
     expect(guards(["server/a.test.ts", "server/testing/fake.ts"])).toEqual([]);
   });

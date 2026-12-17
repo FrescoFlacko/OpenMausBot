@@ -1,4 +1,4 @@
-import type { CloudSetupStep } from "../../electron/cloud-home.mjs";
+import type { CloudSetupStep } from "../../shared/runtime/cloud-home.d.mts";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 

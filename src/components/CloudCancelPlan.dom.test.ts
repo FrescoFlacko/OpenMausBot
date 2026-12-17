@@ -3,8 +3,8 @@ import { createElement, type ReactElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CloudAccountBridge, CloudAccountState, CloudPlanBridge, CloudRenewalResult } from "../../electron/cloud-account.mjs";
-import type { CloudRenewal } from "../../electron/cloud-list.mjs";
+import type { CloudAccountBridge, CloudAccountState, CloudPlanBridge, CloudRenewalResult } from "../../shared/runtime/cloud-account.d.mts";
+import type { CloudRenewal } from "../../shared/runtime/cloud-list.d.mts";
 import { setLocale } from "@/lib/i18n";
 
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { host: { platform: "darwin" } }, ready: true }) }));

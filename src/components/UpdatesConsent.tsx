@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Mail } from "lucide-react";
-import type { UpdatesConsentBridge, UpdatesConsentState, UpdatesConsentStatus } from "../../electron/updates-consent.mjs";
+import type { UpdatesConsentBridge, UpdatesConsentState, UpdatesConsentStatus } from "../../shared/runtime/updates-consent.d.mts";
 import { t } from "@/lib/i18n";
 import { Layer } from "./Layer";
 import { productName } from "@/lib/brand";

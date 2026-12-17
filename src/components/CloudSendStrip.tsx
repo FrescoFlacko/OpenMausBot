@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CloudSendNotice, CloudSendPageBridge } from "../../electron/cloud-send.mjs";
+import type { CloudSendNotice, CloudSendPageBridge } from "../../shared/runtime/cloud-send.d.mts";
 import { moveQuietUntil } from "@/lib/cloud-send";
 import { CopyLine, CopyOffer } from "./CopyToMyCloud";
 import { BotMoveLine } from "./MoveToMyCloud";

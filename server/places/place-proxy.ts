@@ -17,7 +17,7 @@
 // A bot on a server of the person's own (`s<8 hex>:<id>`) goes the same way, through the same routes, and one more: a
 // new bot made there (`POST /api/places/<key>/bots`, forwarded as that server's `POST /api/bots` and nothing else),
 // asked for by name at most, so the server makes it with its own defaults and nothing of this computer's goes with it.
-// Security: this server cannot tell whose a server is; the desktop app can (electron/own-places.mjs), and a server's
+// Security: this server cannot tell whose a server is; the desktop app can, and a server's
 // key is forwarded only while main has handed this process a session for it over the private port. Any other key is
 // answered here and never forwarded.
 import { timingSafeEqual } from "node:crypto";

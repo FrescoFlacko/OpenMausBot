@@ -1,6 +1,6 @@
 // The one switch for "Let <server>'s bots use this computer", the same wherever it shows: a server's row in Settings
 // (Your computers), its card on the Devices page, the add form, and that server's own Screen panel. All of them read and
-// change one state, in this app's main process (electron/server-lending.mjs), through this hook.
+// change one state, in this app's main process, through this hook.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";

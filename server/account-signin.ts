@@ -1,7 +1,6 @@
 // Email sign-in through the OpenMausBot control plane: the code exchange is server-side, so a browser only talks to this server, and a server with an empty allow-list
 // does not expose the routes. The result is an ordinary local session.
-import { resolveCompanionControlPlaneURL } from "../electron/companion-account-service.mjs";
-import { ControlPlaneError, createControlPlaneClient, normalizeAccountEmail, type ControlPlaneClient } from "../electron/control-plane-client.mjs";
+import { ControlPlaneError, createControlPlaneClient, normalizeAccountEmail, resolveControlPlaneURL, type ControlPlaneClient } from "../shared/runtime/control-plane-client.mjs";
 import type { Scope } from "./sessions.ts";
 import { userError, type UserError } from "./user-errors.ts";
 
@@ -54,7 +53,7 @@ export function createEmailSignIn(options: {
   let client: ControlPlaneClient | null = options.client ?? null;
   const controlPlane = (): ControlPlaneClient => {
     if (client) return client;
-    const url = resolveCompanionControlPlaneURL({ isPackaged: true, environment: env });
+    const url = resolveControlPlaneURL(env);
     if (!url) throw new Error("OMB_CONTROL_PLANE_URL is set but is not an https address");
     client = createControlPlaneClient({ baseURL: url, fetchImpl: options.fetchImpl });
     return client;

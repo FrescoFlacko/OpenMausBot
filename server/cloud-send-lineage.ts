@@ -1,4 +1,4 @@
-// Where a copied bot came from. A copy of a computer's bots (electron/cloud-copy.mjs) leaves the same bot, under the
+// Where a copied bot came from. A copy of a computer's bots leaves the same bot, under the
 // same id, in two places; this server keeps, for each bot a copy brought or updated, the place it was copied from (its
 // environment id and name) and when, in <data folder>/cloud-copied.json. Only a bot a copy brought is kept: one this
 // server already had under the same id is not that computer's copy. POST /api/cloud-send/copied records it, over

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { parseServerInput } from "../../electron/server-address.mjs";
+import { parseServerInput } from "../../shared/runtime/server-address.mjs";
 import { t } from "@/lib/i18n";
 import { Laptop, Loader2, Unplug } from "lucide-react";
 import { Select } from "./Select";

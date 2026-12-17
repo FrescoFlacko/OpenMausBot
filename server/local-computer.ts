@@ -4,7 +4,6 @@ import { dirname, isAbsolute, join } from "node:path";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 
 export const REQUIRED_LINUX_TOOLS = ["click", "get_window_state", "list_apps", "type_text"];
-// Keep in sync with DRIVER_FILE_IDENTITY_KEYS in electron/cua-linux.cjs: Electron publishes it, the server revalidates it.
 export const DRIVER_FILE_IDENTITY_KEYS = [
   "dev",
   "ino",
@@ -139,7 +138,7 @@ function decodeLegacyDescriptor(
 const CERTIFIED_LINUX_DRIVER = "0.63.3";
 
 /** The certified build from any source; on Omarchy also the package-owned system driver of the same minor line at or
- * above it (electron/cua-linux.cjs `compatibleSystemDriverVersion`). */
+ * above it. */
 function acceptedDriverVersion(version: unknown, source: unknown, hyprland: boolean): boolean {
   if (["bundled", "environment", "user-local", "path"].includes(String(source))) return version === CERTIFIED_LINUX_DRIVER;
   if (source !== "system-package" || !hyprland || typeof version !== "string") return false;

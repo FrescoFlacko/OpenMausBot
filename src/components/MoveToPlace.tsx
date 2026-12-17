@@ -1,7 +1,7 @@
 // One bot moved from this computer to a server of the person's own, in the desktop app only: "Move to {server}" in the
 // bot's menu and under Lives on · Change, the one confirm it opens (built from what main read of both places first),
 // and the row a bot that moved leaves in the sidebar. How the move goes is on the bot's own row (MoveTo.tsx). Main runs
-// the move (electron/place-move-main.mjs).
+// the move.
 import { useState, type ReactNode } from "react";
 import { Server } from "lucide-react";
 import { ipcErrorText } from "@/lib/cloud-send";

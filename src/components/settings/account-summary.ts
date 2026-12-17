@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CloudAccountState, CloudPlanSnapshot } from "../../../electron/cloud-account.mjs";
+import type { CloudAccountState, CloudPlanSnapshot } from "../../../shared/runtime/cloud-account.d.mts";
 import { cloudPlanLabel, cloudPlanView } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
 import { profileForSession, type SessionState } from "@/lib/session";

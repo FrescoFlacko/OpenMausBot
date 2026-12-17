@@ -76,7 +76,7 @@ function FootButtons({ view }: { view: FootView }) {
   );
 }
 
-/** What the foot asks the page beside it to open; main accepts only these (RAIL_ACTIONS, electron/chrome-rail.mjs). */
+/** What the foot asks the page beside it to open; main accepts only these (RAIL_ACTIONS). */
 type RailAction = "team-map" | "plan" | "announcements" | "shortcuts" | "about";
 const railAct = (action: RailAction) => void window.ogb?.rail?.act?.(action)?.catch(() => {});
 

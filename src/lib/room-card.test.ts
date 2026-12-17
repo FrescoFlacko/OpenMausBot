@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { CloudRoom, CloudUsage } from "../../electron/cloud-home.mjs";
+import type { CloudRoom, CloudUsage } from "../../shared/runtime/cloud-home.d.mts";
 import { setLocale } from "@/lib/i18n";
 import { roomCardBusy, roomCardView, roomCauseText } from "@/lib/room-card";
 

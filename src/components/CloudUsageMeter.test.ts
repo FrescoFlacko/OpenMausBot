@@ -1,8 +1,8 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CloudPlanBridge, CloudUpgradePreview } from "../../electron/cloud-account.mjs";
-import type { CloudUsage } from "../../electron/cloud-home.mjs";
+import type { CloudPlanBridge, CloudUpgradePreview } from "../../shared/runtime/cloud-account.d.mts";
+import type { CloudUsage } from "../../shared/runtime/cloud-home.d.mts";
 import { setLocale } from "@/lib/i18n";
 
 // The card and the section are rendered as React renders them; the upgrade hook runs with React's state kept here, so

@@ -1,5 +1,5 @@
 // First-party Android phone MCP server: physical USB devices, plus the one paired wireless phone PH_ANDROID_SERIAL names (no emulators or plain network ADB).
-import { isPhoneTransport } from "../../electron/android-transport.mjs";
+import { isPhoneTransport } from "../../shared/runtime/android-transport.mjs";
 import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { delimiter, join } from "node:path";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ServerStatus } from "../../electron/server-status.mjs";
+import type { ServerStatus } from "../../shared/runtime/server-status.d.mts";
 import { botMoves, homeOf, livingPlaces, MAKES_NEW_BOTS_SINCE, olderThan, unreachable, type LivingPlace } from "./lives-on";
 import type { PlacesTogetherState } from "./places-together";
 import type { SavedServer } from "./saved-servers";

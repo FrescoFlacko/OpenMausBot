@@ -2,8 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { TabsRoom } from "../../electron/chrome-rail.mjs";
-import type { RailPlace, RailState } from "../../electron/cloud-rail.mjs";
+import type { TabsRoom } from "../../shared/runtime/chrome-rail.d.mts";
+import type { RailPlace, RailState } from "../../shared/runtime/cloud-rail.d.mts";
 import { setLocale } from "@/lib/i18n";
 import { refreshPlaces } from "@/lib/places";
 

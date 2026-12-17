@@ -1,7 +1,7 @@
-// This computer and My Cloud together (electron/places-together.mjs), as a page sees it: the other place's bots, listed
+// This computer and My Cloud together, as a page sees it: the other place's bots, listed
 // beside its own. Every row carries its `home`, and ids are unique only within a place, so rows are keyed by home and id.
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { ArrangedBot, BotHome, CommandsBetween, OwnPlace, OwnPlaceRow, OwnPlaceState, PlaceBotRow, PlacesTogetherState } from "../../electron/places-together.mjs";
+import type { ArrangedBot, BotHome, CommandsBetween, OwnPlace, OwnPlaceRow, OwnPlaceState, PlaceBotRow, PlacesTogetherState } from "../../shared/runtime/places-together.d.mts";
 
 export type { ArrangedBot, BotHome, CommandsBetween, OwnPlace, OwnPlaceRow, OwnPlaceState, PlaceBotRow, PlacesTogetherState };
 type PlacesTogetherBridge = NonNullable<NonNullable<Window["ogb"]>["placesTogether"]>;
@@ -85,7 +85,7 @@ export function useTogetherNoticeDue(): boolean | null {
 }
 
 /** The notice of the default was drawn on this computer before and never closed: main still calls it due, and calls the
- * list on with no choice of the person's, which only a drawn notice does (electron/places-together.mjs). */
+ * list on with no choice of the person's, which only a drawn notice does. */
 export function useTogetherNoticeDrawn(): boolean {
   return usePlacesTogetherPart((state) => state?.notice === true && state.on === true);
 }
@@ -159,7 +159,7 @@ export function resetPlacesTogetherForTest(): void {
   listeners.clear();
 }
 
-export type NewBotChoice = import("../../electron/places-together.mjs").NewBotChoice;
+export type NewBotChoice = import("../../shared/runtime/places-together.d.mts").NewBotChoice;
 
 /** What differs about making a bot in the other place, as facts: it sleeps, no AI is ready there, or which AIs are
  * ready on one side only. Nothing when the two sides match or the other place could not be asked. */

@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createMcpSignInKey } from "../electron/mcp-sign-in-key.mjs";
 import { stripWorkspaceCredentialEnv } from "./credential-env.ts";
 import { boxEnvironmentAllows } from "./bot-box/env.ts";
 import { MCP_SIGN_IN_KEY_ENV, sealedFileOf, takeSignInSeal, type SignInSeal } from "./mcp-oauth-sealed.ts";
@@ -316,19 +315,6 @@ describe("sealed MCP sign-ins", () => {
 });
 
 describe("the desktop server's sign-ins, from its environment", () => {
-  it("the key the desktop app makes and hands over seals the store, and the same key opens it after a restart", async () => {
-    let credentials: Record<string, unknown> = {};
-    const desktop = createMcpSignInKey({
-      packaged: true, available: async () => true, unreadable: () => false, read: () => credentials, log: () => {}, env: {},
-      update: async (derive) => { credentials = derive({ ...credentials }); },
-    });
-    await desktop.ensure();
-    new McpOAuthStore(file, takeSignInSeal({ ...desktop.env() })).put("docs", signedIn());
-    noSecretIn(sealedFile);
-    await desktop.ensure();
-    expect(new McpOAuthStore(file, takeSignInSeal({ ...desktop.env() })).get("docs", URL_A)).toEqual(signedIn());
-  });
-
   afterEach(() => {
     delete process.env[MCP_SIGN_IN_KEY_ENV];
     vi.resetModules();

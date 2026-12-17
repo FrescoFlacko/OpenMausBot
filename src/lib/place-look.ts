@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { CloudSwatch } from "../../electron/cloud-list.mjs";
-import type { PlaceColorOutcome, PlaceLook } from "../../electron/place-look.mjs";
+import type { CloudSwatch } from "../../shared/runtime/cloud-list.d.mts";
+import type { PlaceColorOutcome, PlaceLook } from "../../shared/runtime/place-look.d.mts";
 
 let current: PlaceLook | null = null;
 let started = false;

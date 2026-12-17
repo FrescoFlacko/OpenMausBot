@@ -1,8 +1,8 @@
 import { createElement, type EffectCallback, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { CloudSendNotice, CloudSendPageBridge } from "../../electron/cloud-send.mjs";
-import type { OneHomeView } from "../../electron/one-home.mjs";
+import type { CloudSendNotice, CloudSendPageBridge } from "../../shared/runtime/cloud-send.d.mts";
+import type { OneHomeView } from "../../shared/runtime/one-home.d.mts";
 import { setLocale } from "@/lib/i18n";
 const f = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[] }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(),

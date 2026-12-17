@@ -38,7 +38,7 @@ import { browserSignInLines, desktopOwnedRefusal, formatSessions, pairingBlock }
 import { cliCommand, cliPrefix } from "./cli-invocation.ts"; import { defaultDataDir, type DataHomes } from "./data-dir.ts";
 import { checkReach, envPublicUrl, lanProblem, localLinkBase, noRouteLines, publicUrlProblem, reachLines, waitForReach, type Route } from "./cli-reach.ts";
 import { lanUrl } from "./lan-address.ts";
-import { isLoopbackHost } from "../electron/server-address.mjs";
+import { isLoopbackHost } from "../shared/runtime/server-address.mjs";
 import { describeMs, parseDuration, serveReadyTimeoutMs, uiDirectory } from "./headless/args.ts";
 import { signInFromEnv, type AppConfig } from "./config.ts";
 const HERE = dirname(fileURLToPath(import.meta.url));

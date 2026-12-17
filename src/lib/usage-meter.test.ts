@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { CloudUsage, CloudUsageMeter } from "../../electron/cloud-home.mjs";
+import type { CloudUsage, CloudUsageMeter } from "../../shared/runtime/cloud-home.d.mts";
 import { setLocale } from "@/lib/i18n";
 import {
   CARD_METERS, includedUsePercent, meterAmounts, meterBand, meterPercent, NEAR_LIMIT_PERCENT, nextPlan, resetLine, tightMeters, upgradeConfirmBody, upgradeLabel, upgradePath,

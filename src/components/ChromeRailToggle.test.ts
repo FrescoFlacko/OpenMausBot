@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ChromeRailBridge, ChromeRailState } from "../../electron/chrome-rail.mjs";
+import type { ChromeRailBridge, ChromeRailState } from "../../shared/runtime/chrome-rail.d.mts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root | null = null;

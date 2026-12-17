@@ -1,4 +1,4 @@
-// Copy my bots to My Cloud: what main (electron/cloud-copy.mjs) tells this computer's page, and what the page may ask.
+// Copy my bots to My Cloud: what main tells this computer's page, and what the page may ask.
 // Types only, so the page and main share them without the page reaching into main's folder.
 
 /** What a copy did. `wereOn`: the automations that are on here and arrived switched off on My Cloud, by name

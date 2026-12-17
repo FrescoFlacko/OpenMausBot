@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { NewBotChoice, PlacesTogetherState } from "@/lib/places-together";
-import type { ServerStatus } from "../../electron/server-status.mjs";
+import type { ServerStatus } from "../../shared/runtime/server-status.d.mts";
 
 const store = vi.hoisted(() => ({ instances: [] as Array<{ displayName: string; driverKind: string; snapshot: { state: string; freeFallback?: boolean } }>, dispatch: (() => {}) as (action: unknown) => void }));
 vi.mock("@/state/store-select", () => ({ useStoreSelector: (select: (state: unknown) => unknown) => select(store), useStoreDispatch: () => store.dispatch }));

@@ -3,7 +3,7 @@
 // /api/cloud-send route. It names no secret and no path but each bot's working folder, which its own settings show.
 import type { MoveFacts } from "../shared/move-changes.ts";
 import { canUseMcpServer } from "../shared/tool-scope.ts";
-import { PERSONAL_SECRETS } from "../electron/personal-secrets.mjs";
+import { PERSONAL_SECRETS } from "../shared/runtime/personal-secrets.mjs";
 import { addressHere, runsHere } from "./address-here.ts";
 import { isRemoteMcpServer, parseStoredMcpServer } from "./mcp-registry.ts";
 import { mentionedBots, sectionKey, type BotRecord } from "./store.ts";

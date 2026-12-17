@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { CloudCopyState, CloudSendNotice, CloudSendPageBridge } from "../../electron/cloud-send.mjs";
+import type { CloudCopyState, CloudSendNotice, CloudSendPageBridge } from "../../shared/runtime/cloud-send.d.mts";
 import { setLocale } from "@/lib/i18n";
 import { CloudSendStrip } from "./CloudSendStrip";
 import { CloudCopySettings } from "./CopyToMyCloud";

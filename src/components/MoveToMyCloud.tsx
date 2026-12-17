@@ -1,10 +1,10 @@
 // Moving some of this computer's bots to My Cloud, in the desktop app only: the dialog that asks which ones before the first
 // move ("Move everything" as the quick way), a bot's own "Move to My Cloud" in its menu, the line that says how it goes,
-// and the one row the bots that moved leave in the sidebar. Main runs the move (electron/bot-move-main.mjs).
+// and the one row the bots that moved leave in the sidebar. Main runs the move.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRightLeft, Check, Cloud, Loader2, X } from "lucide-react";
-import type { BotMoveState, BotMoveView } from "../../electron/cloud-send.mjs";
+import type { BotMoveState, BotMoveView } from "../../shared/runtime/cloud-send.d.mts";
 import { botMoveLine, filterBots, ipcErrorText, CHOOSER_PAGE, MY_CLOUD_TEAM } from "@/lib/cloud-send";
 import { t } from "@/lib/i18n";
 import { useListedOnMyCloud } from "@/lib/place-rows";

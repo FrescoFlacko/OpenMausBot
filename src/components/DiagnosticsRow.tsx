@@ -6,7 +6,7 @@ import { LearnMore, SettingRow } from "./SettingsPrimitives";
 
 /**
  * Where this app's logs are, and the recent part of them to share with support. Security: the report never holds
- * credential values (electron/diagnostics.mjs redacts every line); opening the folder only shows main's own logs folder.
+ * credential values; opening the folder only shows main's own logs folder.
  */
 export function DiagnosticsRow({ simple = false }: { simple?: boolean }) {
   const [exporting, setExporting] = useState(false);

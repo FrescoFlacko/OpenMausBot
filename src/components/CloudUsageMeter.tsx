@@ -1,8 +1,8 @@
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Gauge, Loader2, X } from "lucide-react";
 
-import type { CloudPlanBridge, CloudPlanSnapshot, CloudUpgradePreview, CloudUpgradeRefusal } from "../../electron/cloud-account.mjs";
-import type { CloudUsage, CloudUsageMeter } from "../../electron/cloud-home.mjs";
+import type { CloudPlanBridge, CloudPlanSnapshot, CloudUpgradePreview, CloudUpgradeRefusal } from "../../shared/runtime/cloud-account.d.mts";
+import type { CloudUsage, CloudUsageMeter } from "../../shared/runtime/cloud-home.d.mts";
 import { cloudPlanChanged, useCloudPlanSnapshot } from "@/lib/cloud-plan-snapshot";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Card, SettingsLook, SIMPLE_CARD } from "./SettingsPrimitives";

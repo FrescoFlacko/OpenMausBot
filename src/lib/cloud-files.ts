@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CloudFilesBridge, CloudFilesState } from "../../electron/cloud-sync.mjs";
+import type { CloudFilesBridge, CloudFilesState } from "../../shared/runtime/cloud-sync.d.mts";
 
 /** Files lives in this computer's own window: a companion connected to another computer has none. */
 export function cloudFilesBridge(): CloudFilesBridge | undefined {

@@ -1,5 +1,5 @@
 // Every place of the person's own in the sidebar: what main lists as `places`
-// (electron/own-places.mjs) as the sidebar draws it. Two or more places: the list is grouped under a small header per
+// as the sidebar draws it. Two or more places: the list is grouped under a small header per
 // place. With `places` absent, or one place, nothing here applies and the sidebar is as it was.
 import { activeLocale, t } from "./i18n";
 import type { OwnPlace, OwnPlaceState, PlacesTogetherState } from "./places-together";
