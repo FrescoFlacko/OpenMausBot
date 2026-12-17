@@ -20,7 +20,7 @@ export interface BoatSignInStatus {
   last?: { outcome: BoatSignInOutcome };
 }
 
-/** The ports the desktop app's own server listens on (electron/desktop-ports.mjs): the only pages sign-in is offered on. */
+/** The ports the desktop app's own server listens on: the only pages sign-in is offered on. */
 export const BOAT_SIGN_IN_PORTS: readonly number[] = [8799, 18799, 28799];
 
 /** Stands for the sign-in wherever a Boat credential is named by its token (`{ box: { token } }`). Not a key shape. */

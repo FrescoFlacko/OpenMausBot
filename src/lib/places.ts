@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import type { CloudSwatch } from "../../electron/cloud-list.mjs";
-import type { RailPlace, RailState } from "../../electron/cloud-rail.mjs";
-import type { PlaceColorOutcome } from "../../electron/place-look.mjs";
-import type { CloudRemoveOutcome } from "../../electron/cloud-account.mjs";
+import type { CloudSwatch } from "../../shared/runtime/cloud-list.d.mts";
+import type { RailPlace, RailState } from "../../shared/runtime/cloud-rail.d.mts";
+import type { PlaceColorOutcome } from "../../shared/runtime/place-look.d.mts";
+import type { CloudRemoveOutcome } from "../../shared/runtime/cloud-account.d.mts";
 import { ipcErrorText } from "@/lib/cloud-send";
 import { t } from "@/lib/i18n";
 

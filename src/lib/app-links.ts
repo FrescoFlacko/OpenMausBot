@@ -71,7 +71,7 @@ export async function openExternalLink(url: string): Promise<void> {
     await window.ogb.openExternal(ownerPageId(url) ? await ownerPageOnce(url) : url);
     return;
   }
-  // In a browser nothing checks this for us, so the desktop's rule (electron/app-permissions.mjs externalLinkUrl) applies
+  // In a browser nothing checks this for us, so the desktop's rule applies
   // here too: a web address, an email draft or an Obsidian note, never `javascript:` or `data:`.
   const safe = browserLink(url);
   if (safe) window.open(safe, "_blank", "noopener,noreferrer");

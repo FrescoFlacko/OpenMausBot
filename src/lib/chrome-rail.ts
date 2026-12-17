@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { ChromeRailState, TabsRoom } from "../../electron/chrome-rail.mjs";
+import type { ChromeRailState, TabsRoom } from "../../shared/runtime/chrome-rail.d.mts";
 
 let current: ChromeRailState | null = null;
 let started = false;

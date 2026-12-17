@@ -1,4 +1,4 @@
-/** Point and ask's switch on Settings, as this Mac's app reports it (electron/point-main.mjs). */
+/** Point and ask's switch on Settings, as this Mac's app reports it. */
 export interface PointAndAskState {
   /** False hides the setting: not a Mac, this desktop is a remote client, or this computer's bots moved to My Cloud. */
   available: boolean;
@@ -7,7 +7,7 @@ export interface PointAndAskState {
   accessibility: boolean;
 }
 
-/** One local speech model as Settings lists it (electron/voice-models.mjs). */
+/** One local speech model as Settings lists it. */
 export interface VoiceModelView {
   id: "whisper-base" | "whisper-small" | "whisper-medium" | "whisper-large" | "parakeet-v3";
   engine: "whisper" | "parakeet";
@@ -40,7 +40,7 @@ export interface PointAndAskBridge {
   voice?(action: VoiceAction, id?: string | null): Promise<VoiceState | null>;
 }
 
-/** A capture as the input is told of it (electron/point-main.mjs): its number, the pick a send carries, and its app. */
+/** A capture as the input is told of it: its number, the pick a send carries, and its app. */
 export interface PointCaptureView {
   id: number;
   pick: import("./screen-pick").ScreenPick;
@@ -54,7 +54,7 @@ export type PointPictureView =
   | { id: number; bytes: Uint8Array; width: number; height: number }
   | { id: number; error: "no-access" | "failed"; asked?: boolean };
 
-/** A finished screen recording (electron/point-recording.mjs): the pick a send carries, the frames its steps name, and
+/** A finished screen recording: the pick a send carries, the frames its steps name, and
  * the video to play back here. Its files are already deleted; only these bytes are left. */
 export interface PointRecordingView {
   id: number;
@@ -94,7 +94,7 @@ export type PointMainMessage = Extract<PointCardMessage, { kind: "capture" | "re
  * or a recording as a chip; any other answer, or none in time, sends it to the input. */
 export type PointCapturesBridge = (callback: (message: PointMainMessage) => boolean | Promise<boolean>) => () => void;
 
-/** `window.pointCard`, the input page's own bridge (electron/point-preload.cjs). */
+/** `window.pointCard`, the input page's own bridge. */
 export interface PointCardBridge {
   listen(callback: (message: PointCardMessage) => void): () => void;
   /** Captures still needed by the draft or an unfinished send. Only releases IDs up to the last capture received. */

@@ -34,9 +34,9 @@ function entryPages(): Plugin {
 
 const include = [
   "server/**/*.test.ts",
-  "electron/**/*.test.mjs",
   "src/**/*.test.ts",
   "shared/**/*.test.ts",
+  "shared/**/*.test.mjs",
   "packages/**/*.test.ts",
   "scripts/**/*.test.mjs",
   "scripts/**/*.test.ts",
@@ -74,12 +74,12 @@ export default defineConfig({
     execArgv: ["--no-experimental-webstorage"],
     include,
     // OMB_VITEST_E2E=host (CI's Windows and macOS shards) leaves the e2e files that run on Linux only, and
-    // OMB_VITEST_SKIP the slow e2e files a pull request leaves to main (prDeferredE2e in scripts/ci-scope.mjs).
+    // OMB_VITEST_SKIP the slow e2e files a pull request leaves to main.
     exclude: [...configDefaults.exclude, ...(hostE2eOnly() ? portableE2eFiles(root, include) : []),
       ...(process.env.OMB_VITEST_SKIP ?? "").split(/\s+/).filter(Boolean)],
     setupFiles: ["server/testing/setup.ts", "src/testing/all-locales.ts"],
     // One file at a time by default: the suite spawns fake provider CLIs and real
-    // harness servers, which a laptop feels. CI sets its runner's count (scripts/ci-scope.mjs).
+    // harness servers, which a laptop feels. OMB_VITEST_WORKERS raises it.
     fileParallelism: workers > 1,
     maxWorkers: workers,
     // --shard splits the files by recorded CI seconds, not count
@@ -107,7 +107,7 @@ export default defineConfig({
     // packager output lands inside the repo — its HTML files must never
     // trigger dev full-page reloads
     watch: {
-      ignored: ["**/release/**", "**/build/**", "**/dist/**", "**/electron/resources/**"],
+      ignored: ["**/release/**", "**/build/**", "**/dist/**"],
     },
     // the harness server owns every provider process; the app only ever
     // talks to /api — clients hold no transports

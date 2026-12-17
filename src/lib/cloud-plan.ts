@@ -1,7 +1,7 @@
-import type { CloudAccountState, CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
-import type { CloudSignInBlocked } from "../../electron/cloud-signin.mjs";
-import type { CloudCredit, CloudOffer, CloudOfferPlan, CloudPlanAllowances, CloudSetupStep, CloudTrial, CloudTrialState } from "../../electron/cloud-home.mjs";
-import { CLOUD_TEAM_TIERS, planTeam, teamPlan } from "../../electron/cloud-team-plan.mjs";
+import type { CloudAccountState, CloudPlanSnapshot } from "../../shared/runtime/cloud-account.d.mts";
+import type { CloudSignInBlocked } from "../../shared/runtime/cloud-signin.d.mts";
+import type { CloudCredit, CloudOffer, CloudOfferPlan, CloudPlanAllowances, CloudSetupStep, CloudTrial, CloudTrialState } from "../../shared/runtime/cloud-home.d.mts";
+import { CLOUD_TEAM_TIERS, planTeam, teamPlan } from "../../shared/runtime/cloud-team-plan.mjs";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 

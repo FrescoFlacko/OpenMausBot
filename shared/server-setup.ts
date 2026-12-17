@@ -1,6 +1,6 @@
-// The wire shapes of setting up a server over ssh (electron/server-install.mjs): what main sends Settings → Devices.
+// The wire shapes of setting up a server over ssh: what main sends Settings → Devices.
 
-/** The defaults Advanced mode shows; electron/server-install-plan.mjs uses the same (its test checks). */
+/** The defaults Advanced mode shows. */
 export const SETUP_DEFAULTS = { folder: ".openmausbot-server", port: 8799 } as const;
 
 export type InstallStep = "connect" | "check" | "install" | "start" | "pair";

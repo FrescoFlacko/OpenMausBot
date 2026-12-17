@@ -18,9 +18,6 @@ const LISTED_FROM = 1000;
 const LINES: Record<string, number> = {
   "server/index.ts": 14678,
   "src/state/store.tsx": 3238,
-  "electron/main.mjs": 3005,
-  "electron/preload.cjs": 1006,
-  "electron/home-window.node-test.mjs": 1027,
   "server/store.ts": 2232,
   "src/components/Sidebar.tsx": 1602,
   "server/drivers/claude.ts": 1781,
@@ -44,13 +41,12 @@ const LINES: Record<string, number> = {
   "server/meetings/meetbot.ts": 1047,
   "server/mcp-oauth.ts": 1022,
   "packages/phone-protocol/src/wire.ts": 1002, // The driver wire contract: one shared file keeps every request and reply shape together.
-  "electron/data-dir-lease.node-test.mjs": 846, // the data-folder lease's own tests: many platform cases (Windows probes in data-dir-lease-windows.node-test.mjs)
 };
 
 function sourceFiles(): string[] {
-  const out = execFileSync("git", ["ls-files", "server", "shared", "packages", "src", "scripts", "evals", "electron", "companion"], { cwd: ROOT, encoding: "utf8" });
+  const out = execFileSync("git", ["ls-files", "server", "shared", "packages", "src", "scripts", "evals"], { cwd: ROOT, encoding: "utf8" });
   return out.split("\n").filter((file) => /\.(ts|tsx|mjs|cjs)$/.test(file))
-    .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.startsWith("electron/vendor/"));
+    .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens"));
 }
 
 const count = (file: string) => readFileSync(new URL(file, ROOT), "utf8").split("\n").length - 1;

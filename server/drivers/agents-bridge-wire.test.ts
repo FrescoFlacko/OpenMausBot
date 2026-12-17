@@ -307,7 +307,7 @@ describe("agents proxy with the tool bridge on, from the packaged bundle", () =>
   it("serves the same bridged bytes and answers the bridge's own calls, with no source tree beside it", async () => {
     // The proxy runs as its own process in a packaged build, so the bridge
     // and the ranker it searches with have to be inlined into the one
-    // agents-proxy.js that scripts/bundle-server.mjs's options produce.
+    // agents-proxy.js that a server bundle's esbuild options produce.
     directory = realpathSync(mkdtempSync(join(tmpdir(), "omb-agents-proxy-bridge-bundle-")));
     await build({
       entryPoints: [PROXY_SOURCE],

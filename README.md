@@ -323,7 +323,6 @@ flowchart LR
 | API | `server/index.ts` | Bots, turns, approvals, model catalog, computer lifecycle, connectors, config — HTTP + SSE. |
 | Voice | `server/tts/` | ElevenLabs, Fish Audio, Grok (xAI), built-in Mac voices, or local Chatterbox. Cloud keys stay on the harness; markdown is rewritten into something worth hearing before it is spoken. |
 | App | `src/` | The chat shell. Server-backed store, one reducer, zero client-side transports. |
-| Desktop | `electron/` | macOS, Windows, and Ubuntu shells with an embedded harness and platform capabilities; Apple speech stays macOS-only, Ubuntu Xorg has opt-in local control, and Wayland remains fail-closed. |
 
 ### Orchestrate OpenMausBot over MCP
 
@@ -431,9 +430,6 @@ its trial, and using a cloud computer may incur charges.
 pnpm typecheck     # app + server
 pnpm test          # unit, driver, API, and desktop capability tests
 pnpm build         # typecheck + production build
-pnpm check:electron # syntax-check Electron main/preload files
-pnpm package:win   # Windows installer + zip → release/
-pnpm package:linux # Linux x64 .deb + .rpm + AppImage → release/
 ```
 
 ### Triggers: schedules and webhooks

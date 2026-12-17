@@ -1,21 +1,21 @@
 // Lent folders while the computer that lends them is away (docs/files.md, "Lent folders while the computer is away").
 // The desktop keeps a copy of each lent folder here through Files and says what it lends (`report`); while that computer
 // is away, shared_computer's folder actions are answered from the copy instead of failing. A write to a folder lent with
-// editing waits here (staged) until the desktop is back and applies it there (electron/lent-staged.mjs). Nothing here
+// editing waits here (staged) until the desktop is back and applies it there. Nothing here
 // writes the copy itself: the person's computer stays the authority for its files.
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
-import { validWirePath } from "../electron/cloud-sync-rules.mjs";
+import { validWirePath } from "../shared/runtime/cloud-sync-rules.mjs";
 import { SyncError } from "./cloud-sync.ts";
 import { SyncPathError, insideFolder } from "./cloud-sync-paths.ts";
 import { readFolders } from "./cloud-sync-store.ts";
 import { LENT_PLATFORMS, deviceWord } from "./lent-computers.ts";
 import { lentGit } from "./lent-clone.ts";
 
-/** The same limits as a live read and write (electron/shared-computer-access.mjs). */
+/** The same limits as a live read and write. */
 const READ_LIMIT = 2 * 1024 * 1024;
 const WRITE_LIMIT = 256 * 1024;
 const LIST_LIMIT = 200;

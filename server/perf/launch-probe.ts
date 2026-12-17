@@ -3,7 +3,7 @@
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 
-import { watchLaunchWork } from "../../electron/launch-probes.mjs";
+import { watchLaunchWork } from "../../shared/runtime/launch-probes.mjs";
 
 /** With no launch record written by then, the counting stops anyway. */
 const WATCH_AT_MOST_MS = 120_000;

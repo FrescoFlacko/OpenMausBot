@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { WELCOME_VERSION } from "../electron/onboarding-record.mjs";
+import { WELCOME_VERSION } from "../shared/runtime/onboarding-record.mjs";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 
 const { OMB_UI_CHROMIUM: chromiumPath, OMB_UI_PLAYWRIGHT_CORE: playwrightPath, OMB_UI_DIST: dist, OMB_UI_SHOTS: shots } = process.env;

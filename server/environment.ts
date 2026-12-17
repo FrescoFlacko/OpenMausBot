@@ -91,7 +91,7 @@ export function buildStamp(): string {
   return stamp;
 }
 
-/** The desktop's own version, else the bundle's package.json (scripts/bundle-server.mjs), else the checkout's. */
+/** The desktop's own version, else the bundle's package.json, else the checkout's. */
 export function serverVersion(root = SERVER_ROOT): string {
   const fromEnv = process.env.OMB_APP_VERSION?.trim();
   if (fromEnv) return fromEnv;

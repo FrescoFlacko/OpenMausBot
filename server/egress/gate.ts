@@ -11,7 +11,7 @@ import { lookup } from "node:dns/promises";
 import { connect, createServer, isIP, type BlockList, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
-import type { LinkOpened } from "../../electron/device-link-protocol.mjs";
+import type { LinkOpened } from "../../shared/runtime/device-link-protocol.mjs";
 import { cloudHomeConfigured } from "../cloud-home.ts";
 import { lookupName } from "./names.ts";
 import { addressClass, namesThisMachine, ownAddresses } from "./policy.ts";

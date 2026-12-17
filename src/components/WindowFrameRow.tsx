@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
-import type { WindowFrameState } from "../../electron/desktop-prefs.mjs";
+import type { WindowFrameState } from "../../shared/runtime/desktop-prefs.d.mts";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { SettingRow, Switch } from "./SettingsPrimitives";
 

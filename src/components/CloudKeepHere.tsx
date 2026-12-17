@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CloudSendPageBridge, KeepHereState } from "../../electron/cloud-send.mjs";
+import type { CloudSendPageBridge, KeepHereState } from "../../shared/runtime/cloud-send.d.mts";
 import { ipcErrorText } from "@/lib/cloud-send";
 import { t } from "@/lib/i18n";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";

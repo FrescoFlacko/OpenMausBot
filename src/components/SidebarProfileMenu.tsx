@@ -53,7 +53,7 @@ import { productName } from "../lib/brand";
 import { cloudColor } from "@/lib/cloud-look";
 import { cn } from "@/lib/cn";
 import { includedUsePercent, meterPercent, resetLine } from "@/lib/usage-meter";
-import type { CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
+import type { CloudPlanSnapshot } from "../../shared/runtime/cloud-account.d.mts";
 import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials, profileLabel } from "@/lib/profile-name";
 import type { LocaleKey } from "@/locales";

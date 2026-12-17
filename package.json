@@ -25,7 +25,6 @@
     "lint": "oxlint --deny-warnings .",
     "check:contrast": "node scripts/check-skin-contrast.mjs",
     "check:layers": "node scripts/check-layer-imports.mjs",
-    "dev:doctor": "node scripts/doctor.mjs",
     "i18n:check": "node scripts/generate-locale.mjs --check",
     "dev": "vite",
     "omb": "node --experimental-strip-types server/openmausbot.ts",
@@ -40,8 +39,7 @@
     "test:watch": "vitest",
     "preview": "vite preview",
     "gen:bodies": "node --experimental-strip-types scripts/gen-mascot-bodies.ts",
-    "gen:carved": "node --experimental-strip-types scripts/gen-carved-bodies.ts",
-    "build:server": "tsc -p tsconfig.server.build.json && node scripts/bundle-server.mjs"
+    "gen:carved": "node --experimental-strip-types scripts/gen-carved-bodies.ts"
   },
   "dependencies": {
     "@clack/prompts": "1.7.0",

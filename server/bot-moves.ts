@@ -1,9 +1,9 @@
-// The server's side of moving one of its bots to another home: from My Cloud into one of its person's teams
-// (electron/team-move.mjs runs the move), from this computer to My Cloud (electron/bot-move-main.mjs), or from My Cloud to
-// one of the person's computers. While the bot goes it takes no turns here and its automations are off, and which ones were
-// on is kept, so they come back on if the move stops. Once it lives there the bot stays here archived, as the line that
-// opens it there. Its routines are gone from here when it went into a team; a bot that went to a place of the person's
-// own (My Cloud, or one of their computers) keeps them here switched off, and comes back as it was if My Cloud ends.
+// The server's side of moving one of its bots to another home: from My Cloud into one of its person's teams, from this
+// computer to My Cloud, or from My Cloud to one of the person's computers. While the bot goes it takes no turns here
+// and its automations are off, and which ones were on is kept, so they come back on if the move stops. Once it lives
+// there the bot stays here archived, as the line that opens it there. Its routines are gone from here when it went
+// into a team; a bot that went to a place of the person's own (My Cloud, or one of their computers) keeps them here
+// switched off, and comes back as it was if My Cloud ends.
 //
 // A bot coming back to a place it left is held there too ("returning"): its line stays hidden and takes no turns, but a
 // move compares it, so what it has here is brought up to date rather than made again beside it, and the newer side wins.

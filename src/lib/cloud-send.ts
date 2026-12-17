@@ -1,7 +1,7 @@
-// What either page says about the one-time move to My Cloud (electron/one-home.mjs), and what arrived, in words.
-import type { BotMoveView, CloudSendCounts } from "../../electron/cloud-send.mjs";
-import type { OneHomeCounts, OneHomeNotCarried, OneHomeStayed, OneHomeView } from "../../electron/one-home.mjs";
-import type { TeamMoveRefusal, TeamMoveRefusalCode, TeamMoveView } from "../../electron/team-move.mjs";
+// What either page says about the one-time move to My Cloud, and what arrived, in words.
+import type { BotMoveView, CloudSendCounts } from "../../shared/runtime/cloud-send.d.mts";
+import type { OneHomeCounts, OneHomeNotCarried, OneHomeStayed, OneHomeView } from "../../shared/runtime/one-home.d.mts";
+import type { TeamMoveRefusal, TeamMoveRefusalCode, TeamMoveView } from "../../shared/runtime/team-move.d.mts";
 import type { LocaleKey } from "@/locales";
 import { activeLocale, t, tFromServer } from "@/lib/i18n";
 import { serverErrorText } from "@/lib/server-error";
@@ -163,7 +163,7 @@ function ownMoveLine(move: OneHomeView, place: string, page: "local" | "cloud"):
   return line("sending", chats ? t("cloudSend.move.copyChatsNamed", { place, done: chats.done, total: chats.total }) : t("cloudSend.move.copyNamed", { place }));
 }
 
-/** The "team" a bot that moved from this computer to My Cloud is held for (electron/bot-move-main.mjs). */
+/** The "team" a bot that moved from this computer to My Cloud is held for. */
 export const MY_CLOUD_TEAM = "my-cloud";
 /** How many of the choice the list shows at a time, however many bots there are. */
 export const CHOOSER_PAGE = 200;

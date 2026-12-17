@@ -1,6 +1,6 @@
 // Copy my bots to My Cloud, in the desktop app, on this computer's page only: the offer that asks once ("Not now" is
 // kept for good), the line that says how the copy goes and what is left to do after it, and the button in Settings.
-// Main runs the copy (electron/cloud-copy.mjs); nothing on this computer changes.
+// Main runs the copy; nothing on this computer changes.
 import { useEffect, useState } from "react";
 import { Cloud, Copy, Loader2 } from "lucide-react";
 import type { CloudCopyBridge, CloudCopyPreview, CloudCopyState, CloudCopyView } from "../../shared/cloud-copy";

@@ -1,6 +1,6 @@
 // The Cloud plan as the desktop bridge reports it, kept fresh while the page is in view.
 import { useEffect, useState } from "react";
-import type { CloudPlanBridge, CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
+import type { CloudPlanBridge, CloudPlanSnapshot } from "../../shared/runtime/cloud-account.d.mts";
 
 export const CLOUD_PLAN_REFRESH_MS = 5 * 60_000;
 const PLAN_CHANGED = "omb:cloud-plan-changed";

@@ -1,6 +1,6 @@
 // What changes for the bots a person is about to move from this computer to My Cloud, said before they press Move
 // (src/components/MoveChanges.tsx). This computer's server reads the bots' own setup (server/move-changes.ts), main adds
-// what this computer lends My Cloud now (electron/move-lending.mjs), and this decides which lines apply, in order of what
+// what this computer lends My Cloud now, and this decides which lines apply, in order of what
 // a person misses most: teammates, the working folder, a local model, commands and the tools that need them, skills
 // that read folders never lent.
 
@@ -25,7 +25,7 @@ export interface MoveFacts {
   teammates: string[];
 }
 
-/** What this computer lends My Cloud now (electron/move-lending.mjs). */
+/** What this computer lends My Cloud now. */
 export interface MoveLending {
   /** Lending to My Cloud is paused from the OpenMausBot icon. */
   paused: boolean;

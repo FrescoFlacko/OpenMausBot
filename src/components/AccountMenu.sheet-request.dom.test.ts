@@ -4,7 +4,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { AccountsSheetRequest } from "../../electron/cloud-account.mjs";
+import type { AccountsSheetRequest } from "../../shared/runtime/cloud-account.d.mts";
 import { setLocale } from "@/lib/i18n";
 import { useAccountsSheet } from "./AccountMenu";
 

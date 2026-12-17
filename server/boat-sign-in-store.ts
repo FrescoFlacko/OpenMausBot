@@ -1,6 +1,6 @@
 // Where a "Sign in with Boat" connection is kept: wherever the pasted Boat key is.
 //  - Packaged desktop app: the operating system's encrypted credential document, owned by the app's main process
-//    (electron/boat-sign-in-store.mjs). It arrives in OMB_BOAT_SIGN_IN at start, as the key arrives in BOX_TOKEN, and is
+//   . It arrives in OMB_BOAT_SIGN_IN at start, as the key arrives in BOX_TOKEN, and is
 //    dropped from the environment at once; later reads and writes go over the private parent port and a write counts
 //    only when the main process says it is saved.
 //  - Anywhere else (the app run from source): boat-sign-in.json in the data folder, owner-only like config.json.

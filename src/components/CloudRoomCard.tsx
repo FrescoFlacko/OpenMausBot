@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, Loader2 } from "lucide-react";
 
-import type { CloudPlanBridge, CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
+import type { CloudPlanBridge, CloudPlanSnapshot } from "../../shared/runtime/cloud-account.d.mts";
 import { usageBridge, useUpgrade, NoteLine, type UpgradeUi } from "./CloudUsageMeter";
 import { useCloudPlanSnapshot } from "@/lib/cloud-plan-snapshot";
 import { cloudPlanLabel } from "@/lib/cloud-plan";

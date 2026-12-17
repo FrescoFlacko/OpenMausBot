@@ -17,8 +17,7 @@ it("English copy says Organization and installation, not Organisation or workspa
 
 // Identifiers, IPC channels and error codes keep "workspace", so the guard names retired phrases, not the word.
 const HARDCODED = [
-  "electron/environments.cjs", "electron/computer-sharing.mjs", "electron/shared-computer-access.mjs", "electron/company-backups.mjs",
-  "electron/managed-desktop.mjs", "src/components/DesktopWorkspaceSwitcher.tsx", "src/components/ConnectedWorkspacesSettings.tsx",
+  "src/components/DesktopWorkspaceSwitcher.tsx", "src/components/ConnectedWorkspacesSettings.tsx",
   "src/components/bot-settings/AccessSection.tsx", "src/components/CompanyBackupSettings.tsx", "server/container-computer.ts",
 ];
 const RETIRED = [

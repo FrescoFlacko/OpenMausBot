@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { DesktopNoticesBridge, DesktopNoticesState } from "../../electron/desktop-prefs.mjs";
+import type { DesktopNoticesBridge, DesktopNoticesState } from "../../shared/runtime/desktop-prefs.d.mts";
 
 /** null until main answers; a page main refuses has nothing due. */
 export function useDesktopNotices(desktop: DesktopNoticesBridge | undefined): DesktopNoticesState | null {

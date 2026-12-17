@@ -13,8 +13,8 @@
 // with ⋯ and ＋ at their end and no foot; menus and sheets open under the bar.
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { Check, Cloud, House, Laptop, Loader2, MoreHorizontal, Plus, Search, Server } from "lucide-react";
-import type { CloudSwatch } from "../../electron/cloud-list.mjs";
-import type { PlaceColorOutcome } from "../../electron/place-look.mjs";
+import type { CloudSwatch } from "../../shared/runtime/cloud-list.d.mts";
+import type { PlaceColorOutcome } from "../../shared/runtime/place-look.d.mts";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -140,7 +140,7 @@ export function topWithin(element: HTMLElement, rail: HTMLElement, along = false
   return at;
 }
 
-/** The rail's view's height in the window's points: its page takes this app's zoom back out on its root (electron/preload.cjs). */
+/** The rail's view's height in the window's points: its page takes this app's zoom back out on its root. */
 const viewPoints = () => window.innerHeight / (Number(document.documentElement.style.zoom) || 1);
 
 /** A place's tile: its mark, with a pill on the rail's edge for the place on screen (a short one on hover), and its dots,
@@ -488,7 +488,7 @@ export function PlacesRail({ chrome = false }: { chrome?: boolean }) {
     else setMenu({ place, top: nav ? Math.max(8, Math.min(topWithin(from, nav) - 6, nav.clientHeight - 200)) : 8 });
   };
   // The window's own rail paints nothing behind it: the page beside paints its frame colour there, or its sidebar's while
-  // it draws no frame (electron/preload.cjs), so the rail and that page are one surface whatever look either wears.
+  // it draws no frame, so the rail and that page are one surface whatever look either wears.
   const surface = chrome ? (besideFramed ? "[--rail-surface:var(--color-frame)]" : "[--rail-surface:var(--color-panel)]")
     : framed ? "bg-frame [--rail-surface:var(--color-frame)]" : "bg-panel [--rail-surface:var(--color-panel)]";
   const sheets = <>

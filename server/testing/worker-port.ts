@@ -3,7 +3,7 @@
 // slots each, because a harness also listens one above its own port. Outside a worker a port stays as it was picked.
 const SLOTS = 32;
 
-// On a Boat VM the Linux shards run side by side as lanes of one machine (scripts/ci-linux-lanes.mjs), each with
+// On a Boat VM the Linux shards run side by side as lanes of one machine, each with
 // workers 1..n of its own: OMB_TEST_WORKER_BASE numbers a lane's workers after every lane before it, and the slots
 // widen so that all of them (8 shards of 4, the evals and the packaged server) fit. A lane's command outside a worker
 // (`pnpm eval`) counts as its first worker: a lane runs its commands one after another.

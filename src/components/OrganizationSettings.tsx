@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ManagedDesktopState, ManagedMessageCode } from "../../electron/managed-desktop.mjs";
+import type { ManagedDesktopState, ManagedMessageCode } from "../../shared/runtime/managed-desktop.d.mts";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { Card, LearnMore, SETTINGS_INPUT, SettingRow, SettingsField, SettingsFoldRow, SettingsRows } from "./SettingsPrimitives";

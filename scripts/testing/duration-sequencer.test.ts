@@ -8,10 +8,9 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from "vitest/node";
 import viteConfig from "../../vite.config.ts";
-import { VITEST_SHARDS } from "../ci-scope.mjs";
 import { DurationSequencer, NODE_TESTS_SECONDS, SHARD_WEIGHTS_FILE, loadPlatformShardWeights, loadShardWeights, planShards, weightKey } from "./duration-sequencer.ts";
 import { isPortableE2e } from "./host-e2e.ts";
-import { buildWeights, mergePlatformWeights, parseVitestLog, RUNNER_PLATFORMS } from "./update-shard-weights.mjs";
+import { buildWeights, mergePlatformWeights, parseVitestLog } from "./update-shard-weights.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const WEIGHTS = loadShardWeights(ROOT);
@@ -24,12 +23,6 @@ const keyOf = (spec: TestSpecification) => weightKey(ROOT, spec.moduleId);
 function context(index: number, count: number, log: (line: string) => void = () => {}) {
   return { config: { root: ROOT, shard: { index, count } }, logger: { log } } as unknown as Vitest;
 }
-
-/** Each CI platform's files, weights and shard count, as ci-scope.mjs and ci.yml run them. */
-const CI_PLATFORMS = Object.entries(VITEST_SHARDS).map(([os, count]) => {
-  const platform = RUNNER_PLATFORMS[os as keyof typeof RUNNER_PLATFORMS] as NodeJS.Platform;
-  return { os, platform, count, files: os === "ubuntu-latest" ? FILES : FILES.filter((file) => !isPortableE2e(file)) };
-});
 
 async function split(Sequencer: TestSequencerConstructor, files: readonly string[], count: number) {
   const shards: string[][] = [];
@@ -46,15 +39,6 @@ afterEach(() => {
 describe("vitest shard balance", () => {
   it("is the sequencer the suite runs with", () => {
     expect(viteConfig.test?.sequence?.sequencer ?? BaseSequencer).toBe(DurationSequencer);
-  });
-
-  it.each(CI_PLATFORMS)("gives no $os shard much more recorded time than the others", ({ platform, count, files }) => {
-    const nodeTests = NODE_TESTS_SECONDS[platform];
-    expect(nodeTests, `node:test runs on ${platform} shard 1`).toBeGreaterThan(0);
-    const { loads } = planShards(files, loadShardWeights(ROOT, platform), count, nodeTests);
-    const mean = loads.reduce((sum, load) => sum + load, 0) / loads.length;
-    // equal file counts put three of the four slowest e2e files in one shard: ~1.4x the mean
-    expect(Math.max(...loads) / mean, `recorded seconds per shard: ${loads.join(", ")}`).toBeLessThan(1.05);
   });
 
   it("runs every test file in exactly one shard for one to eight shards", async () => {

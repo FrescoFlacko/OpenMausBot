@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { CloudSwatch } from "../../electron/cloud-list.mjs";
-import type { PlaceColorOutcome } from "../../electron/place-look.mjs";
+import type { CloudSwatch } from "../../shared/runtime/cloud-list.d.mts";
+import type { PlaceColorOutcome } from "../../shared/runtime/place-look.d.mts";
 import { t } from "@/lib/i18n";
 import { choosePlaceColor, usePlaceLook } from "@/lib/place-look";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";

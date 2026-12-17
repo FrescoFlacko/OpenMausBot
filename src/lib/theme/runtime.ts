@@ -7,7 +7,7 @@ import { DEFAULT_SKIN_CHOICE, SKIN_IDS, applySkinChoice, readSkin, resolveSkin, 
 import { accentPalette, canvasPalette, modeOf } from "./palette";
 import { applyThemeCss } from "./theme-css";
 import { serverFetch } from "../relay-server";
-/** The look the window's rail wears (electron/chrome-rail.d.mts `RailLook`), declared here so src keeps its electron imports down. */
+/** The look the window's rail wears. */
 type RailLook = { skin: string; paint: Record<string, string> };
 
 const CACHE_KEY = "omb-theme";
@@ -107,7 +107,7 @@ function paint(): void {
 }
 
 /** Tells the window's rail how this page looks, the skin and what its theme painted, so the rail wears the same look
- * whichever server this page comes from. Main hears only the page beside the rail (electron/chrome-rail.mjs). */
+ * whichever server this page comes from. Main hears only the page beside the rail. */
 function tellLook(root: HTMLElement): void {
   const skin = root.dataset.skin;
   if (!skin) return;

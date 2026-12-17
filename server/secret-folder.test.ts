@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { skipped } from "../electron/cloud-sync-rules.mjs";
+import { skipped } from "../shared/runtime/cloud-sync-rules.mjs";
 import { listBotFiles } from "./cloud-send-files.ts";
 import { listMessageFolder, openMessageFile } from "./message-file.ts";
 import { SECRET_FILE_REFUSAL, SECRET_FOLDER } from "./secret-folder.ts";

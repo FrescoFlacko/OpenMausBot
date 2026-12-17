@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ServerStatus } from "../../electron/server-status.mjs";
+import type { ServerStatus } from "../../shared/runtime/server-status.d.mts";
 import { setLocale } from "@/lib/i18n";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));

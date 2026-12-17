@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { CloudRenewal } from "../../../electron/cloud-list.mjs";
-import type { CloudUsage } from "../../../electron/cloud-home.mjs";
+import type { CloudRenewal } from "../../../shared/runtime/cloud-list.d.mts";
+import type { CloudUsage } from "../../../shared/runtime/cloud-home.d.mts";
 import { activeLocale, t } from "@/lib/i18n";
 import { meterAmounts, meterLabel, meterPercent, resetLine } from "@/lib/usage-meter";
 import { CloudCancelSheet, endedLine, type CloudRenewalActions } from "../CloudCancelPlan";

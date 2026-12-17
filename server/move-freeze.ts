@@ -16,7 +16,7 @@ import type { WebhookManager } from "./webhooks.ts";
 export const MOVED_REFUSAL = "This bot lives on My Cloud now.";
 /** Why a frozen copy refuses, naming the server of the person's own its bots moved to (`place`), else My Cloud. */
 export const movedRefusal = (place: string | null): string => (place ? `This bot lives on ${place} now.` : MOVED_REFUSAL);
-/** The one page a frozen copy serves: the desktop app's screen while My Cloud can't be opened (electron/home-window.mjs). */
+/** The one page a frozen copy serves: the desktop app's screen while My Cloud can't be opened. */
 export const HOME_SCREEN = "/home";
 /** Pages that load beside the app show no workspace, so a frozen copy still serves them. */
 const ENTRY_PATHS = new Set(ENTRY_PAGES.map((name) => `/${name}`));

@@ -16,13 +16,13 @@ import { WindowPlaceTitle } from "./WindowPlaceTitle";
 /** A button in the frame's top bar: small, quiet, the bar's height and no more. */
 export const FRAME_BAR_BUTTON = "flex size-[22px] shrink-0 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
 
-/** The bar's height, which main centres the traffic lights in (electron/window-chrome.mjs): an older app, which has no
+/** The bar's height, which main centres the traffic lights in: an older app, which has no
  * tabs, keeps them where its 28px bar had them. */
 const barHeight = (tabs: boolean) => (tabs ? 40 : 28);
 
 /** The window frame's top bar (windowFramed): the traffic lights sit in it on macOS (main puts them there), the caption
  * buttons on Windows (WindowCaptionButtons, drawn over its right end). After them, the room for the places' tabs, which
- * the window's rail draws there (electron/chrome-rail.mjs) while there are two places or more; the place on screen is
+ * the window's rail draws there while there are two places or more; the place on screen is
  * named in its middle otherwise. On an older app, which has no tabs, the rail's button follows the traffic lights
  * instead, unless `railInSidebar`: Simple's sidebar is on screen with its corner, which holds it. An update while one
  * waits (unless `sidebarUpdate`: Simple's sidebar is on screen and shows it), the Notifications bell (when

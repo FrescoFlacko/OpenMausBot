@@ -5,7 +5,7 @@ import { isIP, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
 
 import { IDLE_HTTP_SERVER } from "./due-timer.ts";
-import { bareAddress, inTailscaleRange, isNodeName, isTailnetName, tailnetHosts, tailnetInterfaceAddresses, tailnetOrigin } from "../electron/tailnet.mjs";
+import { bareAddress, inTailscaleRange, isNodeName, isTailnetName, tailnetHosts, tailnetInterfaceAddresses, tailnetOrigin } from "../shared/runtime/tailnet.mjs";
 
 /** `addresses: "interface"` follows whatever Tailscale's own interface carries. `customDomain` marks a Headscale / custom MagicDNS suffix.
  * A share served on a port other than 443 may also listen on the interface, so `http://<name>:<port>` addresses reach this

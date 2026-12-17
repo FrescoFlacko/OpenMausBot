@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,12 +11,6 @@ describe("local computer proxy runtime path", () => {
   it("resolves an existing TypeScript entry in development", () => {
     expect(SPAWNED_PROXIES.localComputer).toBe(join(SERVER_ROOT, "local-computer-proxy.ts"));
     expect(existsSync(SPAWNED_PROXIES.localComputer)).toBe(true);
-  });
-
-  it("is included in the server bundle entry points", () => {
-    const script = readFileSync(join(SERVER_ROOT, "../scripts/bundle-server.mjs"), "utf8");
-    const entryPoints = script.match(/const ENTRY_POINTS = \[([\s\S]*?)\];/)?.[1];
-    expect(entryPoints).toMatch(/["']local-computer-proxy\.ts["']/);
   });
 
   it("resolves the bundled JavaScript sibling without a source tree", async () => {
@@ -52,9 +46,5 @@ describe("harness MCP proxy runtime path", () => {
   it("ships the one proxy the built-in browser and the cloud computer share", () => {
     expect(SPAWNED_PROXIES.harnessMcp).toBe(join(SERVER_ROOT, "harness-mcp-proxy.ts"));
     expect(existsSync(SPAWNED_PROXIES.harnessMcp)).toBe(true);
-    const script = readFileSync(join(SERVER_ROOT, "../scripts/bundle-server.mjs"), "utf8");
-    const entryPoints = script.match(/const ENTRY_POINTS = \[([\s\S]*?)\];/)?.[1];
-    expect(entryPoints).toMatch(/["']harness-mcp-proxy\.ts["']/);
-    expect(entryPoints).not.toMatch(/["']browser-proxy\.ts["']/);
   });
 });

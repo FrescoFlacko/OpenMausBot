@@ -3,8 +3,8 @@
 // Remove only forgets it here and signs this app out.
 import { useEffect, useState } from "react";
 import { Check, Copy, Laptop, Plus, X } from "lucide-react";
-import { serverTransport } from "../../electron/server-address.mjs";
-import type { ServerInstall, ServerStatus } from "../../electron/server-status.mjs";
+import { serverTransport } from "../../shared/runtime/server-address.mjs";
+import type { ServerInstall, ServerStatus } from "../../shared/runtime/server-status.d.mts";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { byHand } from "@/lib/saved-servers";
 import { t } from "@/lib/i18n";

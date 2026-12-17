@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { CloudAccountState, CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
-import { CHECKOUT_SOURCES } from "../../electron/cloud-account.mjs";
-import type { CloudCredit, CloudOffer, CloudOfferPlan, CloudTeam, CloudTrial } from "../../electron/cloud-home.mjs";
-import { buyOfferAllowed, cardRows, CLOUD_SOURCES, cloudAddView, cloudCreditLine, cloudIntroView, cloudNoticeKind, cloudPlanLine, cloudPlanView, cloudTrialNotice, cloudTrialView,
+import type { CloudAccountState, CloudPlanSnapshot } from "../../shared/runtime/cloud-account.d.mts";
+import type { CloudCredit, CloudOffer, CloudOfferPlan, CloudTeam, CloudTrial } from "../../shared/runtime/cloud-home.d.mts";
+import { buyOfferAllowed, cardRows, cloudAddView, cloudCreditLine, cloudIntroView, cloudNoticeKind, cloudPlanLine, cloudPlanView, cloudTrialNotice, cloudTrialView,
   dueToday, moneyBackLine, moneyBackShort, offerPlan, offerTrialDays, planCardRows, planCards, sameTerms, sharedTrialDays, trialTimeline, usd,
   type CloudSignInPhase } from "./cloud-plan";
 import { setLocale } from "./i18n";
@@ -131,11 +130,6 @@ const SLEEPS: CloudOfferPlan = { tier: "lite", label: "Lite", amount: 900, allow
   computerHours: 30, voiceCharacters: 10_000, sleeps: true, snapshotDays: 7 } };
 
 describe("what is for sale, as the Admin says", () => {
-  it("the sources the app counts are main's own allow-list", () => {
-    expect([...CLOUD_SOURCES]).toEqual([...CHECKOUT_SOURCES]);
-    expect(CLOUD_SOURCES, "the welcome's Cloud beat").toContain("app_onboarding");
-  });
-
   it("one card per plan on sale, in the Admin's order: name, price, promise, its own button and the money in one line; Most popular is the Admin's recommended plan", () => {
     expect(planCards(OFFER).map(({ rows: _rows, ...card }) => card)).toEqual([
       { tier: "starter", name: "Starter", price: "$15", popular: false, current: false, promise: "Your bots keep working with your laptop closed, at the lowest price.",

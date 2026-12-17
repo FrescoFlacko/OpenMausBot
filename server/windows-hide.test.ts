@@ -1,5 +1,5 @@
 // A console-subsystem child spawned without windowsHide opens a visible console window on
-// Windows. Every spawn/exec site in server/ and electron/ must set windowsHide (a no-op elsewhere), spread
+// Windows. Every spawn/exec site in server/ and shared/runtime/ must set windowsHide (a no-op elsewhere), spread
 // OWN_GROUP, or be allowlisted here with the reason it may stay as it is.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, win32 } from "node:path";
@@ -23,7 +23,7 @@ function childProcessFiles(): string[] {
       else if (!isTestFile(entry) && /\.(ts|mts|mjs)$/.test(entry) && readFileSync(path, "utf8").includes("node:child_process")) found.push(path);
     }
   };
-  for (const dir of ["server", "electron"]) visit(join(ROOT, dir));
+  for (const dir of ["server", "shared/runtime"]) visit(join(ROOT, dir));
   return found;
 }
 
@@ -91,9 +91,6 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   // macOS-only.
   { file: "server/engine-standalone.ts", match: 'execFile("/usr/bin/codesign"', why: "macOS code signing" },
   { file: "server/headless/saved-servers.ts", match: 'spawnSync("/usr/bin/security"', why: "macOS keychain" },
-  { file: "electron/shell-path.mjs", match: 'execFile(shell, ["-l", "-i", "-c"', why: "POSIX login-shell PATH probe; commandPath returns env.PATH on win32" },
-  { file: "electron/system-name.mjs", match: "/usr/bin/id", why: "goes through run(), which sets windowsHide" },
-  { file: "electron/system-name.mjs", match: 'exec("getent"', why: "goes through run(), which sets windowsHide" },
 
   // Options come prebuilt, deliberately detached, or through an approved hiding helper.
   { file: "server/drivers/antigravity-runtime.ts", match: 'execFile(executablePath, ["--version"], options', why: "options are built just above with windowsHide" },
@@ -110,7 +107,7 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   { file: "server/memory-store.ts", match: 'stdio: "ignore", windowsHide: false, detached: true', why: "GUI openers must remain visible on Windows" },
 
   // Scanner artifacts.
-  { file: "electron/launch-probes.mjs", match: "STARTERS", why: "instrumentation: matches a child_process name regex, not a spawn call" },
+  { file: "shared/runtime/launch-probes.mjs", match: "STARTERS", why: "instrumentation: matches a child_process name regex, not a spawn call" },
 ];
 
 interface Site { line: number; api: string; text: string }
@@ -203,7 +200,7 @@ describe("windows console hiding", () => {
     expect(repoRelative("C:\\repo\\", "C:\\repo\\server\\testing\\fixture.ts", win32.relative)).toBe("server/testing/fixture.ts");
   });
 
-  it("every child_process spawn in server/ and electron/ hides its console on Windows or is allowlisted", () => {
+  it("every child_process spawn in server/ and shared/runtime/ hides its console on Windows or is allowlisted", () => {
     const unhidden: string[] = [];
     for (const file of childProcessFiles()) {
       const rel = repoRelative(ROOT, file);

@@ -9,9 +9,9 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 
-import { BOT_PARTS, EMPTY, MOVE_BOT_PARTS, itemKey } from "../electron/cloud-send-parts.mjs";
+import { BOT_PARTS, EMPTY, MOVE_BOT_PARTS, itemKey } from "../shared/runtime/cloud-send-parts.mjs";
 import { DEFAULT_BOT_COLOR } from "../shared/default-bot.ts";
-import type { MoveKind } from "../electron/cloud-send-parts.mjs";
+import type { MoveKind } from "../shared/runtime/cloud-send-parts.mjs";
 import { canonicalJson } from "../shared/package-format.ts";
 import { isSkillName } from "../shared/skill-md.ts";
 import { EFFORT_LEVELS, type InstalledPlaybook, type InstalledPackageMetadata } from "../shared/wire.ts";

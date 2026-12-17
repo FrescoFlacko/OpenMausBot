@@ -3,7 +3,6 @@
 // line) that English lacks makes the app keep the English it was sent, silently untranslated; a key main reads that its
 // packs do not keep reads as the key itself in a menu or a dialog. Keys built from a template are not read here.
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,21 +27,13 @@ const SENT = /^(?:serverError|chat\.notice|routines\.server|activity\.tool|activ
 /** A file's name, such as "server.log", is no key. */
 const FILE = /\.(?:json|jsonl|ndjson|log|md|txt)$/;
 
-describe("keys sent to the app or read by main", () => {
+describe("keys sent to the app", () => {
   it("are all in the English catalog", () => {
-    const missing = ["server", "shared", "electron"].flatMap(sources).flatMap(({ file, code }) =>
+    const missing = ["server", "shared"].flatMap(sources).flatMap(({ file, code }) =>
       [...code.matchAll(/["'`]([a-z][A-Za-z]*(?:\.[A-Za-z0-9]+)+)["'`]/g)]
         .map((match) => match[1]!)
         .filter((key) => SENT.test(key) && !FILE.test(key) && !Object.hasOwn(en, key))
         .map((key) => `${file}: ${key}`));
     expect([...new Set(missing)]).toEqual([]);
-  });
-
-  it("read as words in main's menus and dialogs, never as the key", () => {
-    const { englishText } = createRequire(import.meta.url)("../../electron/native-text.cjs") as { englishText: { t(key: string): string } };
-    const asked = sources("electron").flatMap(({ file, code }) =>
-      [...code.matchAll(/\b(?:t|nativeT)\(\s*["']([a-z][A-Za-z]*(?:\.[A-Za-z0-9]+)+)["']/g)].map((match) => ({ file, key: match[1]! })));
-    expect(asked.length).toBeGreaterThan(100);
-    expect(asked.filter(({ key }) => englishText.t(key) === key).map(({ file, key }) => `${file}: ${key}`)).toEqual([]);
   });
 });

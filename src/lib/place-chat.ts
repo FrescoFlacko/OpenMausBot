@@ -1,7 +1,7 @@
 // A My Cloud bot opened in place: clicking its row in the one list shows its conversation here, in this window, with
 // the sidebar and everything else as they were. This page still talks only to its own server: the bot is this page's
 // as `cloud:<id>` (shared/place-ids.ts), and this computer's server forwards what is asked of it to My Cloud
-// (server/places/place-proxy.ts) with the session main opened there for it (electron/place-chat-main.mjs).
+// (server/places/place-proxy.ts) with the session main opened there for it.
 //
 // A bot on a server of the person's own opens the same way, as `s<8 hex>:<id>`: everything below takes the place's
 // key, and without one means My Cloud. A server never sleeps, so nothing about waking applies to it.

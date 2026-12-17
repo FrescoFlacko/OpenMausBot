@@ -3,8 +3,8 @@
 // on the avatar, and the move's own row at the top of the account menu. In the desktop app only, never in a browser.
 import { useSyncExternalStore } from "react";
 import { CloudAlert, CloudCheck, CloudUpload, Loader2, RefreshCw, Smartphone, X } from "lucide-react";
-import type { CloudSendPageBridge } from "../../electron/cloud-send.mjs";
-import { MOVE_LINE } from "../../electron/cloud-send-parts.mjs";
+import type { CloudSendPageBridge } from "../../shared/runtime/cloud-send.d.mts";
+import { MOVE_LINE } from "../../shared/runtime/cloud-send-parts.mjs";
 import { ipcErrorText, moveLine } from "@/lib/cloud-send";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";

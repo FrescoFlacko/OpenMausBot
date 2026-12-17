@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
-import type { CloudCancelAnswer, CloudCancelSurvey, CloudRenewalResult } from "../../electron/cloud-account.mjs";
-import type { CloudRenewal } from "../../electron/cloud-list.mjs";
+import type { CloudCancelAnswer, CloudCancelSurvey, CloudRenewalResult } from "../../shared/runtime/cloud-account.d.mts";
+import type { CloudRenewal } from "../../shared/runtime/cloud-list.d.mts";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";

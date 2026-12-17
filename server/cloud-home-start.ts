@@ -33,7 +33,7 @@ export function passwdIds(passwd: string, name: string): { uid: number; gid: num
 }
 
 /** An allow-list by name, so a secret the platform adds later never reaches the server. Every setting the image's ENV
- * gives the server belongs here too (docker-image.test.ts checks): one the list drops is lost silently. */
+ * gives the server belongs here too: one the list drops is lost silently. */
 const SERVER_ENV_NAMES = new Set([
   // Antigravity accounts with no runtime of their own run Google's native CLI (server/drivers/antigravity-cli-install.ts):
   // the Admin or a test home sets it, and without the name here a Cloud home could never turn it on.

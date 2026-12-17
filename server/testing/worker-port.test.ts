@@ -19,7 +19,7 @@ describe("a worker's ports", () => {
 
   it("never meet another lane's on a Boat VM, where every shard's workers start at 1", () => {
     const taken = new Map<number, string>();
-    // 8 shards of 4 workers, then the evals' and the packaged server's lanes (scripts/ci-linux-lanes.mjs)
+    // 8 shards of 4 workers, then the evals' and the packaged server's lanes
     const lanes = [...Array.from({ length: 8 }, (_, lane) => ({ base: lane * 4, workers: 4 })), { base: 32, workers: 1 }, { base: 33, workers: 1 }];
     for (const { base, workers } of lanes) {
       for (const worker of [...Array.from({ length: workers }, (_, i) => String(i + 1)), ""]) {

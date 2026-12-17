@@ -382,7 +382,7 @@ describe("agents proxy tools/list from the packaged bundle", () => {
   });
 
   it("serves the same bytes with no source tree beside it", async () => {
-      // Same esbuild options as scripts/bundle-server.mjs: the proxy runs as its own process from one inlined file.
+      // Bundled as a server bundle would: the proxy runs as its own process from one inlined file.
     directory = realpathSync(mkdtempSync(join(tmpdir(), "omb-agents-proxy-bundle-")));
     await build({
       entryPoints: [PROXY_SOURCE],

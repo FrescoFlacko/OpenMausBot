@@ -1,7 +1,7 @@
 // A bot that moved from this computer to a server of the person's own, or to My Cloud, brought back here or carried on to
 // another of those places, in the desktop app only and behind the same switch as moving one there: the moved row's ⋯ menu
 // (and right-click) offers "Move to ›" with this computer and the other places, and the one confirm it opens says what
-// main read first at the place the bot is in. Main runs the move (electron/place-move-main.mjs) and decides where the bot
+// main read first at the place the bot is in. Main runs the move and decides where the bot
 // comes from, by this computer's own line for it.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";

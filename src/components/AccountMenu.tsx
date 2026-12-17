@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, LogOut, Plus, UserRound, X } from "lucide-react";
-import type { AccountsSheetRequest, AccountsView, AccountSwitchResult, RailOpenResult } from "../../electron/cloud-account.mjs";
+import type { AccountsSheetRequest, AccountsView, AccountSwitchResult, RailOpenResult } from "../../shared/runtime/cloud-account.d.mts";
 import { cn } from "@/lib/cn";
 import { blockedProblem, type CloudSignInPhase } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";

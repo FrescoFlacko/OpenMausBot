@@ -1,6 +1,6 @@
 import type { LocaleKey } from "@/locales";
 import { productName } from "./brand";
-import type { ServerStatus } from "../../electron/server-status.mjs";
+import type { ServerStatus } from "../../shared/runtime/server-status.d.mts";
 import { t } from "./i18n";
 import type { RemoteAccessDiagnosis, RemoteAccessStep, RemoteAccessStepResult } from "./remote-access-diagnosis";
 

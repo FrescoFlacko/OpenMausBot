@@ -1,14 +1,14 @@
-import type { CloudOffer, CloudOfferPlan } from "../../electron/cloud-home.mjs";
-import type { CloudSwatch } from "../../electron/cloud-list.mjs";
-import type { AddCloudView } from "../../electron/cloud-rail.mjs";
-import type { CloudColor } from "../../electron/cloud-buy.mjs";
+import type { CloudOffer, CloudOfferPlan } from "../../shared/runtime/cloud-home.d.mts";
+import type { CloudSwatch } from "../../shared/runtime/cloud-list.d.mts";
+import type { AddCloudView } from "../../shared/runtime/cloud-rail.d.mts";
+import type { CloudColor } from "../../shared/runtime/cloud-buy.d.mts";
 import type { LocaleKey } from "@/locales";
 import { cloudColorFill } from "@/lib/cloud-look";
 import { CHECKOUT_WAIT_MS } from "@/lib/cloud-plan";
 
 /** A Cloud's name as the Admin keeps it: up to 40 characters. */
 export const CLOUD_LIST_NAME_LIMIT = 40;
-/** The colour each Admin swatch is drawn in here (electron/cloud-list.mjs CLOUD_SWATCH_COLORS); slate is the plain one. */
+/** The colour each Admin swatch is drawn in here; slate is the plain one. */
 export const SWATCH_COLOR = { blue: "blue", green: "teal", amber: "yellow", rose: "red", violet: "purple", slate: null } as const satisfies Record<CloudSwatch, CloudColor | null>;
 export function swatchFill(swatch: CloudSwatch): string {
   const color = SWATCH_COLOR[swatch];

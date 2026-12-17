@@ -12,14 +12,11 @@
     ".roo/**",
     ".windsurf/**",
     "dist/**",
-    "dist-electron/**",
     "dist-native/**",
     "dist-server/**",
-    "electron/vendor/**",
     "release/**",
     "third_party/**",
-    "packages/phone-protocol/src/open-bot-avatar/**",
-    "electron/resources/**"
+    "packages/phone-protocol/src/open-bot-avatar/**"
   ],
   "overrides": [
     {
