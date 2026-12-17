@@ -8,7 +8,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Action, BotAnnouncement, InstanceInfo, Message } from "@/state/store";
 import type { RuntimeEvent } from "../../shared/runtime-events";
-import { setLocale } from "@/lib/i18n";
 
 const renders = vi.hoisted(() => ({ bubbles: 0, chips: 0 }));
 vi.mock("./ToolActivity", async (importOriginal) => {
@@ -201,22 +200,6 @@ describe("a room on screen", () => {
     await settle();
     expect(document.querySelector('[data-mid^="live:"]')?.textContent).toContain("more4");
     expect(renders.chips).toBe(chips);
-  });
-
-  it("draws every bubble, tool chip and speaker line again in a new language", async () => {
-    const before = renders.bubbles, chips = renders.chips, mark = renderMark();
-    setLocale("de");
-    try {
-      flushSync(() => dispatch({ type: "connected", value: false }));
-      await settle();
-      expect(renders.bubbles - before).toBeGreaterThanOrEqual(120);
-      expect(renders.chips).toBeGreaterThan(chips);
-      expect(renderedSince(mark).filter((entry) => entry.component === "ClusterLabel").length, "speaker lines").toBeGreaterThan(20);
-    } finally {
-      setLocale("en");
-      flushSync(() => dispatch({ type: "connected", value: true }));
-      await settle();
-    }
   });
 
   it("draws every bubble again when a member's name changes, which @-mentions show", async () => {

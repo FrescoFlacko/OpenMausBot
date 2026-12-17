@@ -5,7 +5,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { BoatSignInStatus } from "../../../shared/boat-sign-in";
-import { setLocale } from "@/lib/i18n";
 
 const api = vi.fn(async (path: string, _init?: { method?: string }): Promise<unknown> => (path.endsWith("/start") ? { url: "https://boat.dev/api/box/oauth2/authorize?client_id=x&state=y" } : { ok: true }));
 vi.mock("@/state/api", () => ({ api }));
@@ -20,7 +19,7 @@ let host: HTMLDivElement, root: Root | null = null;
 const NONE: BoatSignInStatus = { available: true, state: "none", keySaved: false };
 const CONNECTED: BoatSignInStatus = { available: true, state: "connected", account: "maya@example.com", missingScopes: [], used: true, keySaved: false };
 
-beforeEach(() => { setLocale("en"); vi.clearAllMocks(); host = document.createElement("div"); document.body.append(host); });
+beforeEach(() => { vi.clearAllMocks(); host = document.createElement("div"); document.body.append(host); });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); });
 
 async function show(status: BoatSignInStatus, more: { fieldShown?: boolean; onConnected?: () => void } = {}) {

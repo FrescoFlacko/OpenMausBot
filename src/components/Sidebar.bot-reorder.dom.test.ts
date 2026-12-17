@@ -21,7 +21,6 @@ vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true }));
 
 const { Sidebar } = await import("./Sidebar");
 const { BotEditorStore, initialState } = await import("@/state/store");
-const { setLocale } = await import("@/lib/i18n");
 const BOT_TYPE = "application/x-openmausbot-sidebar-bot";
 
 const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({
@@ -58,7 +57,6 @@ beforeEach(() => {
   dispatch.mockReset();
   localStorage.clear();
   vi.stubGlobal("fetch", () => new Promise(() => {}));
-  setLocale("en");
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

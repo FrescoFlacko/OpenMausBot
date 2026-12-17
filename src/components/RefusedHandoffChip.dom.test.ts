@@ -2,14 +2,12 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 
 vi.mock("@/state/store-select", () => ({ useStoreSelector: () => undefined }));
 const { RefusedHandoffChip } = await import("./RefusedHandoffChip");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 it("says why a hand-off was refused: shared apart, the department rule, or the team's own rules", async () => {
-  setLocale("en");
   const hint = async (reason?: "department" | "rules") => {
     const host = document.createElement("div"), root = createRoot(host);
     await act(async () => root.render(createElement(RefusedHandoffChip, { message: { handoffRefused: { botId: "f", name: "Finder", ...(reason ? { reason } : {}) } } as never })));

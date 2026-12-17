@@ -5,7 +5,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { introStaged, stageIntro } from "@/lib/default-bot";
-import { setLocale } from "@/lib/i18n";
 import { WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { EMPTY_ONBOARDING, MET_CHIEF_HINT, WELCOME_VERSION } from "@/lib/onboarding";
 import type { InstanceInfo } from "@/state/store";
@@ -49,7 +48,6 @@ const saved = () => f.api.mock.calls.filter(([path, init]) => path === "/api/con
 const completed = () => f.track.mock.calls.filter(([event]) => event === "onboarding_completed").map(([, props]) => props);
 
 beforeEach(() => {
-  setLocale("en");
   localStorage.clear();
   sessionStorage.clear();
   f.dispatch.mockReset();

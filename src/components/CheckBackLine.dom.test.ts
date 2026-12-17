@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { isToolStep } from "@/lib/activity-runs";
 import type { CheckBackLine as Line } from "../../shared/check-back";
 
@@ -11,7 +10,7 @@ vi.mock("@/state/store", () => ({ api: (...args: unknown[]) => api(...args) }));
 const { CheckBackLine, checkBackWhen } = await import("./CheckBackLine");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-beforeEach(() => { setLocale("en"); api.mockClear(); });
+beforeEach(() => { api.mockClear(); });
 afterEach(() => { document.body.innerHTML = ""; });
 
 const NOW = new Date(2026, 10, 19, 14, 0).getTime();

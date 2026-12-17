@@ -10,7 +10,6 @@ import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { closeInbox, markAllInboxRead, readInboxLine, useInboxMarkingAll, useInboxPanel, useInboxView, widenInbox } from "@/state/inbox";
 import { sameJson } from "@/state/same-json";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { useActiveLocale } from "@/lib/use-active-locale";
 import { useTeamPeople } from "@/state/team-people";
 import { buildMyWorkQueue, workQueueDepartments } from "@/lib/team-work-queue";
 import { InboxActive, inboxAttentionEntries, inboxOpenThread, readNewsThreads, unreadConversations } from "./InboxActive";
@@ -38,7 +37,6 @@ const EARLIER_ID = "inbox-earlier";
 export const InboxPanel = memo(function InboxPanel({ overlay = false }: { overlay?: boolean }) {
   const view = useInboxView();
   const dispatch = useStoreDispatch();
-  useActiveLocale();
   const panel = useInboxPanel();
   const markingAll = useInboxMarkingAll();
   const phone = useMediaQuery(PHONE_LAYOUT);

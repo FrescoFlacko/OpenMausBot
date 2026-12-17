@@ -3,7 +3,6 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PHONE_LAYOUT } from "@/lib/use-media-query";
-import { setLocale } from "@/lib/i18n";
 import { BotEditorStore, initialState, type Bot, type Group } from "@/state/store";
 import { Sidebar } from "./Sidebar";
 
@@ -33,7 +32,6 @@ beforeEach(() => {
   localStorage.clear();
   // The recent list is drawn in Advanced mode.
   localStorage.setItem("omb-advanced-mode", "1");
-  setLocale("en");
   dispatch.mockClear();
   onClose.mockClear();
   host = document.createElement("div");

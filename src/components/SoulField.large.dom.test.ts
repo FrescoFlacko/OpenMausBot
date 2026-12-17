@@ -3,7 +3,6 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 
 const fx = vi.hoisted(() => ({ request: vi.fn() }));
@@ -34,7 +33,6 @@ const type = (box: HTMLTextAreaElement, value: string) => flushSync(() => {
 });
 
 beforeEach(() => {
-  setLocale("en");
   fx.request.mockReset();
   fx.request.mockRejectedValue(new Error("offline"));
   host = document.createElement("div");

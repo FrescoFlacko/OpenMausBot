@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { COPY_FEEDBACK_MS } from "@/lib/copy-text";
 import { MESSAGE_ROW, MessageActions, menuViewFloor, type MessageMenuItem } from "./MessageActions";
 
@@ -49,7 +48,6 @@ async function render(forceOpen = false, extra: MessageMenuItem[] = []) {
 }
 
 beforeEach(() => {
-  setLocale("en");
   picked = [];
   host = document.createElement("div");
   document.body.append(host);

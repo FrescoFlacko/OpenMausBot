@@ -11,7 +11,6 @@ type Place = { local: boolean; name: string; origin?: string; color?: string; ho
 const fixture = vi.hoisted(() => ({
   windowChrome: "mac-inset" as "mac-inset" | "win-caption" | "native",
   windowFrame: undefined as boolean | undefined,
-  rail: { available: true, hidden: false } as { available: boolean; hidden: boolean } | null,
   update: null as UpdaterState | null,
   dispatch: vi.fn(),
   config: {} as { team?: { name: string } },
@@ -22,7 +21,7 @@ const fixture = vi.hoisted(() => ({
   tabs: false,
   tabsRoom: vi.fn(),
 }));
-vi.mock("@/lib/chrome-rail", () => ({ useChromeRail: () => fixture.rail, setChromeRailHidden: () => {}, sayFrameDrawn: fixture.frameDrawn,
+vi.mock("@/lib/chrome-rail", () => ({ sayFrameDrawn: fixture.frameDrawn,
   railTabsSupported: () => fixture.tabs, useTabsRoom: (on: boolean) => { fixture.tabsRoom(on); return { current: null }; } }));
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fixture.update }));
 vi.mock("@/lib/place-look", () => ({ usePlaceLook: () => fixture.look }));
@@ -32,7 +31,6 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   useDesktopCapabilities: () => ({ capabilities: { windowChrome: fixture.windowChrome, windowFrame: fixture.windowFrame }, ready: true }),
 }));
 
-import { setLocale } from "@/lib/i18n";
 import { refreshPlaces } from "@/lib/places";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { tilesClearCorner } from "./SidebarTiles";
@@ -45,13 +43,11 @@ import { WindowFrameBar } from "./WindowFrameBar";
 let host: HTMLDivElement, root: Root | null = null;
 let place: Place | null;
 beforeEach(() => {
-  setLocale("en");
   setAdvancedMode(true);
   host = document.createElement("div");
   document.body.append(host);
   fixture.windowChrome = "mac-inset";
   fixture.windowFrame = undefined;
-  fixture.rail = { available: true, hidden: false };
   fixture.update = null;
   fixture.config = {};
   fixture.look = null;
@@ -82,14 +78,7 @@ describe("the window frame's top bar", () => {
     expect(bar()!.hasAttribute("data-window-drag"), "the drag region every header marks (window-drag-regions.test.ts)").toBe(true);
     expect(host.querySelector("[data-frame-bar-start]")!.className).toContain("pl-20");
     const buttons = [...bar()!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"));
-    expect(buttons, "the rail's button, then the app's settings; no update while there is none").toEqual(["Hide your computers", "Settings"]);
-    expect(bar()!.querySelector("[data-rail-toggle]")!.className).toContain("size-[22px]");
-  });
-
-  it("leaves the rail's button to Simple's sidebar while its corner is on screen", async () => {
-    await mount(createElement(WindowFrameBar, { railInSidebar: true }));
-    expect(bar()!.querySelector("[data-rail-toggle]")).toBeNull();
-    expect([...bar()!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Settings"]);
+    expect(buttons, "the app's settings; no update while there is none").toEqual(["Settings"]);
   });
 
   it("spans the window under its rail, so the place it names sits in the window's middle with equal sides", async () => {
@@ -214,7 +203,7 @@ describe("the window frame's top bar", () => {
     expect(bell().className.split(" ")).toEqual(expect.arrayContaining(["size-[22px]", "relative"]));
     expect(bell().getAttribute("aria-pressed")).toBe("false");
     const order = [...bar()!.querySelectorAll("button")].map((button) => button.hasAttribute("data-notification-bell") ? "bell" : button.getAttribute("aria-label"));
-    expect(order, "right before Settings, at the right end").toEqual(["Hide your computers", "bell", "Settings"]);
+    expect(order, "right before Settings, at the right end").toEqual(["bell", "Settings"]);
     await act(async () => bell().click());
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleNotifications" });
     fixture.notificationsOpen = true;
@@ -238,7 +227,7 @@ describe("the window frame's top bar", () => {
     expect(arrow().querySelector("svg")!.getAttribute("class"), "it pulses while it downloads").toContain("animate-pulse");
     expect(host.querySelector("aside")!.innerHTML, "one update button in a framed window").toBe("");
     const order = [...bar()!.querySelectorAll("button")].map((button) => button.hasAttribute("data-update-indicator") ? "update" : button.getAttribute("aria-label"));
-    expect(order, "before Settings, at the right end").toEqual(["Hide your computers", "update", "Settings"]);
+    expect(order, "before Settings, at the right end").toEqual(["update", "Settings"]);
     fixture.update = { status: "downloaded", version: "0.1.136" };
     await act(async () => root!.render(createElement(WindowFrameBar)));
     expect(arrow().getAttribute("aria-label")).toContain("0.1.136");

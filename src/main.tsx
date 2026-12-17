@@ -5,7 +5,6 @@ import {
 } from "./lib/session";
 import { bootstrapBrand, productName } from "./lib/brand";
 import { t } from "./lib/i18n";
-import { loadPageLanguage } from "./lib/language-preference";
 import { applySkinChoice, readSkinChoice } from "./lib/skins";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
 import { applyChatTextSize, readChatTextSize } from "./lib/chat-text-size";
@@ -35,7 +34,6 @@ applySoftwareRendering();
 applyChatWidth(readChatWidth());
 applyChatTextSize(readChatTextSize());
 startTheme();
-const pageLanguage = loadPageLanguage();
 
 // The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session
 // read, instead of after it. A failed fetch renders as a throw, so PageBoundary offers a reload.
@@ -59,7 +57,6 @@ const framed = (page: React.ReactNode): React.ReactNode => <PageFrame>{page}</Pa
 
 async function chooseRoot(): Promise<React.ReactNode> {
   const home = window.ogb?.home;
-  await pageLanguage;
   if (location.pathname === "/home" && home) return framed(<HomeScreen bridge={home} manage={window.ogb?.cloudPlan?.manage} />);
   if (location.pathname === "/pair") {
     const signIn = takeBrowserSignInFromLocation();
@@ -99,6 +96,6 @@ async function chooseRoot(): Promise<React.ReactNode> {
 
 // The window is named before the brand file is asked for: the answer only ever renames it.
 document.title = productName();
-void Promise.all([bootstrapBrand(), chooseRoot(), pageLanguage]).then(([, root]) => {
+void Promise.all([bootstrapBrand(), chooseRoot()]).then(([, root]) => {
   createRoot(document.getElementById("root")!).render(<StrictMode><PageBoundary>{root}</PageBoundary></StrictMode>);
 });

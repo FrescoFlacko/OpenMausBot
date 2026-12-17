@@ -4,7 +4,6 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
 import { ThreadCleanupSettings } from "./ThreadCleanupSettings";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn() }));
@@ -28,7 +27,6 @@ const rowOfAlert = () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  setLocale("en");
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

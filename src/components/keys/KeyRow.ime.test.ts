@@ -3,7 +3,6 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { ConfigStatus } from "@/state/store";
 
 const fx = vi.hoisted(() => ({
@@ -36,7 +35,6 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  setLocale("en");
   fx.saveKey.mockReset();
   fx.dispatch.mockReset();
   fx.saveKey.mockResolvedValue({ xai: { configured: true, last4: "alf1" } } as ConfigStatus);

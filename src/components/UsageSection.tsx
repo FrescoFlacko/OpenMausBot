@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsLook, SettingsRows, SIMPLE_CARD } from "./SettingsPrimitives";
 import { ArrowLeft, ChevronRight, Download, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { activeLocale, documentLanguage, t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
 import { modelColor, modelFamily } from "@/lib/model-color";
 import { formatTokens, hasFiniteCost, headlineTokens } from "@/lib/usage";
@@ -248,7 +248,7 @@ function WhereItWent({ range, version }: { range: { from: string; to: string }; 
 }
 
 function startedLabel(at: number): string {
-  return new Date(at).toLocaleString(documentLanguage(activeLocale()), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return new Date(at).toLocaleString(intlLocale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () => void }) {

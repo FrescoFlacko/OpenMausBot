@@ -3,8 +3,6 @@ import { Check, Code2, Download, ExternalLink, Eye, LoaderCircle, RotateCcw } fr
 import { requestMessageFile, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
 import { OutsideWorkspacePreview, canOpenOutsideWorkspace, refusedAsOutsideWorkspace } from "./OutsideWorkspacePreview";
 import { TableDialog } from "./RichTable";
-import { CommentableFile } from "./FileComments";
-import { ViewerBoundary } from "./file-viewers/ViewerBoundary";
 import { readResponseBytes, readTableResponse, TableFileContent } from "./TableFilePreview";
 import { cn } from "@/lib/cn";
 import { isCodeFile } from "@/lib/code-file";
@@ -33,10 +31,6 @@ export function isPdfFile(name: string): boolean {
   return /\.pdf$/i.test(name);
 }
 
-export function isWordFile(name: string): boolean {
-  return /\.docx$/i.test(name);
-}
-
 /** False where the browser downloads PDFs instead of showing them (Android, or the viewer turned off): there a PDF's
  * name keeps saving it. */
 const showsPdf = () => typeof navigator === "undefined" || navigator.pdfViewerEnabled !== false;
@@ -44,8 +38,6 @@ const showsPdf = () => typeof navigator === "undefined" || navigator.pdfViewerEn
 // Lazy, so the chat's Markdown renderer (which uses this file's chips) is not imported back into it.
 const MarkdownFileContent = lazy(() => import("./MarkdownFilePreview"));
 const WhatChangedContent = lazy(() => import("./WhatChangedView"));
-const PdfViewer = lazy(() => import("./file-viewers/PdfViewer"));
-const WordViewer = lazy(() => import("./file-viewers/WordViewer"));
 
 // React 19 caches a rejected lazy import until the page reloads; without a boundary it would replace the whole message.
 class MarkdownPreviewBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -86,8 +78,7 @@ export function useHtmlPreview(path: string, name: string, message?: MessageAtta
         : (isPdfFile(name) || isPdfFile(path)) && showsPdf() ? "pdf"
         : code && isCodeFile(name) ? "code"
           : plainText && (isPlainTextFile(name) || isPlainTextFile(path)) ? "text"
-          : code && isCodeFile(path) ? "code"
-            : isWordFile(name) || isWordFile(path) ? "word" : null;
+          : code && isCodeFile(path) ? "code" : null;
   return {
     opens: kind !== null,
     label: t(kind === "html" ? "html.preview" : "markdown.preview", { name }),
@@ -110,7 +101,6 @@ export function FilePreviewContent({ kind, path, shownPath = path, name, message
   if (kind === "changes") return original ? <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("changes.loading")}</div>}><WhatChangedContent key={`${key}:${original.path}`} edited={{ path, name, message }} original={{ path: original.path, name: original.name, message: { threadId: message.threadId, messageId: original.messageId } }} fill={fill} /></Suspense></MarkdownPreviewBoundary> : null;
   if (kind === "html") return <HtmlFileContent key={key} path={path} shownPath={shownPath} name={name} message={message} fill={fill} />;
   if (kind === "pdf") return <PdfFileContent key={key} path={path} shownPath={shownPath} name={name} message={message} fill={fill} />;
-  if (kind === "word") return <OfficeFileContent key={key} path={path} shownPath={shownPath} name={name} message={message} fill={fill} />;
   if (kind === "table") {
     const delimiter = tableDelimiter(name) ?? tableDelimiter(path);
     return delimiter && <TableFileContent key={key} path={path} shownPath={shownPath} name={name} message={message} delimiter={delimiter} />;
@@ -244,8 +234,7 @@ export function HtmlPreviewFrame({ source, name, fill }: { source: string; name:
   return <iframe sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreviewDocument(source)} title={t("html.frameTitle", { name })} className={cn(previewHeight(fill), "w-full rounded-lg border border-hairline/40 bg-white")} />;
 }
 
-/** Drawn by pdf.js, or by the browser's own PDF viewer when pdf.js cannot open it. Security: the PDF opens from a blob
- * of this window only, typed as PDF. */
+/** Drawn by the browser's own PDF viewer. Security: the PDF opens from a blob of this window only, typed as PDF. */
 function PdfFileContent({ path, shownPath, name, message, fill }: { path: string; shownPath: string; name: string; message: MessageAttachmentContext; fill: boolean }) {
   const file = usePreviewFile(path, message, readPdf);
   const [url, setUrl] = useState<string | null>(null);
@@ -260,43 +249,13 @@ function PdfFileContent({ path, shownPath, name, message, fill }: { path: string
     return () => URL.revokeObjectURL(made);
   }, [file.value]);
   const status = previewStatus(file, shownPath, { refused: "pdf.refused", failed: "pdf.loadFailed", loading: "markdown.loading" });
-  if (status || url === null || file.value === null) return status;
-  const browserViewer = <iframe src={url} referrerPolicy="no-referrer" title={t("html.frameTitle", { name })} className={cn(previewHeight(fill), "w-full rounded-lg border border-hairline/40 bg-white")} />;
+  if (status || url === null) return status;
   return <div className={cn("flex flex-col gap-2", fill && "min-h-0 flex-1")}>
     <div className="flex items-center justify-end gap-1">
       <button type="button" className="table-action" aria-label={t("html.reload")} title={t("html.reload")} onClick={file.retry}><RotateCcw size={14} /></button>
       <button type="button" className="table-action" aria-label={t("attach.saveAria", { name })} title={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save(file.allowOutside ? { allowOutsideWorkspace: true } : undefined)}><Download size={14} /></button>
     </div>
     {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-danger">{save.reason}</p>}
-    <ViewerBoundary fallback={browserViewer}>
-      <Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}>
-        <CommentableFile enabled={fill} message={message} copy={path} shownPath={shownPath}>
-          <PdfViewer data={file.value} fill={fill} fallback={browserViewer} />
-        </CommentableFile>
-      </Suspense>
-    </ViewerBoundary>
-  </div>;
-}
-
-const readBytes = (response: Response, signal: AbortSignal) => readResponseBytes(response, signal, PREVIEW_MAX_BYTES);
-
-function OfficeFileContent({ path, shownPath, name, message, fill }: { path: string; shownPath: string; name: string; message: MessageAttachmentContext; fill: boolean }) {
-  const file = usePreviewFile(path, message, readBytes);
-  const save = useLocalFileSave(path, name, message);
-  const status = previewStatus(file, shownPath, { refused: "markdown.refused", failed: "word.loadFailed", loading: "markdown.loading" });
-  if (status || file.value === null) return status;
-  return <div className={cn("flex flex-col gap-2", fill && "min-h-0 flex-1")}>
-    <div className="flex items-center justify-end gap-1">
-      <button type="button" className="table-action" aria-label={t("html.reload")} title={t("html.reload")} onClick={file.retry}><RotateCcw size={14} /></button>
-      <button type="button" className="table-action" aria-label={t("attach.saveAria", { name })} title={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save(file.allowOutside ? { allowOutsideWorkspace: true } : undefined)}><Download size={14} /></button>
-    </div>
-    {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-danger">{save.reason}</p>}
-    <MarkdownPreviewBoundary>
-      <Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}>
-        <CommentableFile enabled={fill} message={message} copy={path} shownPath={shownPath}>
-          <WordViewer data={file.value} name={name} fill={fill} />
-        </CommentableFile>
-      </Suspense>
-    </MarkdownPreviewBoundary>
+    <iframe src={url} referrerPolicy="no-referrer" title={t("html.frameTitle", { name })} className={cn(previewHeight(fill), "w-full rounded-lg border border-hairline/40 bg-white")} />
   </div>;
 }

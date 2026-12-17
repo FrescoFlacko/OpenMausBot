@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { RoutineList } from "./RoutineList";
 import { latestRoutineRun, routineNextLabel } from "@/lib/routine-display";
-import { setLocale } from "@/lib/i18n";
 
 const routine: Routine = {
   id: "brief", name: "Morning brief", prompt: "Report progress", target: "bot", botId: "scout", runOn: "maus", enabled: true,
@@ -31,25 +30,6 @@ describe("routine list", () => {
     expect(list()).not.toContain("Swap awake bots");
   });
 
-  it("says a routine whose cloud desktop keeps failing to start stays on, in the person's language", () => {
-    const markup = list({ routines: [{ ...routine, failureStreak: 3, noStartStreak: 3 }] });
-    expect(markup).toContain("Its cloud desktop did not start 3 runs in a row. This routine stays on and tries again less often until the cloud desktop starts.");
-    expect(markup).toContain("data-routine-no-start");
-    expect(list()).not.toContain("data-routine-no-start");
-    setLocale("pt-br");
-    try {
-      expect(list({ routines: [{ ...routine, noStartStreak: 4 }] })).toContain("O desktop na nuvem não iniciou em 4 execuções seguidas. Esta rotina continua ligada");
-    } finally { setLocale("en"); }
-  });
-
-  it("says a routine may use the person's lent computer only when it opted in", () => {
-    expect(list({ routines: [{ ...routine, useLentComputer: true }] })).toContain("May use your lent computer");
-    expect(list()).not.toContain("May use your lent computer");
-    setLocale("pt-br");
-    try {
-      expect(list({ routines: [{ ...routine, useLentComputer: true }] })).toContain("Pode usar seu computador emprestado");
-    } finally { setLocale("en"); }
-  });
   it("says saved routines could not be read instead of showing an empty list", () => {
     const markup = list({ routines: [], runs: [], unreadable: true });
     expect(markup).toContain("Your saved routines could not be read, so none of them can run right now. Nothing was deleted");
@@ -65,25 +45,6 @@ describe("routine list", () => {
     expect(markup).toContain("Last:");
     expect(list()).not.toContain("Recent consecutive failures:");
     expect(list()).not.toContain("Scheduled occurrences skipped while busy:");
-  });
-  it("says how many of the week's runs went fine, and which run started again by itself", () => {
-    const markup = list({ routines: [{ ...routine, weekRuns: { ok: 6, total: 7 } }], runs: [{ ...run, retried: "stalled" }] });
-    expect(markup).toContain("6 of 7 runs OK this week");
-    expect(markup).toContain("Latest: Retried after the AI stalled · Completed");
-    expect(list()).not.toContain("runs OK this week");
-    expect(list({ routines: [{ ...routine, weekRuns: { ok: 1, total: 1 } }] })).toContain("1 of 1 runs OK this week");
-    setLocale("pt-br");
-    expect(list({ routines: [{ ...routine, weekRuns: { ok: 1, total: 1 } }] })).toContain("1 de 1 execução bem-sucedida nesta semana");
-    expect(list({ routines: [{ ...routine, weekRuns: { ok: 2, total: 3 } }] })).toContain("2 de 3 execuções bem-sucedidas nesta semana");
-    setLocale("en");
-  });
-  it("says a coded run result in the app language, and the run's own words otherwise", () => {
-    const waiting = { ...run, output: undefined, attention: "Starting again shortly after OpenMausBot restarted while it ran", attentionCode: "routines.server.retryAfterRestart" } as RoutineRun;
-    expect(list({ runs: [waiting] })).toContain("Starting again shortly after OpenMausBot restarted while it ran");
-    setLocale("pt-br");
-    expect(list({ runs: [waiting] })).toContain("Vai começar novamente em instantes: o OpenMausBot reiniciou durante a execução");
-    expect(list()).toContain("Brief prepared.");
-    setLocale("en");
   });
   it("retains visible records and latest results during a failed refresh", () => {
     const markup = list({ error: true });

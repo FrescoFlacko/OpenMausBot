@@ -3,11 +3,9 @@ import { CircleAlert } from "lucide-react";
 
 import { isPlaceId } from "@/lib/place-chat";
 import { fetchMemoryCapacity, memoryLimitLabel, readMemoryCapacityLoad, subscribeMemoryCapacity, type MemoryCapacityLoad } from "@/lib/memory";
-import { useActiveLocale } from "@/lib/use-active-locale";
 
 export function useMemoryLimitLabel(botId: string, busy: boolean, settingsOpen: boolean): string | null {
   const [forBot, setForBot] = useState(botId);
-  useActiveLocale();
   const [index, setIndex] = useState<MemoryCapacityLoad | null>(null);
   if (forBot !== botId) {
     setForBot(botId);

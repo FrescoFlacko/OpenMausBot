@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "../lib/i18n";
 import { StreamingReplyContext } from "@/state/live-reply";
 
 const parsed = vi.hoisted(() => [] as string[]);
@@ -46,7 +45,6 @@ describe("a reply's Markdown while it streams", () => {
   const markup = () => host.innerHTML.replace(' data-streaming=""', "");
 
   beforeEach(() => {
-    setLocale("en");
     clearChatMarkdownCache();
     parsed.length = 0;
     preParsed.length = 0;

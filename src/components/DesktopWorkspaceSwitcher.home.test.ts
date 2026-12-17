@@ -3,7 +3,6 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { DesktopWorkspaceSwitcher } from "./DesktopWorkspaceSwitcher";
 
 let host: HTMLDivElement;
@@ -17,7 +16,7 @@ const show = async (state: Record<string, unknown>, props: Record<string, unknow
   await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-beforeEach(() => { setLocale("en"); menu.mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { menu.mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); delete window.ogb; });
 
 it("in a window whose home is My Cloud, names My Cloud with nothing to open: no menu, no This computer", async () => {

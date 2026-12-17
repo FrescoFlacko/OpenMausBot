@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CloudSendNotice, CloudSendPageBridge } from "../../shared/runtime/cloud-send.d.mts";
 import type { OneHomeView } from "../../shared/runtime/one-home.d.mts";
-import { setLocale } from "@/lib/i18n";
 const f = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[] }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(),
   useState: (initial: unknown) => { const index = f.index++; if (!(index in f.values)) f.values[index] = initial; return [f.values[index], (next: unknown) => { f.values[index] = typeof next === "function" ? (next as (value: unknown) => unknown)(f.values[index]) : next; }]; },
@@ -22,7 +21,7 @@ async function shown(value: CloudSendNotice, cloudHome: boolean) {
   html(strip(cloudHome)); for (const effect of f.effects) effect(); await flush();
 }
 
-beforeEach(() => { f.values = []; f.index = 0; f.effects = []; setLocale("en"); });
+beforeEach(() => { f.values = []; f.index = 0; f.effects = []; });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 // Every state of the one-time move; its words live in the account area at the bottom of the sidebar (AccountMove).

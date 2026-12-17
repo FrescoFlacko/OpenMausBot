@@ -6,7 +6,6 @@ import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vitest";
 
 import en from "./en.json";
-import { locales } from "./index";
 
 const RETIRED: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["OMB Cloud", /OMB Cloud/i, "MausBot Cloud"],
@@ -38,7 +37,6 @@ function retiredIn(text: string, boat: RegExp = BOAT): string[] {
 }
 
 const PENDING_KEY_PREFIXES: string[] = [];
-const CHECKED_PACKS = ["pt-br", "it"];
 const EN_ALLOWED: Record<string, string> = {
   "botAccess.cloud.boat": "the own-key provider picker names its two providers, Boat and a VPS",
   "botAccess.cloud.hostedBackendDescription": "the own-key provider picker names its two providers, Boat and a VPS",
@@ -112,18 +110,6 @@ describe("one name per thing", () => {
     expect(offending).toEqual([]);
   });
 
-  const productNames = RETIRED.filter(([, , use]) => use === "MausBot Cloud");
-  it("translations never show OMB, T3 or an old name for MausBot Cloud, keep its name as it is, and say Boat only where the English does", () => {
-    const offending = Object.entries(locales).filter(([code]) => code !== "en").flatMap(([code, pack]) =>
-      Object.entries(pack)
-        .filter(([key]) => !PENDING_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)))
-        .filter(([key, value]) => /\bOMB\b|\bT3\b/.test(value!) || productNames.some(([, pattern]) => pattern.test(value!))
-          || (/MausBot Cloud/.test((en as Record<string, string>)[key]!) && !/MausBot Cloud/.test(value!))
-          || (/boat/i.test(value!) && !/\bboats?\b/i.test((en as Record<string, string>)[key]!)))
-        .map(([key]) => `${code}: ${key}`));
-    expect([...new Set(offending)]).toEqual([]);
-  });
-
   it("hard-coded strings in src, server and shared use the same words", () => {
     const findings = hardcodedFindings();
     const offending = findings
@@ -158,10 +144,6 @@ describe("one name per thing", () => {
     const staleIn = (text: Text, prefix: string) => pointers.flatMap(([key, labels]) => labels.map((of) => of(text))
       .filter((shown) => !text(key).includes(shown)).map((shown) => `${prefix}${key} → ${shown}`));
     expect(staleIn((key) => e[key]!, "")).toEqual([]);
-    for (const code of CHECKED_PACKS) {
-      const pack = locales[code] as Record<string, string | undefined>;
-      expect(staleIn((key) => pack[key] ?? e[key]!, `${code}: `)).toEqual([]);
-    }
   });
 
   it("the check catches each retired word, and lets own-key Boat and env names through", () => {

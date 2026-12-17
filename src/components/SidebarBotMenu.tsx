@@ -23,7 +23,6 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { submenuPosition } from "./SidebarPopoverMenu";
 import { submenuIntent, type SubmenuIntent } from "@/lib/submenu-intent";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useMoveToMyCloud } from "./MoveToMyCloud";
 import { useMoveToPlace } from "./MoveToPlace";
 import { moveActions, moveToRows } from "./MoveTo";
 import { useMoveToTeam } from "./MoveToTeam";
@@ -111,7 +110,7 @@ export function BotContextMenu({
   const member = admin === false;
   const mayMove = useMayMoveBots();
   const clearThreads = useDeleteAllThreads(simpleMenu), moveToTeam = useMoveToTeam({ blocked: (candidate) => (candidate.defaultBot ? t("teamMove.blockedDefault", { name: candidate.name }) : candidate.chiefOfStaff ? t("teamMove.blockedChief") : store.state().bots.filter((entry) => !entry.hidden).length <= 1 ? t("teamMove.blockedLast") : undefined) });
-  const moveToCloud = useMoveToMyCloud(), moveToPlace = useMoveToPlace();
+  const moveToPlace = useMoveToPlace();
   const publishChoices = usePublishChoices();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const team = useTeamPeople();
@@ -189,7 +188,7 @@ export function BotContextMenu({
     sheetOut.style.top = `${place.top}px`;
   });
 
-  if (!motion.shown || !bot || !shown) return <>{clearThreads.dialog}{moveToTeam.dialog}{moveToCloud.dialog}{moveToPlace.dialog}</>;
+  if (!motion.shown || !bot || !shown) return <>{clearThreads.dialog}{moveToTeam.dialog}{moveToPlace.dialog}</>;
   const canCoordinate = engine?.capabilities?.agentsMcp === true;
   const archiveBlocked = Boolean(bot.chiefOfStaff) || visibleBotCount <= 1;
   const archiveHint = bot.chiefOfStaff
@@ -286,10 +285,10 @@ export function BotContextMenu({
   const publishRow = publishItems.length ? flyoutButton("publish", publishRef, <Upload size={16} className="text-ink-secondary" />, t("template.publish")) : null;
   // With moves between places on, one "Move to" lists every place this bot can go (today's Move to My Cloud among them),
   // and while it is on its way, Try again and Cancel take its place. Off, Move to My Cloud is where it always was.
-  const placeRows = moveToRows({ bot, toCloud: moveToCloud, toPlace: moveToPlace, onPicked: onClose });
+  const placeRows = moveToRows({ bot, toPlace: moveToPlace, onPicked: onClose });
   const placeEntry = moveToPlace.on ? [...moveActions(moveToPlace.move(bot)).map((action) => item(action.icon, action.label, action.run)),
     placeRows.length ? flyoutButton("place", placeRef, <ArrowRightLeft size={16} className="text-ink-secondary" />, t("placeMove.moveTo")) : null] : [];
-  const flatMoves = moveToPlace.on ? [] : [...moveToCloud.items(bot, item), ...moveToPlace.items(bot, item)];
+  const flatMoves = moveToPlace.on ? [] : moveToPlace.items(bot, item);
   const flyoutPointer = {
     onPointerOver: (event: React.PointerEvent) => {
       const row = event.target instanceof Element ? event.target.closest('[role="menuitem"]') : null;
@@ -402,7 +401,7 @@ export function BotContextMenu({
       item(<Archive size={16} className="text-ink-secondary" />, t("sidebar.bot.archive"), () => onArchive(bot), { disabled: archiveBlocked, hint: archiveHint }),
       <BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />,
     ];
-    return <>{clearThreads.dialog}{moveToTeam.dialog}{moveToCloud.dialog}{moveToPlace.dialog}{createPortal(
+    return <>{clearThreads.dialog}{moveToTeam.dialog}{moveToPlace.dialog}{createPortal(
       <div
         ref={menuRef}
         data-bot-menu
@@ -436,7 +435,7 @@ export function BotContextMenu({
     )}{flyoutSheet({ more: moreItems, move: moveItems, publish: publishItems, place: placeRows })}</>;
   }
 
-  return <>{clearThreads.dialog}{moveToTeam.dialog}{moveToCloud.dialog}{moveToPlace.dialog}{createPortal(
+  return <>{clearThreads.dialog}{moveToTeam.dialog}{moveToPlace.dialog}{createPortal(
     <div
       ref={menuRef}
       data-bot-menu

@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { DesktopNotificationStatus } from "@/lib/notification-status";
 
 type DesktopNotificationTest = DesktopNotificationStatus & { tested: "shown" | "failed" | "unknown"; detail?: string };
@@ -54,7 +53,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   shown.length = 0;
   permission = "default";
-  setLocale("en");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Notification", FakeNotification);
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");

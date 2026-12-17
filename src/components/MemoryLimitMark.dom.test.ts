@@ -9,7 +9,6 @@ vi.mock("@/lib/memory", async (importOriginal) => {
 });
 
 import { fetchMemoryCapacity, publishMemoryCapacity, type MemoryCapacity, type MemoryOverview } from "@/lib/memory";
-import { loadLocale, setLocale } from "@/lib/i18n";
 import { MemoryLimitMark, useMemoryLimitLabel } from "./MemoryLimitMark";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,7 +52,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  setLocale("en");
 });
 
 it("shows the red mark only once memory is past the limit", async () => {
@@ -75,15 +73,6 @@ it("does not ask a placed bot", async () => {
   await settle();
   expect(fetchMemoryCapacity).not.toHaveBeenCalled();
   expect(host.querySelector("[data-memory-limit]")).toBeNull();
-});
-
-it("derives the warning in the active language instead of keeping the fetched one", async () => {
-  vi.mocked(fetchMemoryCapacity).mockResolvedValue({ index: overview(true).index });
-  await act(async () => { root.render(createElement(Probe, { botId: "coolify" })); });
-  await settle();
-  expect(host.querySelector("[data-memory-limit]")?.getAttribute("aria-label")).toContain("not being loaded");
-  await act(async () => { await loadLocale("it"); });
-  expect(host.querySelector("[data-memory-limit]")?.getAttribute("aria-label")).toContain("Il resto non viene caricato");
 });
 
 it("refreshes when a memory mutation publishes the capacity the server returned", async () => {

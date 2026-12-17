@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Bot } from "@/state/store";
-import { loadLocale, setLocale } from "./i18n";
 import { arrangedEntries, deletedEntries, LANDING_SECTION, layOneList, leftEntries, placeDepartment, renamedEntries } from "./one-list";
 import type { ArrangedBot } from "./places-together";
 
@@ -13,7 +12,6 @@ const drawn = (laid: { bots: Bot[]; sections: string[] }, keyOf: (b: Bot) => str
   return section ? [`# ${section}`, ...rows] : rows;
 });
 
-beforeEach(() => setLocale("en"));
 /** My Cloud's bots' keys: what main keeps the place of on this computer's page. */
 const cloudKey = (key: string) => key.startsWith("cloud:");
 const NOFALL: ReadonlySet<string> = new Set();
@@ -173,20 +171,6 @@ describe("departments that change elsewhere, and the language", () => {
     const keyOf = keyed("computer");
     expect(drawn(layOneList({ certain: true, homeBots: computer, homeSections: ["Finance", "Trips"], otherBots: [bot("cloud:atlas")], arranged: [{ key: "cloud:atlas", section: "Trips", after: null }], keyOf, landing: "My Cloud" }), keyOf))
       .toEqual(["computer:git", "# Finance", "computer:ledger", "# Trips", "cloud:atlas"]);
-  });
-
-  it("the place's own department is kept as a mark, drawn in the person's language; one kept under its name before still reads as it", async () => {
-    // Home is My Cloud: this computer's bots land in "This computer".
-    const keyOf = keyed("cloud");
-    const arranged: ArrangedBot[] = [{ key: "computer:git", section: LANDING_SECTION, after: null }, { key: "computer:ledger", section: "This computer", after: "computer:git" }];
-    const lay = (landing: string) => drawn(layOneList({ certain: true, homeBots: [], homeSections: [], otherBots: [bot("computer:ledger"), bot("computer:git")], arranged, keyOf, landing }), keyOf);
-    expect(lay(placeDepartment("computer"))).toEqual(["# This computer", "computer:git", "computer:ledger"]);
-    await loadLocale("pt-br");
-    const there = placeDepartment("computer");
-    expect(there).not.toBe("This computer");
-    // Another language: the marked bot follows the name; the one kept as text goes back to the place's own department.
-    expect(lay(there)).toEqual([`# ${there}`, "computer:git", "computer:ledger"]);
-    expect(arrangedEntries(there, ["computer:git"], (id) => id.includes(":"), (id) => id, there)).toEqual([{ key: "computer:git", section: LANDING_SECTION, after: null }]);
   });
 });
 

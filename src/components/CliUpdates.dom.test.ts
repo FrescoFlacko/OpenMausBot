@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { CliUpdateRow } from "../../shared/cli-update";
-import { setLocale } from "@/lib/i18n";
 import type { InstanceInfo } from "@/state/store";
 
 const calls: Array<{ path: string; method: string }> = [];
@@ -54,7 +53,6 @@ const status = () => host.querySelector<HTMLElement>("summary [data-cli-update-s
 
 beforeEach(() => {
   vi.useFakeTimers();
-  setLocale("en");
   calls.length = 0;
   answer = [row];
   admin = true;

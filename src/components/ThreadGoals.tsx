@@ -7,7 +7,6 @@ import { useViewerEmail } from "@/lib/default-bot";
 import { loadThroughMessage } from "@/lib/focus-message";
 import { intlLocale, t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
-import { useActiveLocale } from "@/lib/use-active-locale";
 import { ApiError } from "@/state/api";
 import { visibleMessages } from "@/state/snapshot-navigation";
 import { api, type Bot, type Message } from "@/state/store";
@@ -112,7 +111,6 @@ export function ThreadGoals({ thread, botId, canSwitchVersion, inForkPanel }: {
   const { threadId } = thread;
   const store = useStoreRef();
   const viewer = useViewerEmail();
-  useActiveLocale();
   const panelId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const latest = goals[0];

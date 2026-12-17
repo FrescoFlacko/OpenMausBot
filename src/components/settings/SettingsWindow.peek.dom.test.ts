@@ -4,7 +4,6 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { AppSettingsSection } from "@/state/store";
 
 const fx = vi.hoisted(() => ({
@@ -59,7 +58,6 @@ function search(value: string) {
 }
 
 beforeEach(() => {
-  setLocale("en");
   fx.section = "overview";
   fx.features = {};
   fx.dispatch.mockReset();

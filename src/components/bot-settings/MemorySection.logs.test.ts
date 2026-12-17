@@ -55,7 +55,7 @@ vi.mock("@/lib/memory", async (importOriginal) => ({
   saveMemoryDoc: (...args: unknown[]) => fixture.saveMemoryDoc(...args),
 }));
 
-const { setLocale, t } = await import("@/lib/i18n");
+const { t } = await import("@/lib/i18n");
 const { MemorySection } = await import("./MemorySection");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -90,7 +90,6 @@ async function type(value: string): Promise<void> {
 const click = (label: string) => act(async () => button(label)!.click());
 
 beforeEach(async () => {
-  setLocale("en");
   fixture.saveMemoryDoc.mockReset();
   fixture.fetchMemoryDoc.mockReset();
   fixture.revertMemoryChange.mockReset();

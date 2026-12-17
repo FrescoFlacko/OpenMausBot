@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setLocale } from "../lib/i18n";
 import { StreamingReplyContext } from "@/state/live-reply";
 
 const { ChatMarkdown } = await import("./ChatMarkdown");
@@ -31,7 +30,6 @@ describe("a streaming reply's blocks fade in once", () => {
   };
 
   beforeEach(() => {
-    setLocale("en");
     shown = new Set();
     host = document.createElement("div");
     document.body.append(host);

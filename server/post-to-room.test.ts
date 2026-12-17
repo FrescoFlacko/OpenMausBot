@@ -9,8 +9,6 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
-import "./server-line-packs.ts";
-import { serverLine } from "./server-lines.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE_CLI = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
@@ -554,22 +552,6 @@ describe("post_to_room", () => {
     const later = await roomNow(room.id);
     expect(later?.threadId).toBe(after?.threadId);
     expect(later?.tasks?.map((task) => task.title)).toEqual(["risk report is ready", "morning brief is ready", expect.any(String)]);
-  }, hostTimeout(40_000));
-
-  it("writes the poster's receipt in the language set for this place", async () => {
-    const poster = await makeBot("Herold", "Posting");
-    const listener = await makeBot("Hoerer", "Posting");
-    const room = await makeRoom("Morgenrunde", [poster.id, listener.id], "Posting", { kind: "member", botId: listener.id });
-    expect((await api("PATCH", "/api/config", { language: "de" })).status).toBe(200);
-    try {
-      const posted = await post(poster.id, poster.threadId, room.id, "Deploy ist grün");
-      expect(posted.status, JSON.stringify(posted.body)).toBe(201);
-      const receipt = (await messagesOf(poster.threadId)).find((message) => message.comm?.groupId === room.id);
-      expect(receipt?.tool?.name).toBe(serverLine("de", "server.rooms.postedIn", { room: "Morgenrunde" }));
-      expect(receipt?.tool?.name).not.toBe("Posted in Morgenrunde");
-    } finally {
-      await api("PATCH", "/api/config", { language: "en" });
-    }
   }, hostTimeout(40_000));
 
   it("refuses a source conversation the sender has no claim on", async () => {

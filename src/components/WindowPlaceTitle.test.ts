@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it } from "vitest";
-import { setLocale } from "@/lib/i18n";
+import { afterEach, expect, it } from "vitest";
 import { windowPlaceName } from "./WindowPlaceTitle";
 
-beforeEach(() => setLocale("en"));
 afterEach(() => { delete window.ogb; });
 
 it("the top bar names the place as the rail does: This computer, in a profile too, on any platform; My Cloud while home keeps that name", () => {

@@ -1,14 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { CloudRoom, CloudUsage } from "../../shared/runtime/cloud-home.d.mts";
-import { setLocale } from "@/lib/i18n";
 import { roomCardBusy, roomCardView, roomCauseText } from "@/lib/room-card";
 
 const usage: CloudUsage = { tier: "starter", resetsAt: Date.UTC(2026, 10, 1), meters: [], upgrades: [{ tier: "pro", amount: 4900 }, { tier: "max", amount: 9900 }] };
 const room = (over: Partial<CloudRoom> = {}): CloudRoom => ({ id: "offer-1", cause: { kind: "memory", waits: 3, waitMinutes: 6, stopped: 0 },
   plan: { tier: "pro", amount: 4900, memoryMb: 4096, fromMemoryMb: 2048, diskGb: 100, fromDiskGb: 10 }, ...over });
 const view = (over: Partial<Parameters<typeof roomCardView>[0]> = {}) => roomCardView({ room: room(), usage, busy: false, hidden: null, usageCardShown: false, ...over });
-
-beforeEach(() => setLocale("en"));
 
 describe("what the card says ran short", () => {
   it("counts the day's waits and stops in plain words", () => {

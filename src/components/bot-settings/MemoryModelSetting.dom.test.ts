@@ -23,7 +23,6 @@ vi.mock("@/lib/interface-mode", async (importOriginal) => ({
 }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 
-const { setLocale } = await import("@/lib/i18n");
 const { MemoryModelSetting } = await import("./MemoryModelSetting");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,7 +37,6 @@ let root: Root;
 const render = async () => { await act(async () => root.render(createElement(MemoryModelSetting, { bot, upkeep }))); };
 
 beforeEach(() => {
-  setLocale("en");
   fixture.advanced = true;
   fixture.api.mockReset();
   fixture.api.mockResolvedValue({ ok: true });

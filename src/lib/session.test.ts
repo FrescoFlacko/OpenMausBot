@@ -1,17 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
-import itPack from "@/locales/it.json";
-import { BROWSER_SIGN_IN } from "../../server/request-auth.ts";
 import {
   BROWSER_SIGN_IN_FAILED, cloudOwnerOf, defaultDeviceLabel, isConnected, isOwnerOrAdmin, newAttemptId, previewBrowserSignIn, profileForSession, readSessionState, reasonWorthShowing, SERVICE_TRUST_REASON, signInWithBrowserGrant,
   takeBrowserSignInFromLocation, takeInvitedEmailFromLocation, takePairingCodeFromLocation,
   type SessionState,
 } from "./session";
-
-afterEach(() => {
-  setLocale("en");
-});
 
 describe("pairing attempt ids", () => {
   it("uses getRandomValues where randomUUID is unavailable (plain-http IP origins), never Math.random", () => {
@@ -207,12 +200,6 @@ describe("the profile shown for a signed-in session", () => {
 });
 
 describe("the default device label on the pair form", () => {
-  it("uses the active language pack for browser and OS", () => {
-    setLocale("it");
-    const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-    expect(defaultDeviceLabel(ua)).toBe(itPack["pair.deviceOnOs"].replace("{browser}", itPack["pair.deviceBrowser.chrome"]).replace("{os}", itPack["pair.deviceOs.windows"]));
-  });
-
   it("recognizes Edge's mobile user-agent tokens", () => {
     const android = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 EdgA/120.0.0.0";
     const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/120.0 Mobile/15E148 Safari/605.1.15";
@@ -222,19 +209,6 @@ describe("the default device label on the pair form", () => {
 });
 
 describe("a session read that the server refuses with a language key", () => {
-  it("shows the active pack while the English error stays on the wire", async () => {
-    setLocale("it");
-    const server = (async () => new Response(JSON.stringify({
-      error: BROWSER_SIGN_IN,
-      errorKey: "serverError.auth.browserNotSignedIn",
-    }), { status: 401 })) as unknown as typeof fetch;
-    expect(await readSessionState(server)).toEqual({
-      kind: "unauthenticated",
-      error: itPack["serverError.auth.browserNotSignedIn"],
-      errorKey: "serverError.auth.browserNotSignedIn",
-    });
-  });
-
   it("keeps proxy pairing advice off the reason line by key", () => {
     expect(reasonWorthShowing("vietato: proxy", "serverError.auth.proxyPair")).toBeNull();
     expect(reasonWorthShowing("vietato: proxy")).toBe("vietato: proxy");

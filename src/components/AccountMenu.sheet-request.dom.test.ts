@@ -5,7 +5,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AccountsSheetRequest } from "../../shared/runtime/cloud-account.d.mts";
-import { setLocale } from "@/lib/i18n";
 import { useAccountsSheet } from "./AccountMenu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,7 +20,7 @@ async function mount(pending: AccountsSheetRequest | false) {
   await act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); });
 }
 
-beforeEach(() => { setLocale("en"); vi.clearAllMocks(); host = document.createElement("div"); document.body.append(host); });
+beforeEach(() => { vi.clearAllMocks(); host = document.createElement("div"); document.body.append(host); });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); delete (window as { ogb?: unknown }).ogb; });
 
 it("opens on that account's sign-in, then says why a later switch didn't go, each ask afresh; closing gives the window back", async () => {

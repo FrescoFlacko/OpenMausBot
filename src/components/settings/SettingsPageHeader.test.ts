@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { appVersion } from "@/lib/app-links";
 import { fullContext, pageById } from "./settings-index";
 import { overviewStatus, SettingsPageHeader } from "./SettingsPageHeader";
@@ -10,7 +9,6 @@ import { overviewStatus, SettingsPageHeader } from "./SettingsPageHeader";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 beforeEach(() => {
-  setLocale("en");
   (window as unknown as { ogb: unknown }).ogb = { app: { version: "9.8.7", ownPage: false } };
 });
 

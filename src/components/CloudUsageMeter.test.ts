@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudPlanBridge, CloudUpgradePreview } from "../../shared/runtime/cloud-account.d.mts";
 import type { CloudUsage } from "../../shared/runtime/cloud-home.d.mts";
-import { setLocale } from "@/lib/i18n";
 
 // The card and the section are rendered as React renders them; the upgrade hook runs with React's state kept here, so
 // each click can be followed to exactly what reaches the bridge.
@@ -15,7 +14,7 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
   // Walked by hand outside a render, so the Settings look (a context) reads as unset.
   useContext: () => false,
 }));
-import { CloudUsageCardView, CloudUsageSettingsView, confirmUpgrade, previewUpgrade, useUpgrade } from "./CloudUsageMeter";
+import { CloudUsageSettingsView, confirmUpgrade, previewUpgrade, useUpgrade } from "./CloudUsageMeter";
 
 type Node = ReactElement<Record<string, any>>;
 const nodes = (value: ReactNode): Node[] => {
@@ -37,34 +36,8 @@ const bridge = (overrides: Partial<CloudPlanBridge> = {}) => ({
   upgrade: vi.fn(async () => ({ outcome: "upgraded" as const, tier: "max" })), ...overrides,
 }) as unknown as CloudPlanBridge & { manage: ReturnType<typeof vi.fn>; upgradePreview: ReturnType<typeof vi.fn>; upgrade: ReturnType<typeof vi.fn> };
 
-beforeEach(() => { f.values = []; f.index = 0; setLocale("en"); });
-afterEach(() => { setLocale("en"); vi.unstubAllGlobals(); });
-
-describe("the sidebar card", () => {
-  const card = (props: Partial<Parameters<typeof CloudUsageCardView>[0]> = {}) => {
-    const onUpgrade = vi.fn(), onHide = vi.fn(), onSeeAll = vi.fn(), current = usage();
-    const all = { usage: current, meters: [current.meters[0]!], band: "near" as const, upgrade: { busy: null, note: null, onUpgrade }, onHide, onSeeAll, ...props };
-    return { html: renderToStaticMarkup(createElement(CloudUsageCardView, all)), tree: nodes(CloudUsageCardView(all)), onUpgrade, onHide, onSeeAll };
-  };
-  it("shows the tight allowance, used of included with its bar, when it starts over, Upgrade and a quiet hide", () => {
-    const { html, tree, onUpgrade, onHide, onSeeAll } = card();
-    for (const text of ["You&#x27;re close to your plan&#x27;s limit", "Cloud desktop hours", "285 of 300 hours", "Resets on Nov 1.", "Upgrade to Max", "See all usage"]) expect(html).toContain(text);
-    expect(html).toContain('role="progressbar"'); expect(html).toContain('aria-valuenow="95"'); expect(html).toContain('data-band="near"');
-    expect(html).not.toContain("Voice replies");
-    button(tree, "Upgrade to Max")!.props.onClick();
-    expect(onUpgrade).toHaveBeenCalledOnce();
-    tree.find(node => node.type === "button" && node.props["aria-label"] === "Hide for now")!.props.onClick();
-    button(tree, "See all usage")!.props.onClick();
-    expect([onHide, onSeeAll].map(fn => fn.mock.calls.length)).toEqual([1, 1]);
-  });
-  it("says a limit is reached; with no in-app upgrade it opens the Cloud page; on the top plan there is no Upgrade", () => {
-    expect(card({ band: "full", meters: [{ kind: "x", used: 5_000, max: 5_000, usedUp: true }] }).html).toContain("You&#x27;ve reached your plan&#x27;s limit");
-    const browser = card({ usage: usage({ upgrades: [] }) });
-    expect(button(browser.tree, "Upgrade")).toBeTruthy(); expect(browser.html).not.toContain("Upgrade to");
-    const top = card({ usage: usage({ tier: "max", upgrades: [] }) });
-    expect(top.html).not.toContain(">Upgrade"); expect(top.html).toContain("See all usage");
-  });
-});
+beforeEach(() => { f.values = []; f.index = 0; });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("Settings → General", () => {
   const section = (current: CloudUsage) => {

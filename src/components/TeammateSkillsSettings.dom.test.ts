@@ -4,7 +4,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { pickOption, selectBehind } from "@/testing/select";
 
 const fixture = vi.hoisted(() => ({
@@ -49,7 +48,6 @@ const mount = async () => {
 const select = () => selectBehind(host.querySelector("#teammate-skills"));
 
 beforeEach(() => {
-  setLocale("en");
   fixture.advanced = true;
   fixture.admin = true;
   fixture.config = { rooms: { turnTimeoutMinutes: 5 }, features: { skillAuthoring: true }, teammateSkills: "apply" };

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { bubbleGroup } from "@/components/chat-bubble";
 import { lastLine } from "@/components/sidebar-preview";
 import type { Bot, Message } from "@/state/store";
@@ -6,11 +6,7 @@ import { continueNote, retryNote, startPrompt } from "../../server/routine-recov
 import { composeExecutionPrompt } from "../../server/routine-execution";
 import { createWaitHost } from "../../server/wait-host";
 import { automationNote, automationNoteTitle, knownWaits, lastRequests, redoTurn } from "./automation-note";
-import { setLocale } from "./i18n";
-import { unreadContextMessage } from "./unread-context";
 import { firstUnreadMessageId } from "./unread-divider";
-
-afterEach(() => setLocale("en"));
 
 /** The line a wait's follow-up run starts its turn with, built by the server's own code. */
 function followUpLine(label: string, followUp: string, retried?: "restarted" | "stalled", said = false): string {
@@ -103,20 +99,6 @@ describe("automationNote", () => {
     expect(automationNote(line(followUpLine("build", "prod] Check logs", "restarted")), waits)).toEqual({ unnamed: true, instructions: text, resumed: "restart" });
   });
 
-  it("names no wait when the line's own card is not loaded, even if another wait's card matches it", () => {
-    const short = waitCard("build", "prod] Check logs"), long = waitCard("build] prod", "Check logs");
-    const text = followUpLine("build", "prod] Check logs"), resumed = followUpLine("build", "prod] Check logs", "restarted");
-    for (const [waitId, other] of [["build", long], ["build] prod", short]] as const) {
-      expect(automationNote(line(text, { waitId }), knownWaits([other]))).toEqual({ unnamed: true, instructions: text });
-      expect(automationNote(line(resumed, { waitId }), knownWaits([other]))).toEqual({ unnamed: true, instructions: text, resumed: "restart" });
-      expect(automationNote(line(text, { waitId }), [])).toEqual({ unnamed: true, instructions: text });
-      expect(lastLine({} as Bot, [other, line(text, { waitId })], [], false)).toBe("Following up on a wait");
-      expect(lastLine({} as Bot, [other, line(resumed, { waitId })], [], false)).toBe("Following up on a wait");
-    }
-    setLocale("pt-br");
-    expect(automationNoteTitle(automationNote(line(text, { waitId: "build" }), knownWaits([long]))!)).toBe("Continuação de uma espera");
-  });
-
   it("sends again the line a reply answers, and offers for editing only what the person typed", () => {
     const asked = typed("Tell me when the report is ready", { id: "asked" });
     const wait = line(followUpLine("the report", "Say it is ready."), { id: "wait" });
@@ -136,19 +118,5 @@ describe("automationNote", () => {
     expect(redoTurn([asked, step, peer])).toBeUndefined();
     expect(redoTurn([asked, step, typed("Shorter please", { id: "later" })])).toBeUndefined();
     expect(redoTurn([asked])).toBeUndefined();
-  });
-
-  it("is no bubble of the person's, no line they wrote, and previews in the app's words", () => {
-    const wait = line(followUpLine("the report", "Say it is ready."), { id: "wait" }), card = waitCard("the report", "Say it is ready.");
-    const asked = line("Tell me when the report is ready", { id: "asked" });
-    const answer = { id: "answer", role: "bot", kind: "text", at: 3, text: "It is ready." } as Message;
-    expect(bubbleGroup(asked, "bot")).toBe("user");
-    expect(bubbleGroup(wait, "bot")).toBeNull();
-    expect(firstUnreadMessageId([asked, wait, answer])).toBe("wait");
-    expect(unreadContextMessage([asked, wait, answer], "answer")?.id).toBe("asked");
-    expect(lastLine({} as Bot, [card, asked, wait], [], false)).toBe("Following up on the wait: the report");
-    setLocale("pt-br");
-    expect(automationNoteTitle(automationNote(wait, knownWaits([card]))!)).toBe("Continuação da espera: the report");
-    expect(automationNoteTitle(automationNote(line(continueNote("restarted")))!)).toBe("Retomada depois que o OpenMausBot reiniciou");
   });
 });

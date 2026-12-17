@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import englishCatalog from "../src/locales/en.json" with { type: "json" };
 import { failedTurnCause } from "../shared/failed-turn.ts";
 import { CHAT_NOTICE, chatNotice, failedNoticeTool, noticeTool, productParams, setNoticeProduct } from "./chat-notices.ts";
-import "./server-line-packs.ts";
 import { serverLine } from "./server-lines.ts";
 import { heldMemberLine, isHeldMemberLine } from "./room-holds.ts";
 import { stoppedLine } from "./host/person-first.ts";
@@ -61,27 +60,19 @@ describe("chat notices", () => {
   });
 
   it.each([
-    ["server.teammates.resumedQuestion", "Resumed with a question from Scout, reviewing", "Retomou o trabalho com uma pergunta de Scout e está revisando"],
-    ["server.teammates.resumedQuestionRestart", "Resumed with a question from Scout after a restart, reviewing", "Após uma reinicialização, retomou o trabalho com uma pergunta de Scout e está revisando"],
-    ["server.teammates.resumedResults", "Resumed with Scout results, reviewing", "Retomou o trabalho com os resultados de Scout e está revisando"],
-    ["server.teammates.resumedResultsRestart", "Resumed with Scout results after a restart, reviewing", "Após uma reinicialização, retomou o trabalho com os resultados de Scout e está revisando"],
-    ["server.teammates.backWithResults", "Back with the work it handed on, reviewing", "Voltou com o trabalho que repassou e está revisando"],
-    ["server.teammates.backWithResultsRestart", "Back with the work it handed on after a restart, reviewing", "Após uma reinicialização, voltou com o trabalho que repassou e está revisando"],
-  ] as const)("words %s on the server, preserving English and Portuguese", (key, english, portuguese) => {
+    ["server.teammates.resumedQuestion", "Resumed with a question from Scout, reviewing"],
+    ["server.teammates.resumedQuestionRestart", "Resumed with a question from Scout after a restart, reviewing"],
+    ["server.teammates.resumedResults", "Resumed with Scout results, reviewing"],
+    ["server.teammates.resumedResultsRestart", "Resumed with Scout results after a restart, reviewing"],
+    ["server.teammates.backWithResults", "Back with the work it handed on, reviewing"],
+    ["server.teammates.backWithResultsRestart", "Back with the work it handed on after a restart, reviewing"],
+  ] as const)("words %s on the server", (key, english) => {
     expect(serverLine(undefined, key, { who: "Scout" })).toBe(english);
-    expect(serverLine("pt-br", key, { who: "Scout" })).toBe(portuguese);
   });
 
-  it("words the interrupted step in Portuguese without changing its English duration", () => {
+  it("words the interrupted step with its duration", () => {
     expect(stoppedLine(45_000)).toBe("Stopped a step that had run for 45 s, to answer you first");
     expect(stoppedLine(120_000)).toBe("Stopped a step that had run for 2 min, to answer you first");
-    expect(stoppedLine(45_000, "pt-br")).toBe("Interrompi um passo que já durava 45 s para responder a você primeiro");
-    expect(stoppedLine(120_000, "pt-br")).toBe("Interrompi um passo que já durava 2 min para responder a você primeiro");
-  });
-
-  it("words a routine hold in Portuguese on the server", () => {
-    expect(serverLine("pt-br", "server.routines.held.planCancelled"))
-      .toBe("Suas rotinas estão pausadas porque o plano foi cancelado. Para manter uma delas rodando até o fim do plano, ligue-a novamente em “Rotinas”.");
   });
 
   it("words the held line the sentinel still recognises", () => {

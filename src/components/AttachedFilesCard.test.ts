@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { groupActivityRuns, groupTranscript } from "@/lib/activity-runs";
-import { setLocale } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import { simpleRowLayout } from "./chat-bubble";
 
@@ -16,7 +15,6 @@ vi.mock("./AttachmentPreview", async (original) => {
 });
 const { AttachedFilesCard } = await import("./AttachmentGallery");
 
-setLocale("en");
 let at = 0;
 const deliver = (name: string) => ({ kind: "file" as const, path: `/store/${name}`, mime: "text/markdown", name });
 const filed = (id: string, name: string, extra: Partial<Message> = {}): Message =>

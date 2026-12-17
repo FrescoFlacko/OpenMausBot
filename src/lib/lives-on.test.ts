@@ -82,21 +82,20 @@ describe("olderThan", () => {
 
 describe("botMoves", () => {
   const places = livingPlaces({ page: { kind: "computer" }, saved: [LOCAL, CLOUD, MINI], status: [status("connected")], together: off });
-  it("offers Move to My Cloud while main says this bot can move, and Make … my home for each server main offers it for", () => {
-    expect(botMoves({ places, toCloud: true, offers: ["mini"] }).map((move) => move.kind)).toEqual(["to-cloud", "home"]);
-    expect(botMoves({ places, toCloud: false, offers: [] })).toEqual([]);
-    expect(botMoves({ places, toCloud: false, offers: ["mini"] })).toEqual([{ kind: "home", place: places[2] }]);
+  it("offers Make … my home for each server main offers it for", () => {
+    expect(botMoves({ places, offers: [] })).toEqual([]);
+    expect(botMoves({ places, offers: ["mini"] })).toEqual([{ kind: "home", place: places[2] }]);
   });
   it("offers nothing on My Cloud's page: no one bot moves back to this computer", () => {
     const cloud = livingPlaces({ page: { kind: "cloud" }, saved: null, together: together({}, "cloud") });
-    expect(botMoves({ places: cloud, toCloud: true, offers: ["mini"] })).toEqual([]);
+    expect(botMoves({ places: cloud, offers: ["mini"] })).toEqual([]);
   });
   it("offers nothing with one place", () => {
-    expect(botMoves({ places: places.slice(0, 1), toCloud: true, offers: [] })).toEqual([]);
+    expect(botMoves({ places: places.slice(0, 1), offers: [] })).toEqual([]);
   });
   it("keeps a server out of reach in the list, unusable", () => {
     const away = livingPlaces({ page: { kind: "computer" }, saved: [LOCAL, MINI], status: [status("cantReach")], together: null });
-    const [move] = botMoves({ places: away, toCloud: false, offers: ["mini"] });
+    const [move] = botMoves({ places: away, offers: ["mini"] });
     expect(move?.kind === "home" && unreachable(move.place)).toBe(true);
     const old = livingPlaces({ page: { kind: "computer" }, saved: [LOCAL, MINI], status: [status("connected", { version: "0.1.150" })], together: null });
     expect(unreachable(old[1]!)).toBe(false);

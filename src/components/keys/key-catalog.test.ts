@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { setLocale, t } from "@/lib/i18n";
+import { describe, expect, it } from "vitest";
+import { t } from "@/lib/i18n";
 import type { ConfigStatus } from "@/state/store";
 import { WORKSPACE_CREDENTIAL_ENV } from "../../../server/credential-env.ts";
 import { CREDENTIAL_TARGETS, credentialConfigPatch, desktopCredentialSlot, isConfigCredentialTarget } from "../../../shared/credential-request";
@@ -27,7 +27,6 @@ const NOT_A_PERSONS_KEY: Record<string, string> = {
 const NO_ENGINE_ROW = { env: ["OMB_ANTHROPIC_API_KEY", "OPENCODE_API_KEY", "OPENAI_COMPAT_API_KEY", "OPENAI_COMPAT_URL"], slots: ["anthropicApiKey", "opencodeGoApiKey", "openaiCompatApiKey"] };
 
 
-beforeEach(() => setLocale("en"));
 
 describe("every credential has one home on the keys page", () => {
   it("files each workspace credential under exactly one row, in one section", () => {

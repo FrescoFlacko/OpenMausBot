@@ -227,8 +227,7 @@ it("the bot says where it lives, and Change holds only the moves that exist; Mak
   expect(q("[data-lives-on]")!.textContent).toBe("Lives on this computer·Change");
   await act(async () => q("[data-lives-on-change]")!.click());
   await settle();
-  expect(all("[data-lives-on-row]").map((row) => row.getAttribute("data-lives-on-row"))).toEqual(["here", "to-cloud", "home:mini"]);
-  expect(q("[data-lives-on-row=to-cloud]")!.textContent).toBe("Move to My CloudMoves Scout with its chats and memory.");
+  expect(all("[data-lives-on-row]").map((row) => row.getAttribute("data-lives-on-row"))).toEqual(["here", "home:mini"]);
   expect(q("[data-lives-on-row='home:mini']")!.textContent).toMatch(/^Make Mac mini my homeMoves every bot on this computer there, not only Scout\./);
   await act(async () => q("[data-lives-on-row='home:mini']")!.click());
   await settle();
@@ -250,16 +249,6 @@ it("the bot says where it lives, and Change holds only the moves that exist; Mak
   await settle();
   expect(workspaces.makeHome).toHaveBeenCalledWith("mini");
   expect(document.body.querySelector("[role=alertdialog]")).toBeNull();
-});
-
-it("Move to My Cloud asks first, in the same confirm as the bot's own menu", async () => {
-  await renderLine();
-  await act(async () => q("[data-lives-on-change]")!.click());
-  await settle();
-  await act(async () => q("[data-lives-on-row=to-cloud]")!.click());
-  await settle();
-  expect(q("[data-bot-move-confirm]")).not.toBeNull();
-  expect(cloudSendPage.moveBots).not.toHaveBeenCalled();
 });
 
 it("no Change without a move: the default bot, a server not offered, and nothing to move to", async () => {

@@ -37,7 +37,6 @@ describe("diagram save eligibility", () => {
 import { getSnippetFileName, parseFenceInfo } from "@/lib/code-block";
 import { markdownImageName, markdownImageOpenUrl } from "@/lib/markdown-image";
 import { StoreProvider } from "@/state/store";
-import { setLocale } from "@/lib/i18n";
 import { ThreadRefsContext } from "./ThreadRefs";
 import * as AttachmentPreview from "./AttachmentPreview";
 import * as OutsideWorkspaceProbe from "./outside-workspace-probe";
@@ -806,15 +805,6 @@ describe("ChatMarkdown attachments", () => {
     expect(html).toContain('title="Preview: report.md"');
     expect(html).not.toContain("/Users/milind/report.md");
     expect(html).not.toContain("C:/Users/Maus/report.md");
-  });
-
-  it("says an image with no source is unavailable in the person's language", () => {
-    setLocale("de");
-    try {
-      expect(renderToStaticMarkup(createElement(ChatMarkdown, { text: "![Sideboard]()" }))).toContain("Bild nicht verfügbar");
-    } finally {
-      setLocale("en");
-    }
   });
 
   it("keeps delivered-file downloads scoped alongside GitHub reference pills", () => {

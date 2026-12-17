@@ -23,7 +23,7 @@ import { useFeedThreadFull } from "@/components/room-feed/feed-fit";
 import { PHONE_LAYOUT, SIDEBAR_AND_BOT_PANEL_FIT, SIDEBAR_AND_NARROW_PANEL_FIT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
 import { anySidePanel, botPanelFloats, panelsMovingSidebar, sidebarFoldsForPanel, type OpenSidePanels } from "@/lib/sidebar-fold";
 import {
-  ActivityPanel, BotSettingsDialog, FilesView, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
+  ActivityPanel, BotSettingsDialog, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
   preloadScreens, RemoteAgentSettingsPanel, SkillBurgersPage, SkillsFinderPage, RoomPanel, SettingsModal, TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
@@ -37,7 +37,6 @@ import { NotificationRail, NotificationsPanel } from "@/components/Notifications
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { CliLoginCard } from "@/components/CliLoginCard";
-import { BotLimitPopup } from "@/components/BotLimitPopup";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
 import { HomeLine } from "@/components/HomeLine";
 import { needsYouVersion } from "@/state/team-people";
@@ -55,7 +54,6 @@ import { botCycleStep, isFocusComposerShortcut, shouldOpenKeyboardShortcuts } fr
 import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
 import { useThreadCycleKeys } from "@/components/thread-cycle";
 import { usePanelKeys } from "@/hooks/use-panel-keys";
-import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { botUnreadCount, showBrowserUnread } from "@/lib/bot-unread";
 import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
@@ -81,12 +79,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const store = useStoreRef();
   const dispatch = store.dispatch;
   const {
-    config, bots, groups, notifications, forkPanel, hydrated, connected,
+    bots, groups, notifications, forkPanel, hydrated, connected,
     activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, appSettingsOpen, notice, skillsFocusBotId,
   } = useStoreSelector((s) => ({
-    config: s.config,
     bots: s.bots,
     groups: s.groups,
     notifications: s.notifications,
@@ -153,8 +150,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useExternalChatLinks({ hydrated, read: store.state }, dispatch);
   useDesktopNotificationOpens({ hydrated, read: store.state }, dispatch);
   useNewBotFromOtherPlace(hydrated === true, useCallback(() => dispatch({ type: "newBot" }), [dispatch]));
-  usePresence({ hydrated, language: config?.language, read: store.state }, dispatch);
-  usePageLanguage(effectiveLanguage(useLanguageChoice(), config?.language), true);
+  usePresence({ hydrated, read: store.state }, dispatch);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const previousViewRef = useRef(activeView);
@@ -321,7 +317,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   return (
     <div data-look="app" className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       <WindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} />
-      <BotLimitPopup />
       <LazyPublishTemplateHost />
       {!framed && strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip">
@@ -359,8 +354,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
       {activeView === "team-map" ? (
         <TeamMapPage />
-      ) : activeView === "files" ? (
-        <FilesView />
       ) : activeView === "skill-burgers" && skillBurger ? (
         <SkillBurgersPage />
       ) : activeView === "skills" ? (

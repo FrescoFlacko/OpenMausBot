@@ -29,7 +29,6 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => null }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
-const { setLocale } = await import("@/lib/i18n");
 const limits = await import("@/lib/limit-resets");
 const { automationSentence, isDone, statusLine } = await import("@/lib/automations");
 const { LimitWarnings } = await import("./automations/LimitWarnings");
@@ -76,7 +75,6 @@ const leave = (target: Element) => flushSync(() => target.dispatchEvent(new Poin
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
-  setLocale("en");
   fixture.dispatch.mockReset();
   fixture.api.mockReset();
   fixture.api.mockImplementation(async () => ({ checkedAt: NOW, engines: [claude(92)] }));

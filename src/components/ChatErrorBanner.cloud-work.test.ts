@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { endCloudWork, setCloudWork } from "@/lib/cloud-work";
-import { setLocale } from "@/lib/i18n";
 import { ChatErrorBanner } from "./ChatErrorBanner";
 
 // A send that failed while the Cloud was being updated is said calmly; once the Cloud is back, that line just goes away.
@@ -14,7 +13,6 @@ let host: HTMLDivElement, root: Root | null = null;
 const dismissed = vi.fn();
 
 beforeEach(() => {
-  setLocale("en");
   dismissed.mockClear();
   host = document.createElement("div");
   document.body.append(host);

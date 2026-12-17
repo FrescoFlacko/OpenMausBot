@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => {
   const account = "0123456789abcdef0123456789abcdef";
@@ -30,7 +29,6 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  setLocale("en");
   fixture.config = { helpers: { own: { workersAi: false }, workersAiAccountId: ACCOUNT } };
   fixture.api.mockReset();
   fixture.api.mockResolvedValue({ helpers: { own: { workersAi: true }, workersAiAccountId: ACCOUNT } });

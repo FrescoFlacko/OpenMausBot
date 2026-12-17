@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { MyWorkItem } from "@/lib/team-work-queue";
 import { MyWorkList } from "./MyWorkList";
 
@@ -17,7 +16,6 @@ let root: Root;
 const onDepartmentChange = vi.fn();
 
 beforeEach(async () => {
-  setLocale("en");
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

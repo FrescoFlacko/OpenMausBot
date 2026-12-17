@@ -19,7 +19,6 @@ const FILES = [
   "src/components/AttachmentStorageSettings.tsx",
   "src/components/AutomaticRecoverySettings.tsx",
   "src/components/CacheKeepWarmSettings.tsx",
-  "src/components/CloudAccountSettings.tsx",
   "src/components/CloudKeepHere.tsx",
   "src/components/CloudUsageMeter.tsx",
   "src/components/ConnectedWorkspacesSettings.tsx",
@@ -37,7 +36,6 @@ const FILES = [
   "src/components/PhoneDevicesSection.tsx",
   "src/components/PlaceLookCard.tsx",
   "src/components/PlanUsage.tsx",
-  "src/components/ProIntroduction.tsx",
   "src/components/ProfileSettings.tsx",
   "src/components/RoomTurnTimeoutSettings.tsx",
   "src/components/Select.tsx",
@@ -81,7 +79,6 @@ const FILES = [
   "src/components/settings/pages/OverviewPage.tsx",
   "src/components/settings/pages/SettingsPageBody.tsx",
   "src/components/settings/pages/SpendingPage.tsx",
-  "src/components/settings/plan-parts.tsx",
   "src/components/usage/TraceWaterfall.tsx",
 ];
 
@@ -89,7 +86,6 @@ const FILES = [
 const DEBT: Record<string, number> = {
   "src/components/AboutMeSettings.tsx": 2,
   "src/components/ActivitySection.tsx": 4,
-  "src/components/CloudAccountSettings.tsx": 2,
   "src/components/CloudUsageMeter.tsx": 8,
   "src/components/EnginesSettings.tsx": 13,
   "src/components/HomeLine.tsx": 1,
@@ -97,7 +93,6 @@ const DEBT: Record<string, number> = {
   "src/components/NewBotDialog.tsx": 10,
   "src/components/PhoneDevicesSection.tsx": 5,
   "src/components/PlanUsage.tsx": 3,
-  "src/components/ProIntroduction.tsx": 2,
   "src/components/ProfileSettings.tsx": 2,
   "src/components/Select.tsx": 9,
   "src/components/ServerList.tsx": 2,

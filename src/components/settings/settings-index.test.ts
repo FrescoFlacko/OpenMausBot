@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { setLocale, t } from "@/lib/i18n";
+import { describe, expect, it } from "vitest";
+import { t } from "@/lib/i18n";
 import { en } from "@/locales";
 import type { AppSettingsSection } from "@/state/store";
 import {
@@ -7,8 +7,6 @@ import {
   type SettingsContext,
 } from "./settings-index";
 import { SETTINGS_PAGE_IDS } from "./settings-pages";
-
-beforeEach(() => setLocale("en"));
 
 const ids = (ctx: SettingsContext) => visiblePages(ctx).map((page) => page.id);
 const PLACE_PAGES = ["overview", "ai", "bots", "usage", "transfer", "data"];
@@ -75,7 +73,6 @@ describe("the pages", () => {
     }
     expect(find("spending", simple)[0]).toMatchObject({ entry: { page: "usage" } });
     expect(find("spending", simple)[0]?.advanced).toBeUndefined();
-    expect(find("language", simple)[0]?.entry.page).toBe("app");
     expect(find("backups", simple)[0]).toMatchObject({ entry: { page: "transfer" }, advanced: undefined });
   });
 

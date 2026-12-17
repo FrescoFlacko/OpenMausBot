@@ -18,7 +18,6 @@ import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { engineReady, providerName } from "./EngineLibrary";
 import { MakeHomeConfirm } from "./MakeHomeLine";
 import { MENU_HEADING, MENU_ITEM_SEPARATOR, MENU_SHEET, SIMPLE_MENU_META } from "./menu-recipe";
-import { useMoveToMyCloud } from "./MoveToMyCloud";
 import { useMoveToPlace } from "./MoveToPlace";
 import { ShortcutHint } from "./ShortcutHint";
 import { navigateThreadMenu } from "./BotProjects";
@@ -233,12 +232,11 @@ export function NewBotItems({ itemClass, advanced, onClose, onNewBot, onChoosing
 }
 
 /** On the bot: "Lives on this computer · Change", once the person has more than one place. Change holds only the moves
- * that exist today: Move to My Cloud for this bot (its own confirm, as from its menu), and Make … my home for a server,
- * which moves every bot, asked first as everywhere (MakeHomeConfirm). With none, the line has no Change. */
+ * that exist today: Make … my home for a server, which moves every bot, asked first as everywhere (MakeHomeConfirm), and
+ * a move to each server of the person's own. With none, the line has no Change. */
 export function LivesOnLine({ bot, align = "center" }: { bot: Bot; align?: "center" | "start" }) {
   const [open, setOpen] = useState(false);
   const places = useLivingPlaces({ live: open });
-  const move = useMoveToMyCloud();
   const toPlace = useMoveToPlace();
   const [offers, setOffers] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
@@ -256,7 +254,7 @@ export function LivesOnLine({ bot, align = "center" }: { bot: Bot; align?: "cent
   if (places.length < 2 || isPlacedBot(bot)) return null;
   const place = homeOf(bot, places, MY_CLOUD_TEAM);
   if (!place) return null;
-  const moves = place.here ? botMoves({ places, toCloud: move.can(bot), offers }) : [];
+  const moves = place.here ? botMoves({ places, offers }) : [];
   const state = blockLine(place);
   // A server of the person's own this one bot can move to; the Chief's rows say why it stays.
   const servers = place.here ? toPlace.places(bot) : [];
@@ -273,10 +271,7 @@ export function LivesOnLine({ bot, align = "center" }: { bot: Bot; align?: "cent
         className={cn("absolute top-full z-40 mt-1.5 w-[300px] max-w-[calc(100vw-32px)] whitespace-normal text-start", align === "center" ? "start-1/2 -translate-x-1/2 rtl:translate-x-1/2" : "start-0", MENU_SHEET)}>
         <div className={MENU_HEADING} dir="auto">{t("livesOn.heading", { name: bot.name })}</div>
         <PlaceRow place={place} title={placeTitle(place)} detail={state ?? t("livesOn.hereLine")} checked data={{ "data-lives-on-row": "here" }} onClick={() => setOpen(false)} />
-        {moves.map((entry) => entry.kind === "to-cloud"
-          ? <PlaceRow key="to-cloud" place={{ ...place, kind: "my-cloud" }} title={t("cloudSend.botMove.menu")} detail={t("livesOn.moveLine", { name: bot.name })}
-            data={{ "data-lives-on-row": "to-cloud" }} onClick={() => { setOpen(false); move.ask(bot); }} />
-          : <PlaceRow key={entry.place.key} place={entry.place} title={t("rail.makeHome", { name: placeTitle(entry.place) })} disabled={unreachable(entry.place)}
+        {moves.map((entry) => <PlaceRow key={entry.place.key} place={entry.place} title={t("rail.makeHome", { name: placeTitle(entry.place) })} disabled={unreachable(entry.place)}
             detail={blockLine(entry.place) && unreachable(entry.place) ? blockLine(entry.place) : `${t("livesOn.homeLine", { name: bot.name })} ${t("rail.makeHomeDataStays", { name: placeTitle(entry.place) })}`}
             data={{ "data-lives-on-row": `home:${entry.place.key}` }} onClick={() => { setOpen(false); setHomeAsk(entry.place); }} />)}
         {servers.map((target) => <PlaceRow key={`move:${target.key}`} place={{ key: target.key, kind: "own-server", name: target.name, here: false, make: null }}
@@ -284,7 +279,7 @@ export function LivesOnLine({ bot, align = "center" }: { bot: Bot; align?: "cent
           detail={bot.chiefOfStaff ? t("placeMove.chiefStays") : targetLine(target) ?? t("placeMove.moveLine", { name: bot.name })}
           data={{ "data-lives-on-row": `move:${target.key}`, "data-place-move-state": target.state }} onClick={() => { void toPlace.ask(bot, target).then(() => setOpen(false)); }} />)}
       </div>}
-      {move.dialog}{toPlace.dialog}
+      {toPlace.dialog}
       <MakeHomeConfirm id={homeAsk?.key ?? null} name={homeAsk ? placeTitle(homeAsk) : ""} open={homeAsk !== null} onCancel={() => setHomeAsk(null)} onStarted={() => setHomeAsk(null)} />
     </div>
   );

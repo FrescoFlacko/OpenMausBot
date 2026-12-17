@@ -57,7 +57,6 @@ const cloudSendPage = {
 let host: HTMLDivElement, root: Root;
 const q = (selector: string) => document.body.querySelector<HTMLElement>(selector);
 const all = (selector: string) => [...document.body.querySelectorAll<HTMLElement>(selector)];
-const labels = (selector: string) => all(`${selector} > [role^="menuitem"], ${selector} > button`).map((item) => item.textContent?.trim() ?? "");
 const flush = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve(); }); };
 const tree = (bots: Bot[]) => createElement(BotEditorStore, {
   value: { state: { ...initialState, connected: true, bots, selectedId: bots[0]!.id, hydrated: true as const }, dispatch: vi.fn(),
@@ -97,44 +96,9 @@ afterEach(async () => {
   vi.unstubAllGlobals(); delete (window as { ogb?: unknown }).ogb;
 });
 
-describe("with the switch off, the bot menu and the moved rows are as they were", () => {
-  it("Simple: Move to My Cloud sits under More, and there is no Move to", async () => {
-    mode.advanced = false;
-    await render();
-    await openMenu();
-    const top = labels("[data-bot-menu]:not([data-bot-menu-flyout])");
-    expect(top).toEqual(["Pin", "Move to department", "Mark as unread", "New threadCtrl Shift N", "View threads", "Set as main thread", "Rename", "Publish", "More", "Archive", "Delete"]);
-    expect(top).not.toContain("Move to");
-    expect(q("[data-bot-menu-place]")).toBeNull();
-    await click(q("[data-bot-menu-more]"));
-    expect(labels("[data-bot-menu-flyout=more]")).toEqual(["Edit profile", "Pause bot", "Pause every bot", "Make Chief of Staff", "Duplicate", "Move to My Cloud", "Copy conversation ID"]);
-  });
-
-  it("Advanced: Move to My Cloud is a flat item, and there is no Move to", async () => {
-    mode.advanced = true;
-    await render();
-    await openMenu();
-    const items = labels("[data-bot-menu]");
-    expect(items, "exactly as on main, in order").toEqual(["New threadCtrl Shift N", "New thread in a working folder…", "New folder", "Delete all threads…", "Pin", "Make Chief of Staff", "Move to department", "Mark as Unread",
-      "Mark all conversations as read", "Edit Profile", "Duplicate", "Pause bot", "Pause every bot", "Publish", "Copy conversation ID", "Move to My Cloud", "Archive", "Delete"]);
-    expect(items).toContain("Move to My Cloud");
-    expect(items).not.toContain("Move to");
-    expect(q("[data-bot-menu-place]")).toBeNull();
-  });
-
-  it.each([false, true])("advanced %s: the bots on My Cloud share one row, with no menu; a bot on a server has its own row", async (advanced) => {
-    mode.advanced = advanced;
-    await render([...OWN, onCloud("ivy"), onCloud("bo"), onMini("rover")]);
-    expect(all("[data-moved-to-my-cloud]").map((row) => row.textContent)).toEqual(["2 bots live on My Cloud"]);
-    expect(all("[data-moved-to-place]").map((row) => row.textContent)).toEqual(["Rover lives on Mac mini"]);
-    expect(q("[data-moved-row-actions]")).toBeNull();
-  });
-});
-
 const OLD = { key: "s9f3a61c2", name: "Old box" };
 const ON: PlaceMoveState = { on: true, places: [{ ...MINI, state: "ready" }, { ...OLD, state: "update" }], sources: [{ ...MINI, state: "ready" }, { key: "cloud", name: "My Cloud", state: "ready" }], moves: [], here: { name: "Work laptop" } };
 const going = (over: Partial<PlaceMoveView> = {}): PlaceMoveView => ({ bot: { id: "scout", name: "Scout" }, to: MINI, state: "moving", step: "copy", cancel: true, progress: { done: 2, total: 5 }, ...over });
-const placeRows = () => all("[data-bot-menu-flyout=place] [data-move-to]").map((row) => `${row.dataset.moveTo}${row.hasAttribute("disabled") ? " (dimmed)" : ""}: ${row.textContent}`);
 
 describe("with the switch off, another place's row keeps its one item", () => {
   it.each([false, true])("advanced %s: My Cloud's row of a bot that moved there from here offers only Open on My Cloud's page", async (advanced) => {
@@ -151,49 +115,6 @@ describe("with the switch off, another place's row keeps its one item", () => {
 });
 
 describe("with the switch on, one Move to lists every place", () => {
-  it.each([false, true])("advanced %s: Move to replaces Move to My Cloud and Move to {server}; its rows open the confirms that exist", async (advanced) => {
-    mode.advanced = advanced;
-    known.now = ON;
-    await render();
-    await openMenu();
-    if (!advanced) {
-      const top = labels("[data-bot-menu]:not([data-bot-menu-flyout])");
-      expect(top.indexOf("Move to"), "beside Move to department, at the top of the Simple menu").toBe(top.indexOf("Move to department") + 1);
-      await click(q("[data-bot-menu-more]"));
-      expect(labels("[data-bot-menu-flyout=more]")).not.toContain("Move to My Cloud");
-      expect(labels("[data-bot-menu-flyout=more]").some((label) => label.startsWith("Move to "))).toBe(false);
-      await openMenu();
-    } else {
-      const items = labels("[data-bot-menu]");
-      expect(items).toContain("Move to");
-      expect(items).not.toContain("Move to My Cloud");
-      expect(items).not.toContain("Move to Mac mini");
-    }
-    await click(q("[data-bot-menu-place]"));
-    expect(placeRows()).toEqual(["cloud: My CloudWorks when this computer is off", `${MINI.key}: Mac miniYour own server`, `${OLD.key} (dimmed): Old boxUpdate Old box to move bots here`]);
-    await click(q(`[data-move-to="${MINI.key}"]`));
-    expect(placeMove.facts).toHaveBeenCalledWith("scout", MINI.key);
-    expect(q("[data-bot-menu]")).toBeNull();
-    expect(document.body.textContent).toContain("Move Scout to Mac mini?");
-    await click([...document.body.querySelectorAll<HTMLElement>("button")].find((entry) => entry.textContent === "Move") ?? null);
-    expect(placeMove.start).toHaveBeenCalledWith("scout", MINI.key);
-    await openMenu();
-    await click(q("[data-bot-menu-place]"));
-    await click(q("[data-move-to=cloud]"));
-    expect(document.body.textContent).toContain("Move Scout to My Cloud?");
-  });
-
-  it("the Chief of Staff's servers are dimmed with why; the helper every place has gets no Move to", async () => {
-    mode.advanced = true;
-    known.now = ON;
-    await render([bot("scout", { chiefOfStaff: true }), bot("helper", { defaultBot: { v: 1 } } as unknown as Partial<Bot>)]);
-    await openMenu();
-    await click(q("[data-bot-menu-place]"));
-    expect(placeRows().slice(1)).toEqual([`${MINI.key} (dimmed): Mac miniYour Chief of Staff stays with its team`, `${OLD.key} (dimmed): Old boxYour Chief of Staff stays with its team`]);
-    await openMenu("helper");
-    expect(q("[data-bot-menu-place]")).toBeNull();
-  });
-
   it.each([false, true])("advanced %s: a bot on its way says how far on its row, and its menu cancels instead of moving it again", async (advanced) => {
     mode.advanced = advanced;
     known.now = { ...ON, moves: [going()] };
@@ -247,17 +168,6 @@ describe("with the switch on, one Move to lists every place", () => {
     await flush();
     expect(placeMove.seen).toHaveBeenCalledWith("rover");
     expect(placeMove.seen).not.toHaveBeenCalledWith("ledger");
-  });
-
-  it.each([false, true])("advanced %s: the bots on My Cloud get a row each, whose Move to brings that one back", async (advanced) => {
-    mode.advanced = advanced;
-    known.now = ON;
-    await render([...OWN, onCloud("ivy"), onCloud("bo"), onMini("rover")]);
-    expect(all("[data-moved-to-my-cloud]").map((row) => row.textContent)).toEqual(["Ivy lives on My Cloud", "Bo lives on My Cloud"]);
-    await click(all("[data-moved-row-actions]")[1] ?? null);
-    await click(q("[data-move-to-open]"));
-    await click(q("[data-move-to=computer]"));
-    expect(placeMove.facts).toHaveBeenCalledWith("bo", "computer");
   });
 });
 

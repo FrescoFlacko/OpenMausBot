@@ -1,14 +1,10 @@
 import { ChevronDown, ChevronRight, Sparkles } from "lucide-react";
-import { useRef } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
-import { AccountMoveStatus, useAccountMoveLine } from "./AccountMove";
-import { CloudRoomCard } from "./CloudRoomCard";
-import { CloudUsageCard } from "./CloudUsageMeter";
 import { endCloudHowTo, useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitcher";
 import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
 import { StorageNotice } from "./StorageNotice";
@@ -48,20 +44,12 @@ function SimpleSkillsButton() {
 }
 
 function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
-  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
   const place = useSimplePlace();
   const account = useSimpleAccount(place, owner, archived);
-  const move = useAccountMoveLine(cloudHome);
-  const footer = useRef<HTMLDivElement>(null);
-  // The move's words open the account menu just below them, where the move's row is.
-  const openAccount = () => footer.current?.querySelector("[data-sidebar-account]")?.closest("button")?.click();
   return (
-    <div ref={footer} data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
-      <CloudRoomCard />
-      <CloudUsageCard />
+    <div data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
       <SidebarPlaceStatus place={place} className="mb-2 px-1" />
       <StorageNotice className="mb-2 px-1" />
-      <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
       <div className="flex items-center gap-2 not-first:mt-2">
         <SidebarProfileMenu simple={account} />
         <SimpleSkillsButton />
@@ -117,8 +105,6 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
         </>
       ) : (
         <>
-          <CloudRoomCard />
-          <CloudUsageCard />
           <StorageNotice className="px-2" />
           <div className="flex items-center gap-1 not-first:mt-3">
             <div className="min-w-0 flex-1">

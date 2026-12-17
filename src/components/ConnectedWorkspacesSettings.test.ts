@@ -1,7 +1,6 @@
 import { Children, createElement, isValidElement, type EffectCallback, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 const f = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[] }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(),
   useState: (initial: unknown) => { const index = f.index++; if (!(index in f.values)) f.values[index] = typeof initial === "function" ? (initial as () => unknown)() : initial;
@@ -42,9 +41,9 @@ function stub(extra: Record<string, unknown> = {}) {
 async function mount() { render(); for (const effect of f.effects) effect(); await flush(); }
 beforeEach(() => {
   f.values = []; f.index = 0; f.effects = [];
-  stub(); setLocale("en");
+  stub();
 });
-afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); config.value = {}; });
+afterEach(() => { vi.unstubAllGlobals(); config.value = {}; });
 
 const LOCAL_ENV = { id: "env-1", kind: "local", name: "Work", dataDir: "/home/me/.openmausbot-work", missing: false };
 const GONE_ENV = { id: "env-2", kind: "local", name: "Old", dataDir: "/home/me/.openmausbot-old", missing: true };
@@ -201,9 +200,3 @@ it("a server of the person's own: its row's lend switch (ServerList) stands in f
   expect(render().html).toContain("Computer access · VPS");
 });
 
-it("shows local environment controls in Simplified Chinese", async () => {
-  stubEnvironments(); setLocale("zh"); await mount();
-  const { html } = render();
-  expect(html).toContain("每个环境都有自己的机器人、会话和数据文件夹");
-  expect(html).not.toContain("Separate setups on this computer");
-});

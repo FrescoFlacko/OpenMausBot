@@ -22,7 +22,6 @@ vi.mock("@/state/store", async (original) => {
 });
 const { KEY_CATALOG, savedState } = await import("@/components/keys/key-catalog");
 const { KeyCatalogRow } = await import("@/components/keys/KeysPage");
-const { setLocale } = await import("@/lib/i18n");
 
 const ROOT = new URL("../..", import.meta.url);
 const ACCOUNT_ID = "0123456789abcdef0123456789abcdef";
@@ -155,7 +154,6 @@ afterAll(async () => {
 const saveds = KEY_CATALOG.filter((entry) => entry.target || EXTRA_PATCH[entry.id]);
 
 it("saves every kind of credential, reads it back and shows it masked to its last four, then removes it", async () => {
-  setLocale("en");
   expect(saveds.map((entry) => entry.id)).toEqual([
     "openai", "anthropic", "xai", "openrouter", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "deepseek", "opencodeGo", "openaiCompat",
     "liveKey", "elevenlabs", "geminiTts", "fishAudio", "cartesiaTts", "box", "composio", "treg", "postiz", "jev", "openrouterHelper", "workersAi", "imageOpenai", "imageCustom",

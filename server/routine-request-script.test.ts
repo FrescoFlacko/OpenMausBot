@@ -7,7 +7,6 @@ import type { DirectApply } from "./direct-apply.ts";
 import { RoutineRequestService, type RoutineRequestMessage, type RoutineRequestOptionCard, type RoutineRequestStore } from "./routine-requests.ts";
 import { routineRequestCardDataSchema } from "./routine-request-schemas.ts";
 import { RoutineManager } from "./routines.ts";
-import "./server-line-packs.ts";
 
 class MemoryStore implements RoutineRequestStore {
   readonly messages: RoutineRequestMessage[] = [];

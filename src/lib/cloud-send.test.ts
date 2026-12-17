@@ -1,11 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setLocale } from "@/lib/i18n";
-import en from "@/locales/en.json";
-import ptBr from "@/locales/pt-br.json";
-import { botMoveLine, countedList, filterBots, ipcErrorText, moveLine, moveQuietUntil } from "./cloud-send";
-
-beforeEach(() => { setLocale("en"); });
-afterEach(() => { setLocale("en"); });
+import { describe, expect, it } from "vitest";
+import { countedList, filterBots, moveLine, moveQuietUntil } from "./cloud-send";
 
 describe("what a send got across", () => {
   it("counts saved secrets beside logins, and says nothing of them when none went", () => {
@@ -27,16 +21,6 @@ describe("choosing which bots move", () => {
     expect(filterBots(bots, "   ")).toBe(bots);
   });
 
-  it("says how the chosen bots' move goes, for one bot and for many, in both languages", () => {
-    const move = (phase: "moving" | "failed" | "done", bots?: number) => ({ bot: { id: "bots-1", name: "Ada" }, team: { id: "my-cloud", name: "My Cloud" }, phase, ...(bots ? { bots } : {}) });
-    expect(botMoveLine(move("moving", 1))).toEqual({ kind: "sending", text: "Moving Ada to My Cloud…" });
-    expect(botMoveLine(move("moving", 12)).text).toBe("Moving 12 bots to My Cloud…");
-    expect(botMoveLine(move("done", 12))).toEqual({ kind: "done", text: "12 bots live on My Cloud now." });
-    expect(botMoveLine(move("failed")).kind).toBe("failed");
-    setLocale("pt-br");
-    expect(botMoveLine(move("done", 1)).text).toBe("Ada agora vive no Cloud.");
-  });
-
   it("says nothing on the move's line while the person is asked, and nothing waits for it", () => {
     expect(moveLine({ phase: "choose" }, "local")).toBeNull();
     expect(moveQuietUntil({ phase: "choose" })).toBe(0);
@@ -54,23 +38,6 @@ describe("the one-time move's line", () => {
       "easy: it only works on that computer, so bots here can't use it.",
     ]);
     expect(moveLine({ ...done, place: "Garage server", stayed: [{ name: "easy" }] }, "cloud")?.extra).toEqual(["easy: it only works on that computer, so bots here can't use it."]);
-  });
-
-  it("says how far the check of what arrived is, that My Cloud is slow and when it goes on, and which computer it waits for", () => {
-    expect(moveLine({ phase: "finishing", checking: { step: "chats", done: 400, total: 1000, bots: 25 } }, "local")?.text).toBe("Moving to My Cloud… checking 25 bots' chats there, 40%");
-    expect(moveLine({ phase: "finishing", checking: { step: "chats", done: 1, total: 3, bots: 1 } }, "local")?.text).toBe("Moving to My Cloud… checking your bot's chats there, 33%");
-    expect(moveLine({ phase: "finishing", checking: { step: "files", done: 10, total: 100, bots: 25 } }, "local")?.text).toBe("Moving to My Cloud… checking your bots' files there, 10%");
-    expect(moveLine({ phase: "finishing", checking: { step: "manifest", done: 0, total: 0, bots: 0 } }, "local")?.text).toBe("Moving to My Cloud… checking that everything arrived");
-    const until = new Date(2026, 10, 9, 14, 5).getTime();
-    const time = new Intl.DateTimeFormat("en", { timeStyle: "short" }).format(until);
-    expect(moveLine({ phase: "copy", slow: { until } }, "local")).toMatchObject({ kind: "sending", text: `My Cloud is slow to answer. Your move goes on from where it was at ${time}.` });
-    expect(moveLine({ phase: "finishing", checking: { step: "chats", done: 5, total: 9, bots: 2 }, slow: { until } }, "local")?.text).toContain("My Cloud is slow to answer");
-    expect(moveLine({ phase: "copy", slow: { until }, failing: { error: "My Cloud did not answer." } }, "local")?.kind, "a day of failing still says so, with Try again").toBe("failed");
-    expect(moveLine({ phase: "copy", queued: { name: "Milind's Mac" } }, "local")?.text).toBe("Waiting for Milind's Mac to finish moving to My Cloud. Your bots move right after.");
-    expect(moveLine({ phase: "wait", queued: { name: "" } }, "local")?.text).toBe("Waiting for your other computer to finish moving to My Cloud. Your bots move right after.");
-    expect(moveLine({ phase: "finishing", checking: { step: "chats", done: 1, total: 2, bots: 3 }, place: "Garage server" }, "local")?.text).toBe("Moving to Garage server… checking 3 bots' chats there, 50%");
-    setLocale("pt-br");
-    expect(moveLine({ phase: "finishing", checking: { step: "chats", done: 400, total: 1000, bots: 25 } }, "local")?.text).toBe("Indo para o Cloud… conferindo as conversas de 25 bots lá, 40%");
   });
 
   it("says where the move is on whichever page is open, and who it waits for", () => {
@@ -112,19 +79,6 @@ describe("the one-time move's line", () => {
     expect(moveLine({ phase: "finishing", failing: { error: null } }, "local")?.text).toBe("Your bots couldn't move to My Cloud yet.");
   });
 
-  it("keeps a coded failure in the reader's language for My Cloud and a server of the person's own", () => {
-    const place = "Garage server";
-    const failing = { error: "Sign in to Garage server in the app first.", errorKey: "serverError.team.signInFirst", errorParams: { team: place } };
-    expect(moveLine({ phase: "copy", failing, place }, "local")).toMatchObject({
-      text: "Your bots couldn't move to Garage server yet: Sign in to Garage server in the app first.", reason: failing.error,
-    });
-    setLocale("pt-br");
-    expect(moveLine({ phase: "copy", failing }, "local")?.reason).toBe("Primeiro, faça login em Garage server no app.");
-    expect(moveLine({ phase: "copy", failing, place }, "local")).toMatchObject({
-      text: "Seus bots ainda não conseguiram ir para Garage server: Primeiro, faça login em Garage server no app.", reason: "Primeiro, faça login em Garage server no app.",
-    });
-  });
-
   it("names what did not move and why, on a failing line and on the done line, for My Cloud and a server of the person's own", () => {
     const items = [{ label: "tidy", error: "OpenMausBot on this computer did not answer." }, { label: "Reply to email", error: "This app automation stays on the computer it came from." }];
     const lines = ["tidy: OpenMausBot on this computer did not answer.", "Reply to email: This app automation stays on the computer it came from."];
@@ -146,26 +100,6 @@ describe("the one-time move's line", () => {
     expect(moveLine({ phase: "back", lost: true }, "local")?.text).toContain("couldn't come back");
     expect(moveLine({ phase: "back" }, "cloud")).toBeNull();
   });
-
-  it("is in every language's own words", () => {
-    setLocale("de");
-    expect(moveLine({ phase: "copy" }, "local")?.text).toBe("Deine Bots ziehen in die Cloud um…");
-    expect(moveLine({ phase: "copy", updating: true }, "local")?.text).toBe("My Cloud wird gerade aktualisiert. Dein Umzug beginnt, sobald das erledigt ist.");
-    expect(moveLine({ phase: "wait", waitingFor: "", waitingWhat: "sign-in" }, "local")?.text).toBe("Deine Bots ziehen in die Cloud um… warte, bis eine Anmeldung fertig ist");
-  });
-});
-
-describe("the line on a computer whose bots came home to another one", () => {
-  const since = Date.UTC(2026, 9, 21, 12);
-  it("names that computer and the date of this computer's own copy, with automations off, and closes like the others", () => {
-    expect(moveLine({ phase: "back", elsewhere: { name: "MacBook Air", since } }, "local"))
-      .toEqual({ kind: "done", text: "Your bots came back to MacBook Air. This computer keeps its copy from October 21, 2026, with automations off.", extra: [] });
-    expect(moveLine({ phase: "back", elsewhere: { name: "MacBook Air" } }, "local")?.text, "a copy already deleted is not offered").toBe("Your bots came back to MacBook Air.");
-    expect(moveLine({ phase: "back", elsewhere: { name: "MacBook Air", since } }, "cloud")).toBeNull();
-    setLocale("de");
-    expect(moveLine({ phase: "back", elsewhere: { name: "MacBook Air", since } }, "local")?.text)
-      .toBe("Deine Bots sind zurück auf MacBook Air. Dieser Computer behält seine Kopie vom 21. Oktober 2026, mit ausgeschalteten Automatisierungen.");
-  });
 });
 
 describe("the line on a computer whose bots come home because the person keeps them here", () => {
@@ -177,25 +111,6 @@ describe("the line on a computer whose bots come home because the person keeps t
     expect(moveLine({ phase: "back", kept: true }, "local"))
       .toEqual({ kind: "done", text: "This computer's bots are back here, and their automations run on this computer. My Cloud keeps a copy of them with their automations off.", extra: [] });
     expect(moveLine({ phase: "back", kept: true }, "cloud")).toBeNull();
-  });
-});
-
-describe("a refusal the preload words before main is asked", () => {
-  const unclicked = en["cloudAccount.keepHere.unclicked"];
-  const keys = ["cloudAccount.keepHere.unclicked", "cloudSend.move.unclicked", "teamMove.unclicked"] as const;
-
-  it("each one shown on a page reads in pt-BR", () => {
-    setLocale("pt-br");
-    for (const key of keys) expect(ipcErrorText(new Error(en[key])), key).toBe(ptBr[key]);
-  });
-
-  it("shows in the app's language, and main's own words stay as main wrote them", () => {
-    expect(ipcErrorText(new Error(unclicked))).toBe(unclicked);
-    setLocale("pt-br");
-    expect(ipcErrorText(new Error(unclicked))).toBe(ptBr["cloudAccount.keepHere.unclicked"]);
-    expect(ipcErrorText(new Error("Error invoking remote method 'one-home:keep-set': Error: Os bots deste computador estão voltando.")))
-      .toBe("Os bots deste computador estão voltando.");
-    expect(ipcErrorText("not an error")).toBeNull();
   });
 });
 

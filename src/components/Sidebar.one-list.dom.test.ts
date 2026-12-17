@@ -26,7 +26,6 @@ vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true }));
 
 const { Sidebar } = await import("./Sidebar");
 const { BotEditorStore, initialState } = await import("@/state/store");
-const { setLocale } = await import("@/lib/i18n");
 const { resetPlacesTogetherForTest } = await import("@/lib/places-together");
 const { resetPlaceRowsForTest } = await import("@/lib/place-rows");
 
@@ -113,7 +112,6 @@ beforeEach(() => {
   answer = async () => said();
   localStorage.clear();
   hydrated = false;
-  setLocale("en");
   mode.advanced = false;
   host = document.createElement("div");
   document.body.append(host);
@@ -144,24 +142,6 @@ async function htmlWith(ogb: unknown, bots = OWN): Promise<string> {
 // Simple on a desktop pulls the sidebar in from the window's edge; these draw it kept open.
 beforeEach(() => setEdgePin("left", true));
 afterEach(() => closeEdges());
-
-describe("switch off: nothing changes", () => {
-  for (const advanced of [false, true]) {
-    it(`the ${advanced ? "Advanced" : "Simple"} sidebar is the same with the switch off, with main never answering, and in a browser`, async () => {
-      mode.advanced = advanced;
-      const bots = [...OWN, bot("nova", { unread: true, tasks: [{ threadId: "nova-t", title: "Chat", createdAt: 1, unread: true }] })];
-      const browser = await htmlWith(null, bots);
-      answer = async () => said({ on: false, other: null });
-      const off = await htmlWith({ placesTogether: page }, bots);
-      answer = () => new Promise(() => {});
-      const silent = await htmlWith({ placesTogether: page }, bots);
-      expect(off).toBe(browser);
-      expect(silent).toBe(browser);
-      expect(browser).not.toContain("data-bot-place");
-      expect(page.state).toHaveBeenCalled();
-    });
-  }
-});
 
 describe("switch on: one list", () => {
   for (const advanced of [false, true]) it(`${advanced ? "Advanced" : "Simple"}: My Cloud's bots land in a "My Cloud" department after this computer's departments; this computer's bots stay where they were`, async () => {
@@ -534,19 +514,6 @@ describe("switch on: one list", () => {
     await act(async () => changed());
     await act(async () => { await Promise.resolve(); });
     expect(q('[data-sidebar-bot-row="cloud:scout"] [data-bot-place-badge]')!.getAttribute("data-bot-place-badge")).toBe("cloud");
-  });
-
-  it("a bot moved to My Cloud keeps today's row unless My Cloud's rows already list it", async () => {
-    window.ogb = { placesTogether: page } as never;
-    const moved = bot("old", { hidden: true, movedTo: { team: { id: "my-cloud", name: "My Cloud" }, state: "moved", at: 1 } } as Partial<Bot>);
-    answer = async () => said({ other: { home: "cloud", state: "signin", bots: [] } });
-    await render([...OWN, moved]);
-    expect(q("[data-moved-to-my-cloud]")).not.toBeNull();
-    answer = async () => said({ other: { home: "cloud", state: "ready", bots: [row("old")] } });
-    await act(async () => changed());
-    await act(async () => { await Promise.resolve(); });
-    expect(q("[data-moved-to-my-cloud]")).toBeNull();
-    expect(q('[data-sidebar-bot-row="cloud:old"]')).not.toBeNull();
   });
 
   it("a place that never answers leaves this place's list whole, and the first answer adds its rows without a wait", async () => {

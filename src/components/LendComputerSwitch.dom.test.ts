@@ -5,7 +5,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { lendLine } from "@/lib/use-lend-computer";
 
 let capabilities: { host: { label: string; platform: string }; localComputer: { reasonCode?: string; available: boolean } };
@@ -25,7 +24,6 @@ const REMOTE_PAGE = { host: { label: "macOS", platform: "darwin" }, localCompute
 const own = (over: Partial<Extract<DesktopLendView, { lendable: true }>> = {}): DesktopLendView => ({ name: "hetzner-1", lendable: true, on: false, connected: false, paused: false, ...over });
 
 beforeEach(() => {
-  setLocale("en");
   vi.clearAllMocks();
   capabilities = REMOTE_PAGE;
   Object.assign(window, { ogb: { lendComputer } });

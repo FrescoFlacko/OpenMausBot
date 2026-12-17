@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo, Message } from "@/state/store";
 import { failedTurnTool } from "../../shared/failed-turn";
 import { SPEND_LIMIT_REFUSAL } from "../../shared/setting-fixes";
-import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => {
   vi.stubGlobal("window", {});
@@ -38,7 +37,6 @@ const show = (tool: NonNullable<Message["tool"]>, room = false) =>
 const buttons = (html: string) => (html.match(/<button[^>]*>[\s\S]*?<\/button>/g) ?? []).map((button) => button.replace(/<[^>]+>/g, ""));
 
 beforeEach(() => {
-  setLocale("en");
   Object.assign(fixture, { admin: true, advanced: true, phone: false });
   fixture.bots = [{ id: "scout", name: "Scout", threadId: "t-scout", modelSelection: { instanceId: "openrouter", model: "free-model" } } as Bot];
 });

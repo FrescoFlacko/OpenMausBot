@@ -1,5 +1,4 @@
 import { createElement, memo, useEffect, useState, type ComponentType, type MemoExoticComponent, type ReactNode } from "react";
-import { useActiveLocale } from "@/lib/use-active-locale";
 import { createPortal } from "react-dom";
 import { t } from "@/lib/i18n";
 import { meteredOrSlowConnection } from "@/lib/connection";
@@ -51,7 +50,6 @@ export function lazyScreen<Props>(
  * it by. */
 function pureScreen<Props>(screen: LazyScreen<Props>): LazyScreen<Props> {
   function PureScreen(props: Props) {
-    useActiveLocale();
     return createElement(screen as ComponentType<Props & object>, props as Props & object);
   }
   return Object.assign(memo(PureScreen), { preload: screen.preload }) as LazyScreen<Props>;
@@ -79,7 +77,6 @@ function ScreenUnavailable() {
 
 export const ActivityPanel = lazyScreen("ActivityPanel", async () => (await import("./ActivityPanel")).ActivityPanel);
 export const BotSettingsDialog = pureScreen(lazyScreen("BotSettingsDialog", async () => (await import("./BotSettingsDialog")).BotSettingsDialog));
-export const FilesView = lazyScreen("FilesView", async () => (await import("./FilesView")).FilesView);
 export const InspectorPanel = lazyScreen("InspectorPanel", async () => (await import("./InspectorPanel")).InspectorPanel);
 export const KeyboardShortcutsModal = lazyScreen("KeyboardShortcutsModal", async () => (await import("./KeyboardShortcutsModal")).KeyboardShortcutsModal);
 export const NewBotDialog = lazyScreen("NewBotDialog", async () => (await import("./NewBotDialog")).NewBotDialog);
@@ -106,7 +103,7 @@ export const TeamFilesPage = lazyScreen("TeamFilesPage", async () => (await impo
 
 // Most opened first: a Cloud page fetches these in this order.
 const SCREENS = [
-  SettingsModal, BotSettingsDialog, TriggersPage, ActivityPanel, FilesView, InspectorPanel, KeyboardShortcutsModal,
+  SettingsModal, BotSettingsDialog, TriggersPage, ActivityPanel, InspectorPanel, KeyboardShortcutsModal,
   NewBotDialog, RemoteAgentSettingsPanel, RoomPanel, TeamMapPage, SkillBurgersPage, SkillsFinderPage, InboxPanel,
   TeamSettingsDialog, TeamDialog, TraceDialog, ShareBotDialog, CommandAllowlistDialog,
 ];

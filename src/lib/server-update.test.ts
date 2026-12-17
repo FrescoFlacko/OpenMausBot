@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { setLocale } from "./i18n";
 import { newerVersion, SERVER_UPDATE_DEADLINE_MS, serverCheckPhase, serverUpdateConfirmBody, serverUpdateRow, serverUpdateView, type ServerUpdateCheck, type ServerUpdateStatus } from "./server-update";
 
 const check = (patch: Partial<ServerUpdateCheck> = {}): ServerUpdateCheck => ({
@@ -89,18 +88,6 @@ describe("the update row for another server the app shows", () => {
     );
     expect(serverUpdateRow("up-to-date", check({ install: "managed" }), "0.1.116", "Office Mac").label).toBe("Kept up to date for you");
     expect(serverUpdateRow("available", npm, "0.1.116", null).label).toBe("Version 0.1.127 available (release notes)");
-  });
-
-  it("says it in German too", () => {
-    setLocale("de");
-    try {
-      expect(serverUpdateRow("available", npm, "0.1.116", "Office Mac")).toEqual({
-        label: "Office Mac kann auf 0.1.127 aktualisiert werden",
-        subtitle: "Wer diesen Server betreibt, aktualisiert ihn mit: npm install -g openmausbot@latest und startet ihn danach neu",
-      });
-    } finally {
-      setLocale("en");
-    }
   });
 });
 

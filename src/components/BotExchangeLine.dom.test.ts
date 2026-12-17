@@ -3,7 +3,6 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { JobNodeRead } from "@/lib/bot-exchanges";
 import type { LiveFrameListener } from "@/lib/live-events";
 import type { Bot, Message } from "@/state/store";
@@ -57,7 +56,6 @@ let host: HTMLDivElement;
 let view: Root;
 
 beforeEach(() => {
-  setLocale("en");
   fixture.listeners.clear();
   fixture.load.mockReset();
   fixture.api.mockReset();

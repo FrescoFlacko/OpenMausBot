@@ -2,14 +2,12 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { TaskPlanView } from "./TaskPlanCard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => { document.body.innerHTML = ""; });
 
 it("opens a finished plan from its one line, and retries from its foot", async () => {
-  setLocale("en");
   const host = document.createElement("div"); document.body.append(host);
   const onRetry = vi.fn();
   const steps = ["One", "Two"].map((text) => ({ text, state: "completed" as const }));

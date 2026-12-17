@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import { collectMessageFiles } from "./AttachmentGallery";
 import { AttachedFileChip } from "./AttachmentPreview";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -22,7 +21,6 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window, "ogb");
-  setLocale("en");
 });
 
 const outside = () => new Response(JSON.stringify({ error: "the linked file is outside this conversation's workspace", code: "outside_workspace" }), { status: 403, headers: { "content-type": "application/json" } });
@@ -85,12 +83,6 @@ describe("a previewed file outside the chat's folders", () => {
     await show("markdown", ".md", () => new Response(JSON.stringify({ error: "the linked file changed while it was being opened" }), { status: 409, headers: { "content-type": "application/json" } }));
     expect(host.querySelector("[role=alert]")!.textContent).toContain("the linked file changed while it was being opened");
     expect(buttons()).toContain("Retry");
-  });
-
-  it("speaks the person's language", async () => {
-    setLocale("de");
-    await show("markdown", ".md", outside);
-    expect(host.querySelector("[role=alert]")!.textContent).toBe("Diese Datei liegt außerhalb des Arbeitsordners dieses Chats und kann hier nicht geöffnet werden. Bitte den Bot, der sie gespeichert hat, eine Kopie anzuhängen.");
   });
 });
 

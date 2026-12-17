@@ -1,7 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/state/store", () => ({ api: vi.fn() }));
-import { setLocale } from "@/lib/i18n";
 import type { SetupDetection } from "../../shared/setup-import";
 import { detectSetupWithin, importOutcome, localSetupImport, skillsSummary, toolsSummary, type SetupImportClient } from "./setup-import";
 
@@ -14,7 +13,6 @@ function client(detect: SetupImportClient["detect"]): SetupImportClient {
   return { detect, apply: vi.fn() };
 }
 
-beforeEach(() => setLocale("en"));
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();

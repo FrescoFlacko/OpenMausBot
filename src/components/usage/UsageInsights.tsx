@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { activeLocale, documentLanguage, t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { modelColor, modelFamily } from "@/lib/model-color";
 import { formatTokens, usdText } from "@/lib/usage";
 import { formatCost, formatDuration } from "@/lib/usage-trace";
@@ -54,7 +54,7 @@ function useUsageInsights(range: { from: string; to: string }, version: number):
   return { data: state.data, error: state.error, loading: state.key !== key };
 }
 
-const locale = () => documentLanguage(activeLocale());
+const locale = () => intlLocale();
 const tokensOf = (value: Pick<InsightTotals, "input" | "cachedInput" | "output">) => value.input + value.cachedInput + value.output;
 const cacheRate = (value: Pick<InsightTotals, "input" | "cachedInput">) => value.input + value.cachedInput > 0 ? value.cachedInput / (value.input + value.cachedInput) : null;
 const percent = (share: number) => share > 0 && share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;

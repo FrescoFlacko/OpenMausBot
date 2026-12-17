@@ -1,8 +1,5 @@
-import { beforeEach, expect, it } from "vitest";
-import { setLocale } from "@/lib/i18n";
+import { expect, it } from "vitest";
 import { LINE_NAMES, copyLine, copyPreviewLine, copyResultLines } from "./cloud-copy";
-
-beforeEach(() => { setLocale("en"); });
 
 const done = { phase: "done" as const, at: 1, wereOn: ["Morning brief", "Deploy hook"], wereOnMore: 0, signIns: ["linear"], theirs: ["Nova", "openrouter"], filesKept: 2, left: [{ label: "Juno", error: "My Cloud said: no room" }] };
 

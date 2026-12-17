@@ -3,7 +3,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DepartmentPerson } from "../../shared/departments";
-import { setLocale } from "@/lib/i18n";
 
 type Meta = { members: Record<string, DepartmentPerson[]> };
 let state: { departmentMeta: Meta; config: { team: boolean } };
@@ -44,7 +43,6 @@ let root: Root;
 const onClose = vi.fn();
 
 beforeEach(async () => {
-  setLocale("en");
   state = { departmentMeta: { members: { Sales: SALES } }, config: { team: true } };
   save.mockReset().mockImplementation(async (section: string, people: DepartmentPerson[]) => ({ section, people, departmentMeta: { members: { [section]: people } } }));
   dispatch.mockClear();

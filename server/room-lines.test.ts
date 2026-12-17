@@ -4,25 +4,21 @@ import { roomResetNote } from "./room-context.ts";
 import { heldMemberLine, isHeldMemberLine } from "./room-holds.ts";
 import { finishedWithoutSummaryLine } from "./room-reply.ts";
 import { roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
-import "./server-line-packs.ts";
 import { isServerLine } from "./server-lines.ts";
 
 describe("a room's status rows", () => {
-  it("read in the room's language, and in English for a coordinator", () => {
-    expect(heldMemberLine("Biber", "de")).toBe("Biber ist angehalten (von dir gestoppt). Erwähne ihn mit @ oder schreib „resume“");
+  it("read in English", () => {
     expect(heldMemberLine("Biber")).toBe("Biber is held (stopped by you) — @mention it or say resume");
-    expect(finishedWithoutSummaryLine("Biber", true, "de")).toBe("Biber ist ohne Zusammenfassung fertig geworden, ich frage nach einem kurzen Ergebnis");
-    expect(roomTurnTimeoutMessage("Biber", 1, "de")).toBe("Biber kam im Raum 1 Minute lang nicht voran und wurde gestoppt");
-    expect(roomTurnTimeoutMessage("Biber", 20, "de")).toBe("Biber kam im Raum 20 Minuten lang nicht voran und wurde gestoppt");
-    expect(roomResetNote("Biber", { reason: "threshold", percent: 92 }, "de"))
-      .toBe("Der Kontext von Biber war zu 92 % voll: komprimiert zu einer neuen Sitzung mit den letzten Nachrichten des Raums");
+    expect(finishedWithoutSummaryLine("Biber", true)).toBe("Biber finished without a summary — asking for a short result");
+    expect(roomTurnTimeoutMessage("Biber", 1)).toBe("Biber's room turn made no progress for 1 minute and was stopped");
+    expect(roomTurnTimeoutMessage("Biber", 20)).toBe("Biber's room turn made no progress for 20 minutes and was stopped");
+    expect(roomResetNote("Biber", { reason: "threshold", percent: 92 }))
+      .toBe("Biber's context was 92% full: compacted to a fresh session with the room's recent messages");
   });
 
-  it("are recognized in every language when read back", () => {
-    expect(isHeldMemberLine(heldMemberLine("Biber", "de"))).toBe(true);
-    expect(isHeldMemberLine(heldMemberLine("Ada Lovelace", "ja"))).toBe(true);
+  it("are recognized when read back", () => {
+    expect(isHeldMemberLine(heldMemberLine("Ada Lovelace"))).toBe(true);
     expect(isHeldMemberLine("Biber is busy in another conversation — skipped this round")).toBe(false);
-    expect(isServerLine("server.rooms.postedIn", "Gepostet in Standup")).toBe(true);
     expect(isServerLine("server.rooms.postedIn", "Posted in Standup")).toBe(true);
     expect(isServerLine("server.rooms.postedIn", "Posted Standup")).toBe(false);
   });

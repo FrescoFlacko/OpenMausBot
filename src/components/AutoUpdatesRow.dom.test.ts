@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
 import type { UpdaterState } from "@/types/ogb";
 import { AutoUpdatesRow } from "./AppSettingsRows";
 
@@ -31,7 +30,7 @@ const mount = async () => {
 };
 const toggle = () => host.querySelector<HTMLButtonElement>('[role="switch"]');
 
-beforeEach(() => { setLocale("en"); host = document.createElement("div"); document.body.append(host); });
+beforeEach(() => { host = document.createElement("div"); document.body.append(host); });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); delete (window as { ogb?: unknown }).ogb; });
 
 it("Settings → Updates shows automatic updates on by default, and the person can turn them off and back on", async () => {

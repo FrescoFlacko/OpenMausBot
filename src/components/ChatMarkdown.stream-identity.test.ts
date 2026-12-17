@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { setLocale } from "../lib/i18n";
 import { StreamingReplyContext } from "@/state/live-reply";
 
 const mode = vi.hoisted(() => ({ whole: false, pieces: 0 }));
@@ -163,7 +162,6 @@ describe("a streamed reply drawn block by block and piece by piece", () => {
   };
 
   beforeAll(async () => {
-    setLocale("en");
     await ensureChatKatex();
     hosts = [document.createElement("div"), document.createElement("div")];
     document.body.append(...hosts);

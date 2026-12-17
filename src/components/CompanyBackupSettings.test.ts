@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ManagedDesktopBridge, ManagedDesktopState } from "../../shared/runtime/managed-desktop.d.mts";
 import type { WorkspaceBackupSummary } from "../../shared/workspace-backup";
-import { setLocale } from "@/lib/i18n";
 import { WORKSPACE_RESTORE_MARKER } from "@/lib/workspace-backup-client";
 
 const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[] }));
@@ -115,9 +114,8 @@ beforeEach(() => {
     removeItem: vi.fn((key: string) => storage.delete(key)),
   });
   vi.stubGlobal("fetch", vi.fn());
-  setLocale("en");
 });
-afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); });
+afterEach(() => { vi.unstubAllGlobals(); });
 async function ready() { render(); const cleanup = effects(); await flush(); return cleanup; }
 async function readyOuter(state: ManagedDesktopState = connected) {
   vi.mocked(organization.state).mockResolvedValueOnce(state);

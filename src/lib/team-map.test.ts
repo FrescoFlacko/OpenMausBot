@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { setLocale } from "./i18n";
 import { buildTeamMapEdges, buildTeamMapSections, teamMapBotCount, teamMapStatus, type TeamMapSnapshot } from "./team-map";
 
 const bots = [
@@ -20,20 +19,6 @@ describe("team map projection", () => {
       { key: "Work", name: "Work", chiefs: [bots[0]], members: [bots[1]] },
       { key: "", name: "General", chiefs: [], members: [bots[2]] },
     ]);
-  });
-
-  it("keeps the unsectioned team distinct from a section literally named General", () => {
-    const projected = buildTeamMapSections([
-      { id: "none", name: "Unsectioned" },
-      { id: "named", name: "Named", section: " General " },
-    ]);
-    expect(projected.map(({ key, name }) => ({ key, name }))).toEqual([
-      { key: "", name: "General" },
-      { key: "General", name: "General" },
-    ]);
-    setLocale("pt-br");
-    expect(buildTeamMapSections([{ id: "none", name: "Unsectioned" }])[0]!.name, "the fallback in the app language").toBe("Geral");
-    setLocale("en");
   });
 
   it("keeps one edge per pair and gives live work priority", () => {
@@ -81,7 +66,6 @@ describe("team map projection", () => {
 
 describe("team map header", () => {
   it("counts one bot in the singular", () => {
-    setLocale("en");
     expect(teamMapBotCount(1)).toBe("1 bot");
     expect(teamMapBotCount(0)).toBe("0 bots");
     expect(teamMapBotCount(2)).toBe("2 bots");

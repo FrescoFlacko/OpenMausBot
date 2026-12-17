@@ -3,7 +3,7 @@ import { Loader2, Plus, Trash2 } from "lucide-react";
 import { api } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
-import { activeLocale, documentLanguage, t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { formatTokens, formatUsd } from "@/lib/usage";
 import { Select } from "./Select";
@@ -65,7 +65,7 @@ export function limitsOf(draft: Draft): CapLimits | null {
 export const capTone = (cap: Pick<CapState, "warn" | "reached">): "quiet" | "warning" | "danger" => (cap.reached ? "danger" : cap.warn ? "warning" : "quiet");
 
 const amount = (cap: Pick<CapState, "unit">, value: number) => (cap.unit === "usd" ? formatUsd(value) : t("usage.caps.tokens", { count: formatTokens(Math.round(value)) }));
-const resets = (at: number) => new Date(at).toLocaleString(documentLanguage(activeLocale()), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const resets = (at: number) => new Date(at).toLocaleString(intlLocale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 function CapUse({ cap, name }: { cap: CapState; name: string }) {
   const tone = capTone(cap);

@@ -21,7 +21,6 @@ vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true }));
 
 const { Sidebar } = await import("./Sidebar");
 const { BotEditorStore, initialState } = await import("@/state/store");
-const { setLocale } = await import("@/lib/i18n");
 const bot: Bot = {
   id: "pepper", name: "Pepper", threadId: "current", title: "", description: "", color: "green", unread: false,
   notifications: true, messages: [], modelSelection: { instanceId: "test", model: "test" }, cwd: "/projects/default",
@@ -48,7 +47,6 @@ beforeEach(() => {
   access.advanced = true;
   dispatch.mockReset();
   vi.stubGlobal("fetch", () => new Promise(() => {}));
-  setLocale("en");
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

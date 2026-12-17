@@ -2,7 +2,6 @@ import { Children, createElement, isValidElement, type EffectCallback, type Reac
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CloudSendPageBridge, KeepHereState } from "../../shared/runtime/cloud-send.d.mts";
-import { setLocale } from "@/lib/i18n";
 const f = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[], advanced: true }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(),
   useState: (initial: unknown) => { const index = f.index++; if (!(index in f.values)) f.values[index] = initial; return [f.values[index], (next: unknown) => { f.values[index] = next; }]; },
@@ -34,7 +33,6 @@ beforeEach(() => {
   f.values = []; f.index = 0; f.effects = []; f.advanced = true; notify = () => {};
   bridge = { notice: vi.fn(), dismiss: vi.fn(), onNotice: vi.fn((listener: () => void) => { notify = listener; return () => {}; }), keepHere: vi.fn(),
     setKeepHere: vi.fn(async (on: boolean) => ({ ...moved, on, moved: false, coming: on })) } as unknown as CloudSendPageBridge;
-  setLocale("en");
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 

@@ -5,7 +5,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo, Message } from "@/state/store";
-import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => ({ state: { instances: [] as InstanceInfo[], bots: [] as Bot[], config: {} as Record<string, unknown> }, admin: true as boolean | null, team: null as object | null }));
 vi.mock("@/state/store", async (original) => ({
@@ -34,7 +33,6 @@ const card = { id: "m1", role: "bot", kind: "text", text: "AI sign-in", settings
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  setLocale("en");
   fixture.state = { instances: INSTANCES, bots: [], config: {} };
   fixture.admin = true;
   fixture.team = null;

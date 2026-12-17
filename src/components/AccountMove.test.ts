@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudSendNotice, CloudSendPageBridge } from "../../shared/runtime/cloud-send.d.mts";
 import type { OneHomeView } from "../../shared/runtime/one-home.d.mts";
 import { moveLine } from "@/lib/cloud-send";
-import { setLocale } from "@/lib/i18n";
 const f = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[] }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(),
   useState: (initial: unknown) => { const index = f.index++; if (!(index in f.values)) f.values[index] = initial; return [f.values[index], (next: unknown) => { f.values[index] = typeof next === "function" ? (next as (value: unknown) => unknown)(f.values[index]) : next; }]; },
@@ -31,7 +30,7 @@ async function shown(value: CloudSendNotice, cloudHome = false) {
   return hook(cloudHome);
 }
 
-beforeEach(() => { f.values = []; f.index = 0; f.effects = []; setLocale("en"); pair.mockReset(); open.mockReset(); });
+beforeEach(() => { f.values = []; f.index = 0; f.effects = []; pair.mockReset(); open.mockReset(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("the move's words on the account", () => {

@@ -3,7 +3,6 @@ import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 
 const mediaMock = vi.hoisted(() => ({
@@ -50,7 +49,6 @@ let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
 beforeEach(() => {
-  setLocale("en");
   mediaMock.wide = false;
   vi.stubGlobal("IntersectionObserver", class {
     private readonly callback: IntersectionObserverCallback;
