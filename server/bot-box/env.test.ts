@@ -70,6 +70,7 @@ const SERVER_ONLY_OMB: ReadonlySet<string> = new Set([
   "OMB_STARTUP_ROUTINE_GAP_MS",
   // Whether GitHub Copilot turns mount OpenMausBot's own MCP servers, read by its driver on the server.
   "OMB_COPILOT_CUSTOM_MCP",
+  "OMB_UI_PORT",
 ]);
 
 const ROOT = new URL("../../", import.meta.url);

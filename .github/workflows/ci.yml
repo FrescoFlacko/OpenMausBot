@@ -37,6 +37,11 @@ jobs:
         run: >-
           pnpm vitest run
           electron/shell.test.mjs
+          server/bot-box/env.test.ts
+          src/components/bot-settings/CopilotInstanceCard.dom.test.ts
+          server/peer-routes.test.ts
+          server/routes/bot-copilot.test.ts
+          scripts/omb-handoff.test.ts
           server/drivers/acp/copilot.test.ts
           server/drivers/acp/mcp-banner.test.ts
           server/copilot-engine.e2e.test.ts
